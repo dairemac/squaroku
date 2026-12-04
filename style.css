@@ -182,7 +182,9 @@ h1 {
   background: var(--empty);
   transition: background 0.08s;
 }
-.bcell.blocked { background: var(--ink); }
+.bcell.blocked {
+  background: repeating-linear-gradient(135deg, #1a1a1b 0 6px, #62686d 6px 12px);
+}
 .bcell.hint { background: #cfe6cc !important; }
 .bcell.dead {
   background: repeating-linear-gradient(45deg, #c2c6cb 0 5px, #fff 5px 10px) !important;
@@ -209,6 +211,14 @@ h1 {
   height: 14px;
   border-radius: 3px;
   background: repeating-linear-gradient(45deg, #c2c6cb 0 2px, #fff 2px 4px);
+  vertical-align: -2px;
+}
+.blocked-swatch {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  background: repeating-linear-gradient(135deg, #1a1a1b 0 3px, #62686d 3px 6px);
   vertical-align: -2px;
 }
 
@@ -319,6 +329,7 @@ h1 {
   margin: 8px 0;
 }
 .mini i { width: 14px; height: 14px; border-radius: 2px; background: var(--empty); }
+.mini i.blocked { background: repeating-linear-gradient(135deg, #1a1a1b 0 3px, #62686d 3px 6px); }
 
 #toast {
   position: fixed;
