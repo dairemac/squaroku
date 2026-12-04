@@ -15,6 +15,10 @@ window.SQUZZLE_PUZZLE = {
     { shape: "L", cells: [[0, 0], [1, 0], [2, 0], [2, 1]] },
     { shape: "J", cells: [[0, 1], [1, 1], [2, 1], [2, 0]] },
   ],
+  blockedMode: {
+    pieces: [0, 1, 2, 3, 4, 5, 6],
+    blocked: [[1, 2], [2, 2], [3, 1], [3, 2], [4, 5], [5, 3], [5, 4], [5, 5]],
+  },
   // One entry per piece, same order. "fg" is the symbol colour used in colour-blind mode.
   palettes: {
     normal: [

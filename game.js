@@ -6,10 +6,16 @@
   const SECONDS = PUZZLE.seconds;
   const DOUBLE_TAP_MS = 280;
   const DRAG_THRESHOLD = 6;
-  const STATS_KEY = "squzzler-stats-v1";
   const HINT_PENALTY = 10;
   const CB_KEY = "squzzler-colorblind";
-  const PUZZLE_NO = Math.max(1, parseInt(new URLSearchParams(location.search).get("p"), 10) || 1);
+  const QUERY = new URLSearchParams(location.search);
+  const STATS_KEY = QUERY.get("mode") === "blocked" ? "squzzler-blocked-stats-v1" : "squzzler-stats-v1";
+  const PUZZLE_NO = Math.max(1, parseInt(QUERY.get("p"), 10) || 1);
+  const BLOCKED_MODE = QUERY.get("mode") === "blocked";
+  const PIECE_DEFS = BLOCKED_MODE ? PUZZLE.blockedMode.pieces.map((i) => PUZZLE.pieces[i]) : PUZZLE.pieces;
+  const BLOCKED_CELLS = BLOCKED_MODE ? PUZZLE.blockedMode.blocked : [];
+  const BLOCKED_KEYS = new Set(BLOCKED_CELLS.map(([r, c]) => r * N + c));
+  const PLAYABLE_CELLS = N * N - BLOCKED_CELLS.length;
   let colorblind = localStorage.getItem(CB_KEY) === "1";
   const pal = (i) => PUZZLE.palettes[colorblind ? "colorblind" : "normal"][i];
 
@@ -59,19 +65,20 @@
     for (let c = 0; c < N; c++) {
       const d = document.createElement("div");
       d.className = "bcell";
+      if (BLOCKED_KEYS.has(r * N + c)) d.classList.add("blocked");
       boardEl.appendChild(d);
       boardCells[r].push(d);
     }
   }
 
-  const slotEls = PUZZLE.pieces.map(() => {
+  const slotEls = PIECE_DEFS.map(() => {
     const s = document.createElement("div");
     s.className = "slot";
     trayEl.appendChild(s);
     return s;
   });
 
-  pieces = PUZZLE.pieces.map((def, i) => {
+  pieces = PIECE_DEFS.map((def, i) => {
     const el = document.createElement("div");
     el.className = "piece";
     el.dataset.shape = def.shape;
@@ -233,7 +240,7 @@
   }
 
   function filledCount() {
-    return occ.flat().filter((v) => v !== -1).length;
+    return occ.flat().filter((v) => v >= 0).length;
   }
 
   const cellKey = (cells) => cells.map(([r, c]) => r * N + c).sort((a, b) => a - b).join(",");
@@ -253,11 +260,12 @@
   // Every full solution of the puzzle, as lists of { shape, key, cells } (absolute cells).
   const SOLUTIONS = (() => {
     const shapes = {};
-    PUZZLE.pieces.forEach((p) => {
+    PIECE_DEFS.forEach((p) => {
       shapes[p.shape] = shapes[p.shape] || { n: 0, orients: orientations(p.cells) };
       shapes[p.shape].n++;
     });
     const g = Array(N * N).fill(false), cur = [], out = [];
+    BLOCKED_KEYS.forEach((i) => (g[i] = true));
     (function go() {
       const i = g.indexOf(false);
       if (i < 0) return out.push(cur.slice());
@@ -297,7 +305,7 @@
   // Every solution with individual pieces (not just shapes) assigned: owner[cell] = piece index.
   const OWNERS = (() => {
     const byShape = {};
-    PUZZLE.pieces.forEach((p, i) => (byShape[p.shape] = byShape[p.shape] || []).push(i));
+    PIECE_DEFS.forEach((p, i) => (byShape[p.shape] = byShape[p.shape] || []).push(i));
     const out = [];
     for (const sol of SOLUTIONS) {
       let partial = [Array(N * N).fill(-1)];
@@ -321,7 +329,7 @@
     const rand = mulberry32(PUZZLE_NO * 9973 + 17);
     const answer = OWNERS[Math.floor(rand() * OWNERS.length)];
     const unique = (clues) => OWNERS.filter((o) => clues.every((i) => o[i] === answer[i])).length === 1;
-    const order = [...Array(N * N).keys()];
+    const order = [...Array(N * N).keys()].filter((i) => answer[i] !== -1);
     for (let i = order.length - 1; i > 0; i--) {
       const j = Math.floor(rand() * (i + 1));
       [order[i], order[j]] = [order[j], order[i]];
@@ -335,7 +343,7 @@
     return { owner: answer, clues, order };
   })();
 
-  const TARGET = PUZZLE.pieces.map((_, k) =>
+  const TARGET = PIECE_DEFS.map((_, k) =>
     [...Array(N * N).keys()].filter((i) => ANSWER.owner[i] === k).map((i) => [Math.floor(i / N), i % N])
   );
 
@@ -406,7 +414,7 @@
     cells.every(([r, c]) => r0 + r >= 0 && r0 + r < N && c0 + c >= 0 && c0 + c < N);
 
   function blockersAt(cells) {
-    return [...new Set(cells.map(([r, c]) => occ[r][c]).filter((v) => v !== -1))].map((v) => pieces[v]);
+    return [...new Set(cells.map(([r, c]) => occ[r][c]).filter((v) => v >= 0))].map((v) => pieces[v]);
   }
 
   function sendToTray(q) {
@@ -652,7 +660,7 @@
 
   // ---------- end states ----------
   function checkWin() {
-    if (state !== "running" || filledCount() !== N * N) return;
+    if (state !== "running" || filledCount() !== PLAYABLE_CELLS) return;
     if (!updateClues()) {
       toast("Full, but some clues don't match");
       return;
@@ -687,6 +695,7 @@
   function reset() {
     stopTimer();
     occ = Array.from({ length: N }, () => Array(N).fill(-1));
+    BLOCKED_CELLS.forEach(([r, c]) => (occ[r][c] = -2));
     pieces.forEach((p) => {
       p.pos = null;
       p.cells = normalize(p.def.cells);
@@ -752,27 +761,37 @@
 
   const rulesHTML = `
     <ul>
-      <li><b>Drag</b> all 9 pieces onto the 6×6 squzzle.</li>
+      <li><b>Drag</b> ${BLOCKED_MODE ? "all 7 pieces onto the open squares" : "all 9 pieces onto the 6×6 squzzle"}.</li>
+      ${BLOCKED_MODE ? "<li>The 8 black squares are blocked and cannot be covered.</li>" : ""}
       <li><b>Clues:</b> a dot <span class="clue-swatch"></span> must be covered by the piece of the same colour. There's only one answer: work it out!</li>
       <li><b>Tap</b> a piece to rotate ↻ &nbsp; <b>Double-tap</b> to rotate ↺</li>
       <li>Move placed pieces any time. Drop one on top of others to swap them back to the tray.</li>
       <li><span class="dead-swatch"></span> Striped squares can't be filled by any piece: move something! A red-ringed dot is covered by the wrong piece.</li>
       <li>Stuck? <b>➕ Dot</b> reveals another clue (costs ${HINT_PENALTY}s). A dot turns into a green ✓ when the right piece covers it.</li>
       <li><b>👁</b> switches to colour-blind colours and symbols.</li>
-      <li>Fill every square before the <b>${SECONDS / 60} minute</b> timer runs out!</li>
+      <li>Fill every ${BLOCKED_MODE ? "open " : ""}square before the <b>${SECONDS / 60} minute</b> timer runs out!</li>
     </ul>
     <p class="sub">The clock starts when you touch your first piece.</p>`;
 
   function showIntro() {
     openModal(
-      `<h2>Squzzler</h2>
+      `<h2>Squzzler${BLOCKED_MODE ? " · Black Squares" : ""}</h2>
        <p class="sub">Puzzle #${PUZZLE_NO}</p>
        ${rulesHTML}
-       <button class="btn" id="startBtn">START</button>`,
-      () => ($("#startBtn").onclick = () => {
-        state = "ready";
-        closeModal();
-      })
+       <button class="btn" id="startBtn">START ${BLOCKED_MODE ? "BLACK SQUARES" : "CLASSIC"}</button>
+       <button class="btn ghost" id="modeBtn">SWITCH TO ${BLOCKED_MODE ? "CLASSIC" : "BLACK SQUARES"}</button>`,
+      () => {
+        $("#startBtn").onclick = () => {
+          state = "ready";
+          closeModal();
+        };
+        $("#modeBtn").onclick = () => {
+          const next = new URL(location.href);
+          if (BLOCKED_MODE) next.searchParams.delete("mode");
+          else next.searchParams.set("mode", "blocked");
+          location.href = next;
+        };
+      }
     );
   }
 
@@ -789,7 +808,7 @@
   }
 
   function miniBoardHTML() {
-    const cells = occ.flat().map((v) => `<i style="${v === -1 ? "" : "background:" + pal(v).bg}"></i>`);
+    const cells = occ.flat().map((v) => `<i style="${v === -1 ? "" : "background:" + (v === -2 ? "#1a1a1b" : pal(v).bg)}"></i>`);
     return `<div class="mini">${cells.join("")}</div>`;
   }
 
@@ -798,7 +817,7 @@
     const head = won
       ? `<h2>Squzzled! 🎉</h2><div class="big">${fmtTime(elapsed)}</div>
          <p class="sub">${moves} moves · ${rotations} rotations · ${hints} extra dot${hints === 1 ? "" : "s"}</p>`
-      : `<h2>Out of time ⏰</h2><div class="big">${filled}/${N * N}</div>
+      : `<h2>Out of time ⏰</h2><div class="big">${filled}/${PLAYABLE_CELLS}</div>
          <p class="sub">squares filled</p>${miniBoardHTML()}`;
     openModal(
       `${head}${statsHTML()}
@@ -807,7 +826,11 @@
        <button class="btn ghost" id="againBtn">PLAY AGAIN</button>`,
       () => {
         $("#shareBtn").onclick = () => share(won);
-        $("#nextBtn").onclick = () => (location.search = "?p=" + (PUZZLE_NO + 1));
+        $("#nextBtn").onclick = () => {
+          const next = new URL(location.href);
+          next.searchParams.set("p", PUZZLE_NO + 1);
+          location.href = next;
+        };
         $("#againBtn").onclick = () => {
           reset();
           state = "ready";
@@ -824,8 +847,8 @@
       const bar = "🟩".repeat(leftBlocks) + "⬜".repeat(10 - leftBlocks);
       return `Squzzler #${PUZZLE_NO} ✅ ${fmtTime(elapsed)}\n${bar}\n✋${moves} 🔄${rotations} ➕${hints}\n${url}`;
     }
-    const grid = occ.map((row) => row.map((v) => (v === -1 ? "⬜" : "🟨")).join("")).join("\n");
-    return `Squzzler #${PUZZLE_NO} ❌ ${filledCount()}/${N * N} ➕${hints}\n${grid}\n${url}`;
+    const grid = occ.map((row) => row.map((v) => (v === -2 ? "⬛" : v === -1 ? "⬜" : "🟨")).join("")).join("\n");
+    return `Squzzler${BLOCKED_MODE ? " Black Squares" : ""} #${PUZZLE_NO} ❌ ${filledCount()}/${PLAYABLE_CELLS} ➕${hints}\n${grid}\n${url}`;
   }
 
   async function share(won) {
@@ -855,7 +878,7 @@
   }
 
   function confetti() {
-    const colors = PUZZLE.pieces.map((_, i) => pal(i).bg);
+    const colors = PIECE_DEFS.map((_, i) => pal(i).bg);
     for (let i = 0; i < 90; i++) {
       const d = document.createElement("div");
       d.className = "confetti";
