@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#ffffff" />
+  <meta name="description" content="Squzzler – fill the square with 9 pieces in 60 seconds." />
+  <meta property="og:title" content="Squzzler" />
+  <meta property="og:description" content="Fill the square with 9 pieces in 60 seconds. Can you squzzle it?" />
+  <title>Squzzler</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'><rect width='2' height='2' fill='%236aaa64'/><rect x='2' width='2' height='2' fill='%23c9b458'/><rect y='2' width='2' height='2' fill='%233d8fd6'/><rect x='2' y='2' width='2' height='2' fill='%23e4664f'/></svg>" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+    <header>
+      <button class="icon-btn" id="helpBtn" aria-label="How to play">?</button>
+      <h1>Squzzler</h1>
+      <button class="icon-btn" id="statsBtn" aria-label="Statistics">📊</button>
+    </header>
+
+    <div id="timerWrap">
+      <div id="timerBar"><div id="timerFill"></div></div>
+      <div id="timerText">60.0</div>
+    </div>
+
+    <main id="play">
+      <div id="board"></div>
+      <div id="tray"></div>
+    </main>
+  </div>
+
+  <div id="overlay" class="overlay">
+    <div class="modal" id="modal"></div>
+  </div>
+
+  <div id="toast"></div>
+
+  <script src="puzzle.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>

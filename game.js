@@ -1,0 +1,606 @@
+(() => {
+  "use strict";
+
+  const PUZZLE = window.SQUZZLE_PUZZLE;
+  const N = PUZZLE.size;
+  const SECONDS = PUZZLE.seconds;
+  const DOUBLE_TAP_MS = 280;
+  const DRAG_THRESHOLD = 6;
+  const STATS_KEY = "squzzler-stats-v1";
+
+  const $ = (s) => document.querySelector(s);
+  const play = $("#play");
+  const boardEl = $("#board");
+  const trayEl = $("#tray");
+  const overlay = $("#overlay");
+  const modal = $("#modal");
+  const timerFill = $("#timerFill");
+  const timerText = $("#timerText");
+  const helpBtn = $("#helpBtn");
+
+  // ---------- geometry helpers ----------
+  const normalize = (cells) => {
+    const mr = Math.min(...cells.map((p) => p[0]));
+    const mc = Math.min(...cells.map((p) => p[1]));
+    return cells.map(([r, c]) => [r - mr, c - mc]);
+  };
+  // dir = 1 clockwise, -1 counter-clockwise (screen coords: row down, col right)
+  const rotateCells = (cells, dir) =>
+    normalize(cells.map(([r, c]) => (dir === 1 ? [c, -r] : [-c, r])));
+  const dims = (cells) => ({
+    h: Math.max(...cells.map((p) => p[0])) + 1,
+    w: Math.max(...cells.map((p) => p[1])) + 1,
+  });
+
+  // ---------- state ----------
+  let occ; // occ[r][c] = piece index or -1
+  let pieces = [];
+  let state = "idle"; // idle | ready | running | won | over
+  let startTime = 0;
+  let elapsed = 0;
+  let rafId = 0;
+  let moves = 0;
+  let rotations = 0;
+  let L = {}; // layout metrics
+  let drag = null;
+  let tap = { piece: null, t: 0, timer: 0 };
+
+  // ---------- build DOM ----------
+  const boardCells = [];
+  for (let r = 0; r < N; r++) {
+    boardCells.push([]);
+    for (let c = 0; c < N; c++) {
+      const d = document.createElement("div");
+      d.className = "bcell";
+      boardEl.appendChild(d);
+      boardCells[r].push(d);
+    }
+  }
+
+  const slotEls = PUZZLE.pieces.map(() => {
+    const s = document.createElement("div");
+    s.className = "slot";
+    trayEl.appendChild(s);
+    return s;
+  });
+
+  pieces = PUZZLE.pieces.map((def, i) => {
+    const el = document.createElement("div");
+    el.className = "piece";
+    el.dataset.shape = def.shape;
+    const cellEls = def.cells.map(() => {
+      const pc = document.createElement("div");
+      pc.className = "pc";
+      pc.style.background = def.color;
+      el.appendChild(pc);
+      return pc;
+    });
+    play.appendChild(el);
+    const p = { i, def, cells: normalize(def.cells), pos: null, el, cellEls };
+    el.addEventListener("pointerdown", (e) => onPointerDown(e, p));
+    el.addEventListener("contextmenu", (e) => e.preventDefault());
+    return p;
+  });
+
+  // ---------- layout ----------
+  function layout() {
+    const PW = play.clientWidth;
+    const PH = play.clientHeight;
+    const gap = 6;
+    const pieceCount = pieces.length;
+    let chosen = null;
+    for (let cell = 76; cell >= 22; cell--) {
+      const tcell = Math.floor(cell * 0.48);
+      const slot = 4 * tcell + 8;
+      const boardOuter = N * cell + 12;
+      let cols = Math.min(5, Math.floor((PW + gap) / (slot + gap)));
+      if (cols < 3 || boardOuter > PW) continue;
+      const rows = Math.ceil(pieceCount / cols);
+      cols = Math.ceil(pieceCount / rows);
+      const total = boardOuter + 12 + rows * slot + (rows - 1) * gap;
+      chosen = { cell, tcell, slot, boardOuter, cols, rows, gap, total };
+      if (total <= PH) break;
+    }
+    const { cell, tcell, slot, boardOuter, cols, rows, total } = chosen;
+    const top = Math.max(0, Math.floor((PH - total) / 3));
+    const boardLeft = Math.round((PW - boardOuter) / 2);
+    document.documentElement.style.setProperty("--cell", cell + "px");
+    boardEl.style.left = boardLeft + "px";
+    boardEl.style.top = top + "px";
+
+    const trayW = cols * slot + (cols - 1) * gap;
+    const trayLeft = Math.round((PW - trayW) / 2);
+    const trayTop = top + boardOuter + 12;
+    trayEl.style.left = trayLeft + "px";
+    trayEl.style.top = trayTop + "px";
+    trayEl.style.width = trayW + "px";
+    trayEl.style.height = rows * slot + (rows - 1) * gap + "px";
+
+    const slots = slotEls.map((s, i) => {
+      const row = Math.floor(i / cols);
+      const inRow = Math.min(cols, pieceCount - row * cols);
+      const rowOffset = ((cols - inRow) * (slot + gap)) / 2;
+      const x = rowOffset + (i % cols) * (slot + gap);
+      const y = row * (slot + gap);
+      s.style.left = x + "px";
+      s.style.top = y + "px";
+      s.style.width = s.style.height = slot + "px";
+      return { x: trayLeft + x, y: trayTop + y };
+    });
+
+    L = { cell, tcell, slot, gx: boardLeft + 6, gy: top + 6, boardLeft, boardTop: top, boardOuter, slots };
+    pieces.forEach((p) => p !== drag?.piece && render(p));
+  }
+
+  function drawPiece(p, x, y, cs) {
+    const { h, w } = dims(p.cells);
+    const inset = cs >= 30 ? 2 : 1;
+    p.el.style.left = x + "px";
+    p.el.style.top = y + "px";
+    p.el.style.width = w * cs + "px";
+    p.el.style.height = h * cs + "px";
+    p.cells.forEach(([r, c], k) => {
+      const s = p.cellEls[k].style;
+      s.left = c * cs + inset + "px";
+      s.top = r * cs + inset + "px";
+      s.width = s.height = cs - inset * 2 + "px";
+    });
+  }
+
+  function render(p) {
+    if (p.pos) {
+      drawPiece(p, L.gx + p.pos.c * L.cell, L.gy + p.pos.r * L.cell, L.cell);
+      p.el.classList.add("placed");
+    } else {
+      const { h, w } = dims(p.cells);
+      const s = L.slots[p.i];
+      drawPiece(p, s.x + (L.slot - w * L.tcell) / 2, s.y + (L.slot - h * L.tcell) / 2, L.tcell);
+      p.el.classList.remove("placed");
+    }
+  }
+
+  // ---------- board logic ----------
+  const fits = (cells, r0, c0) =>
+    cells.every(([r, c]) => {
+      const R = r0 + r, C = c0 + c;
+      return R >= 0 && R < N && C >= 0 && C < N && occ[R][C] === -1;
+    });
+
+  function setOcc(p, val) {
+    if (!p.pos) return;
+    p.cells.forEach(([r, c]) => (occ[p.pos.r + r][p.pos.c + c] = val));
+  }
+
+  function place(p, pos) {
+    p.pos = pos;
+    setOcc(p, p.i);
+  }
+
+  function lift(p) {
+    setOcc(p, -1);
+    p.pos = null;
+  }
+
+  function filledCount() {
+    return occ.flat().filter((v) => v !== -1).length;
+  }
+
+  function rotate(p, dir) {
+    if (state !== "running") return;
+    const next = rotateCells(p.cells, dir);
+    if (!p.pos) {
+      p.cells = next;
+      rotations++;
+      render(p);
+      return;
+    }
+    const a = dims(p.cells), b = dims(next);
+    const r0 = p.pos.r + Math.round((a.h - b.h) / 2);
+    const c0 = p.pos.c + Math.round((a.w - b.w) / 2);
+    setOcc(p, -1);
+    const kicks = [[0, 0], [0, -1], [0, 1], [-1, 0], [1, 0], [-1, -1], [-1, 1], [1, -1], [1, 1], [0, -2], [0, 2], [-2, 0], [2, 0]];
+    for (const [dr, dc] of kicks) {
+      if (fits(next, r0 + dr, c0 + dc)) {
+        p.cells = next;
+        p.pos = { r: r0 + dr, c: c0 + dc };
+        setOcc(p, p.i);
+        rotations++;
+        render(p);
+        checkWin();
+        return;
+      }
+    }
+    setOcc(p, p.i);
+    shake(p);
+  }
+
+  function shake(p) {
+    p.el.classList.remove("shake");
+    void p.el.offsetWidth;
+    p.el.classList.add("shake");
+    if (navigator.vibrate) navigator.vibrate(30);
+  }
+
+  function clearHints() {
+    boardCells.flat().forEach((d) => d.classList.remove("hint"));
+  }
+
+  // ---------- input ----------
+  function onPointerDown(e, p) {
+    if (e.button !== undefined && e.button !== 0) return;
+    if (drag) return;
+    if (state === "ready") startTimer();
+    if (state !== "running") return;
+    e.preventDefault();
+    const rect = p.el.getBoundingClientRect();
+    const cs = p.pos ? L.cell : L.tcell;
+    drag = {
+      piece: p,
+      id: e.pointerId,
+      sx: e.clientX,
+      sy: e.clientY,
+      fx: (e.clientX - rect.left) / cs,
+      fy: (e.clientY - rect.top) / cs,
+      moved: false,
+      from: p.pos,
+      touch: e.pointerType !== "mouse",
+      target: null,
+    };
+    window.addEventListener("pointermove", onPointerMove, { passive: false });
+    window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointercancel", onPointerCancel);
+  }
+
+  function onPointerMove(e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    e.preventDefault();
+    const p = drag.piece;
+    if (!drag.moved) {
+      if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < DRAG_THRESHOLD) return;
+      drag.moved = true;
+      flushPendingTap();
+      lift(p);
+      p.el.classList.add("dragging");
+      p.el.classList.remove("placed");
+      // Keep the grab point under the finger after the piece is scaled up from the tray.
+      drag.fx = Math.min(drag.fx, dims(p.cells).w - 0.01);
+      drag.fy = Math.min(drag.fy, dims(p.cells).h - 0.01);
+    }
+    const pr = play.getBoundingClientRect();
+    const liftY = drag.touch ? L.cell * 0.8 : 0;
+    const x = e.clientX - pr.left - drag.fx * L.cell;
+    const y = e.clientY - pr.top - drag.fy * L.cell - liftY;
+    drawPiece(p, x, y, L.cell);
+
+    const r = Math.round((y - L.gy) / L.cell);
+    const c = Math.round((x - L.gx) / L.cell);
+    clearHints();
+    drag.target = null;
+    if (fits(p.cells, r, c)) {
+      drag.target = { r, c };
+      p.cells.forEach(([dr, dc]) => boardCells[r + dr][c + dc].classList.add("hint"));
+    }
+    drag.overBoard = overBoard(e, pr);
+  }
+
+  function overBoard(e, pr) {
+    const x = e.clientX - pr.left, y = e.clientY - pr.top;
+    return x >= L.boardLeft && x <= L.boardLeft + L.boardOuter && y >= L.boardTop && y <= L.boardTop + L.boardOuter;
+  }
+
+  function endDrag() {
+    window.removeEventListener("pointermove", onPointerMove);
+    window.removeEventListener("pointerup", onPointerUp);
+    window.removeEventListener("pointercancel", onPointerCancel);
+    const p = drag.piece;
+    p.el.classList.remove("dragging");
+    clearHints();
+    drag = null;
+    return p;
+  }
+
+  function onPointerUp(e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    const { moved, target, from, overBoard: over } = drag;
+    const p = endDrag();
+    if (!moved) {
+      handleTap(p);
+      return;
+    }
+    if (state !== "running") {
+      if (from && fits(p.cells, from.r, from.c)) place(p, from);
+      render(p);
+      return;
+    }
+    if (target) {
+      place(p, target);
+      moves++;
+    } else if (from && over && fits(p.cells, from.r, from.c)) {
+      place(p, from); // invalid drop on the board: snap back
+      shake(p);
+    }
+    render(p);
+    checkWin();
+  }
+
+  function onPointerCancel(e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    const { from } = drag;
+    const p = endDrag();
+    if (from && fits(p.cells, from.r, from.c)) place(p, from);
+    render(p);
+  }
+
+  function handleTap(p) {
+    const now = performance.now();
+    if (tap.piece === p && now - tap.t < DOUBLE_TAP_MS) {
+      clearTimeout(tap.timer);
+      tap.piece = null;
+      rotate(p, -1);
+      return;
+    }
+    flushPendingTap();
+    tap.piece = p;
+    tap.t = now;
+    tap.timer = setTimeout(() => {
+      tap.piece = null;
+      rotate(p, 1);
+    }, DOUBLE_TAP_MS);
+  }
+
+  function flushPendingTap() {
+    if (!tap.piece) return;
+    clearTimeout(tap.timer);
+    const p = tap.piece;
+    tap.piece = null;
+    rotate(p, 1);
+  }
+
+  // ---------- timer ----------
+  function startTimer() {
+    state = "running";
+    helpBtn.disabled = true;
+    startTime = performance.now();
+    tick();
+  }
+
+  function tick() {
+    elapsed = (performance.now() - startTime) / 1000;
+    const left = Math.max(0, SECONDS - elapsed);
+    showTime(left);
+    if (left <= 0) return lose();
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function showTime(left) {
+    timerText.textContent = left.toFixed(1);
+    timerFill.style.transform = `scaleX(${left / SECONDS})`;
+    timerFill.classList.toggle("warn", left <= 20 && left > 10);
+    timerFill.classList.toggle("danger", left <= 10);
+    timerText.classList.toggle("danger", left <= 10);
+  }
+
+  function stopTimer() {
+    cancelAnimationFrame(rafId);
+    helpBtn.disabled = false;
+    clearTimeout(tap.timer);
+    tap.piece = null;
+  }
+
+  // ---------- end states ----------
+  function checkWin() {
+    if (state !== "running" || filledCount() !== N * N) return;
+    stopTimer();
+    elapsed = Math.min(SECONDS, (performance.now() - startTime) / 1000);
+    state = "won";
+    recordResult(true, elapsed);
+    boardEl.classList.add("won");
+    confetti();
+    if (navigator.vibrate) navigator.vibrate([40, 40, 80]);
+    setTimeout(() => showResult(true), 900);
+  }
+
+  function lose() {
+    stopTimer();
+    state = "over";
+    elapsed = SECONDS;
+    if (drag) {
+      const { from } = drag;
+      const p = endDrag();
+      if (from && fits(p.cells, from.r, from.c)) place(p, from);
+      render(p);
+    }
+    recordResult(false, SECONDS);
+    if (navigator.vibrate) navigator.vibrate(200);
+    setTimeout(() => showResult(false), 400);
+  }
+
+  function reset() {
+    stopTimer();
+    occ = Array.from({ length: N }, () => Array(N).fill(-1));
+    pieces.forEach((p) => {
+      p.pos = null;
+      p.cells = normalize(p.def.cells);
+      p.el.classList.remove("placed", "dragging", "shake");
+    });
+    moves = 0;
+    rotations = 0;
+    elapsed = 0;
+    boardEl.classList.remove("won");
+    showTime(SECONDS);
+    layout();
+  }
+
+  // ---------- stats ----------
+  function loadStats() {
+    try {
+      return { played: 0, wins: 0, streak: 0, maxStreak: 0, best: null, ...JSON.parse(localStorage.getItem(STATS_KEY)) };
+    } catch {
+      return { played: 0, wins: 0, streak: 0, maxStreak: 0, best: null };
+    }
+  }
+
+  function recordResult(won, time) {
+    const s = loadStats();
+    s.played++;
+    if (won) {
+      s.wins++;
+      s.streak++;
+      s.maxStreak = Math.max(s.maxStreak, s.streak);
+      s.best = s.best == null ? time : Math.min(s.best, time);
+    } else {
+      s.streak = 0;
+    }
+    try { localStorage.setItem(STATS_KEY, JSON.stringify(s)); } catch {}
+  }
+
+  function statsHTML() {
+    const s = loadStats();
+    const pct = s.played ? Math.round((s.wins / s.played) * 100) : 0;
+    return `<div class="stats">
+      <div><b>${s.played}</b><span>Played</span></div>
+      <div><b>${pct}</b><span>Win %</span></div>
+      <div><b>${s.streak}</b><span>Streak</span></div>
+      <div><b>${s.best == null ? "–" : s.best.toFixed(1)}</b><span>Best (s)</span></div>
+    </div>`;
+  }
+
+  // ---------- modals ----------
+  function openModal(html, onBind) {
+    modal.innerHTML = html;
+    overlay.classList.add("show");
+    onBind && onBind();
+  }
+  function closeModal() {
+    overlay.classList.remove("show");
+  }
+  overlay.addEventListener("click", (e) => {
+    if (e.target === overlay && state !== "idle") closeModal();
+  });
+
+  const rulesHTML = `
+    <ul>
+      <li><b>Drag</b> all 9 pieces onto the 6×6 squzzle.</li>
+      <li><b>Tap</b> a piece to rotate ↻ &nbsp; <b>Double-tap</b> to rotate ↺</li>
+      <li>Move placed pieces around any time.</li>
+      <li>Fill every square before the <b>60 second</b> timer runs out!</li>
+    </ul>
+    <p class="sub">The clock starts when you touch your first piece.</p>`;
+
+  function showIntro() {
+    openModal(
+      `<h2>Squzzler</h2>
+       <p class="sub">Puzzle #${PUZZLE.id}</p>
+       ${rulesHTML}
+       <button class="btn" id="startBtn">START</button>`,
+      () => ($("#startBtn").onclick = () => {
+        state = "ready";
+        closeModal();
+      })
+    );
+  }
+
+  function showHelp() {
+    openModal(`<h2>How to play</h2>${rulesHTML}<button class="btn alt" id="okBtn">GOT IT</button>`, () => {
+      $("#okBtn").onclick = closeModal;
+    });
+  }
+
+  function showStats() {
+    openModal(`<h2>Statistics</h2>${statsHTML()}<button class="btn alt" id="okBtn">CLOSE</button>`, () => {
+      $("#okBtn").onclick = closeModal;
+    });
+  }
+
+  function miniBoardHTML() {
+    const cells = occ.flat().map((v) => `<i style="${v === -1 ? "" : "background:" + pieces[v].def.color}"></i>`);
+    return `<div class="mini">${cells.join("")}</div>`;
+  }
+
+  function showResult(won) {
+    const filled = filledCount();
+    const head = won
+      ? `<h2>Squzzled! 🎉</h2><div class="big">${elapsed.toFixed(1)}s</div>
+         <p class="sub">${moves} moves · ${rotations} rotations</p>`
+      : `<h2>Out of time ⏰</h2><div class="big">${filled}/${N * N}</div>
+         <p class="sub">squares filled</p>${miniBoardHTML()}`;
+    openModal(
+      `${head}${statsHTML()}
+       <button class="btn" id="shareBtn">SHARE 📤</button>
+       <button class="btn ghost" id="againBtn">PLAY AGAIN</button>`,
+      () => {
+        $("#shareBtn").onclick = () => share(won);
+        $("#againBtn").onclick = () => {
+          reset();
+          state = "ready";
+          closeModal();
+        };
+      }
+    );
+  }
+
+  function shareText(won) {
+    const url = location.href.split("#")[0];
+    if (won) {
+      const leftBlocks = Math.round(((SECONDS - elapsed) / SECONDS) * 10);
+      const bar = "🟩".repeat(leftBlocks) + "⬜".repeat(10 - leftBlocks);
+      return `Squzzler #${PUZZLE.id} ✅ ${elapsed.toFixed(1)}s\n${bar}\n✋${moves} 🔄${rotations}\n${url}`;
+    }
+    const grid = occ.map((row) => row.map((v) => (v === -1 ? "⬜" : "🟨")).join("")).join("\n");
+    return `Squzzler #${PUZZLE.id} ❌ ${filledCount()}/${N * N}\n${grid}\n${url}`;
+  }
+
+  async function share(won) {
+    const text = shareText(won);
+    if (navigator.share && matchMedia("(pointer: coarse)").matches) {
+      try {
+        await navigator.share({ text });
+        return;
+      } catch (err) {
+        if (err && err.name === "AbortError") return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      toast("Copied results to clipboard");
+    } catch {
+      toast("Couldn't copy – sorry!");
+    }
+  }
+
+  function toast(msg) {
+    const t = $("#toast");
+    t.textContent = msg;
+    t.classList.add("show");
+    clearTimeout(toast.timer);
+    toast.timer = setTimeout(() => t.classList.remove("show"), 1800);
+  }
+
+  function confetti() {
+    const colors = PUZZLE.pieces.map((p) => p.color);
+    for (let i = 0; i < 90; i++) {
+      const d = document.createElement("div");
+      d.className = "confetti";
+      d.style.left = Math.random() * 100 + "vw";
+      d.style.background = colors[i % colors.length];
+      d.style.animationDuration = 1.4 + Math.random() * 1.6 + "s";
+      d.style.animationDelay = Math.random() * 0.4 + "s";
+      d.style.borderRadius = Math.random() < 0.5 ? "50%" : "2px";
+      document.body.appendChild(d);
+      setTimeout(() => d.remove(), 3600);
+    }
+  }
+
+  // ---------- boot ----------
+  helpBtn.onclick = showHelp;
+  $("#statsBtn").onclick = showStats;
+  window.addEventListener("resize", layout);
+  window.visualViewport && window.visualViewport.addEventListener("resize", layout);
+  document.addEventListener("gesturestart", (e) => e.preventDefault()); // iOS pinch-zoom
+
+  reset();
+  showIntro();
+
+  // Test hook (used by automated tests; harmless in production).
+  window.__squzzler = { get state() { return state; }, pieces, get occ() { return occ; }, get layout() { return L; } };
+})();
