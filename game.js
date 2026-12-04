@@ -136,14 +136,25 @@
 
     L = { cell, tcell, slot, gx: boardLeft + 6, gy: top + 6, boardLeft, boardTop: top, boardOuter, slots };
     pieces.forEach((p) => p !== drag?.piece && render(p));
-    const m = Math.round(cell * 0.42);
-    CLUES.forEach((cl) => {
-      const s = cl.el.style;
-      s.width = s.height = s.lineHeight = m + "px";
-      s.fontSize = Math.round(m * 0.6) + "px";
-      s.left = L.gx + cl.c * cell + (cell - m) / 2 + "px";
-      s.top = L.gy + cl.r * cell + (cell - m) / 2 + "px";
-    });
+    CLUES.forEach(positionClue);
+  }
+
+  function positionClue(cl) {
+    const m = Math.round(L.cell * 0.42);
+    const s = cl.el.style;
+    s.width = s.height = s.lineHeight = m + "px";
+    s.fontSize = Math.round(m * 0.6) + "px";
+    s.left = L.gx + cl.c * L.cell + (L.cell - m) / 2 + "px";
+    s.top = L.gy + cl.r * L.cell + (L.cell - m) / 2 + "px";
+  }
+
+  function paintClue(cl) {
+    const { bg, fg, sym } = pal(cl.k);
+    cl.el.style.background = bg;
+    cl.el.style.color = fg || "#fff";
+    boardCells[cl.r][cl.c].style.background = `color-mix(in srgb, ${bg} 30%, white)`;
+    // A correctly covered dot becomes a ✓ so success never relies on telling colours/symbols apart.
+    cl.el.textContent = cl.el.classList.contains("ok") ? "✓" : sym || "";
   }
 
   function applyPalette() {
@@ -155,24 +166,19 @@
         pc.textContent = sym || "";
       });
     });
-    CLUES.forEach((cl) => {
-      const { bg, fg, sym } = pal(cl.k);
-      cl.el.style.background = bg;
-      cl.el.style.color = fg || "#fff";
-      cl.el.textContent = sym || "";
-      boardCells[cl.r][cl.c].style.background = `color-mix(in srgb, ${bg} 30%, white)`;
-    });
+    CLUES.forEach(paintClue);
     document.body.classList.toggle("cb", colorblind);
     $("#cbBtn").setAttribute("aria-pressed", colorblind);
   }
 
-  // Clue markers: green-ringed when the right piece covers them, red when a wrong one does.
+  // Clue markers: green ✓ when the right piece covers them, red ring when a wrong one does.
   function updateClues() {
     let ok = 0;
     CLUES.forEach((cl) => {
       const v = occ[cl.r][cl.c];
       cl.el.classList.toggle("ok", v === cl.k);
       cl.el.classList.toggle("bad", v !== -1 && v !== cl.k);
+      paintClue(cl);
       if (v === cl.k) ok++;
     });
     return ok === CLUES.length;
@@ -327,19 +333,30 @@
       const without = clues.filter((x) => x !== i);
       if (unique(without)) clues = without;
     }
-    return { owner: answer, clues };
+    return { owner: answer, clues, order };
   })();
 
   const TARGET = PUZZLE.pieces.map((_, k) =>
     [...Array(N * N).keys()].filter((i) => ANSWER.owner[i] === k).map((i) => [Math.floor(i / N), i % N])
   );
 
-  const CLUES = ANSWER.clues.map((i) => {
+  function makeClue(i) {
     const el = document.createElement("div");
     el.className = "clue";
     play.appendChild(el);
-    return { r: Math.floor(i / N), c: i % N, k: ANSWER.owner[i], el };
-  });
+    return { i, r: Math.floor(i / N), c: i % N, k: ANSWER.owner[i], el };
+  }
+
+  const BASE_CLUES = ANSWER.clues.length;
+  const CLUES = ANSWER.clues.map(makeClue);
+
+  // Remove dots bought during the last game.
+  function resetClues() {
+    CLUES.splice(BASE_CLUES).forEach((cl) => {
+      cl.el.remove();
+      boardCells[cl.r][cl.c].style.background = "";
+    });
+  }
 
   function refresh() {
     updateDead();
@@ -391,27 +408,22 @@
     render(q);
   }
 
-  function useHint() {
+  // Reveal one more clue dot. Prefer a piece that has no dot yet and isn't already placed correctly.
+  function addDot() {
     if (state === "ready") startTimer();
-    if (state !== "running" || drag) return;
-    clearTimeout(tap.timer);
-    tap.piece = null;
-    const isRight = (p) => p.pos && absCells(p).every(([r, c]) => ANSWER.owner[r * N + c] === p.i);
-    const cost = (p) => blockersAt(TARGET[p.i]).filter((q) => q !== p).length;
-    // Reveal the piece that disturbs the player's board least.
-    const p = pieces.filter((q) => !q.locked && !isRight(q)).sort((a, b) => cost(a) - cost(b) || a.i - b.i)[0];
-    if (!p) return;
-    const cells = TARGET[p.i];
-    if (p.pos) lift(p);
-    blockersAt(cells).forEach(sendToTray);
-    p.cells = normalize(cells);
-    place(p, { r: Math.min(...cells.map((x) => x[0])), c: Math.min(...cells.map((x) => x[1])) });
-    render(p);
-    p.locked = true;
-    p.el.classList.add("locked");
+    if (state !== "running") return;
+    const isRight = (k) => pieces[k].pos && absCells(pieces[k]).every(([r, c]) => ANSWER.owner[r * N + c] === k);
+    const dotsFor = (k) => CLUES.filter((cl) => cl.k === k).length;
+    const taken = new Set(CLUES.map((cl) => cl.i));
+    const cands = ANSWER.order.filter((i) => !taken.has(i) && !isRight(ANSWER.owner[i]));
+    if (!cands.length) return toast("No more dots needed!");
+    const best = Math.min(...cands.map((i) => dotsFor(ANSWER.owner[i])));
+    const cl = makeClue(cands.find((i) => dotsFor(ANSWER.owner[i]) === best));
+    CLUES.push(cl);
+    positionClue(cl);
     hints++;
     startTime -= HINT_PENALTY * 1000;
-    toast(`💡 −${HINT_PENALTY}s`);
+    toast(`➕ dot −${HINT_PENALTY}s`);
     refresh();
     checkWin();
   }
@@ -465,10 +477,6 @@
     if (state === "ready") startTimer();
     if (state !== "running") return;
     e.preventDefault();
-    if (p.locked) {
-      shake(p);
-      return;
-    }
     const rect = p.el.getBoundingClientRect();
     const cs = p.pos ? L.cell : L.tcell;
     drag = {
@@ -517,11 +525,9 @@
     if (inBounds(p.cells, r, c)) {
       const abs = p.cells.map(([dr, dc]) => [r + dr, c + dc]);
       const bump = blockersAt(abs);
-      if (!bump.some((q) => q.locked)) {
-        drag.target = { r, c, bump };
-        abs.forEach(([R, C]) => boardCells[R][C].classList.add("hint"));
-        bump.forEach((q) => q.el.classList.add("bumping"));
-      }
+      drag.target = { r, c, bump };
+      abs.forEach(([R, C]) => boardCells[R][C].classList.add("hint"));
+      bump.forEach((q) => q.el.classList.add("bumping"));
     }
     drag.overBoard = overBoard(e, pr);
   }
@@ -677,13 +683,13 @@
     occ = Array.from({ length: N }, () => Array(N).fill(-1));
     pieces.forEach((p) => {
       p.pos = null;
-      p.locked = false;
       p.cells = normalize(p.def.cells);
-      p.el.classList.remove("placed", "dragging", "shake", "locked", "bumping");
+      p.el.classList.remove("placed", "dragging", "shake", "bumping");
     });
     moves = 0;
     rotations = 0;
     hints = 0;
+    resetClues();
     elapsed = 0;
     boardEl.classList.remove("won");
     showTime(SECONDS);
@@ -745,7 +751,7 @@
       <li><b>Tap</b> a piece to rotate ↻ &nbsp; <b>Double-tap</b> to rotate ↺</li>
       <li>Move placed pieces any time. Drop one on top of others to swap them back to the tray.</li>
       <li><span class="dead-swatch"></span> Red squares can't be filled. A red-ringed dot is covered by the wrong piece.</li>
-      <li>Stuck? <b>💡 Hint</b> locks a piece in place (costs ${HINT_PENALTY}s).</li>
+      <li>Stuck? <b>➕ Dot</b> reveals another clue (costs ${HINT_PENALTY}s). A dot turns into a green ✓ when the right piece covers it.</li>
       <li><b>👁</b> switches to colour-blind colours and symbols.</li>
       <li>Fill every square before the <b>${SECONDS / 60} minute</b> timer runs out!</li>
     </ul>
@@ -785,7 +791,7 @@
     const filled = filledCount();
     const head = won
       ? `<h2>Squzzled! 🎉</h2><div class="big">${fmtTime(elapsed)}</div>
-         <p class="sub">${moves} moves · ${rotations} rotations · ${hints} hint${hints === 1 ? "" : "s"}</p>`
+         <p class="sub">${moves} moves · ${rotations} rotations · ${hints} extra dot${hints === 1 ? "" : "s"}</p>`
       : `<h2>Out of time ⏰</h2><div class="big">${filled}/${N * N}</div>
          <p class="sub">squares filled</p>${miniBoardHTML()}`;
     openModal(
@@ -810,10 +816,10 @@
     if (won) {
       const leftBlocks = Math.round(((SECONDS - elapsed) / SECONDS) * 10);
       const bar = "🟩".repeat(leftBlocks) + "⬜".repeat(10 - leftBlocks);
-      return `Squzzler #${PUZZLE_NO} ✅ ${fmtTime(elapsed)}\n${bar}\n✋${moves} 🔄${rotations} 💡${hints}\n${url}`;
+      return `Squzzler #${PUZZLE_NO} ✅ ${fmtTime(elapsed)}\n${bar}\n✋${moves} 🔄${rotations} ➕${hints}\n${url}`;
     }
     const grid = occ.map((row) => row.map((v) => (v === -1 ? "⬜" : "🟨")).join("")).join("\n");
-    return `Squzzler #${PUZZLE_NO} ❌ ${filledCount()}/${N * N} 💡${hints}\n${grid}\n${url}`;
+    return `Squzzler #${PUZZLE_NO} ❌ ${filledCount()}/${N * N} ➕${hints}\n${grid}\n${url}`;
   }
 
   async function share(won) {
@@ -859,7 +865,7 @@
 
   // ---------- boot ----------
   helpBtn.onclick = showHelp;
-  hintBtn.onclick = useHint;
+  hintBtn.onclick = addDot;
   $("#statsBtn").onclick = showStats;
   $("#cbBtn").onclick = () => {
     colorblind = !colorblind;
