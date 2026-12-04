@@ -1,6 +1,6 @@
 # Squzzler
 
-Fill the 6x6 squzzle with 9 pieces in 60 seconds. Plain HTML/CSS/JS, no build step.
+Fill the 6x6 squzzle with 9 pieces in 3 minutes. Plain HTML/CSS/JS, no build step.
 
 Play: https://dairemac.github.io/squzzler/
 

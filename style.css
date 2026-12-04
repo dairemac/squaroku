@@ -93,7 +93,7 @@ h1 {
   font-variant-numeric: tabular-nums;
   font-weight: 800;
   font-size: 20px;
-  min-width: 52px;
+  min-width: 48px;
   text-align: right;
 }
 #timerText.danger { color: var(--red); }
@@ -124,6 +124,30 @@ h1 {
   transition: background 0.08s;
 }
 .bcell.hint { background: #cfe6cc; }
+.bcell.dead { background: #f6c3b9; animation: deadPulse 1.2s ease-in-out infinite alternate; }
+@keyframes deadPulse { to { background: #ee9a8a; } }
+
+.hint-btn {
+  border: 2px solid var(--line);
+  border-radius: 18px;
+  background: #fff;
+  padding: 6px 12px;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--ink);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.hint-btn:active { background: var(--empty); }
+
+.dead-swatch {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  background: #ee9a8a;
+  vertical-align: -2px;
+}
 
 #tray { position: absolute; }
 .slot {
@@ -154,6 +178,22 @@ h1 {
 }
 .piece.dragging .pc { transition: none; }
 .piece.shake { animation: shake 0.3s; }
+.piece.bumping { opacity: 0.35; }
+.piece.locked { cursor: not-allowed; }
+.piece.locked .pc {
+  box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.6), inset 0 -3px 0 rgba(0, 0, 0, 0.18);
+}
+.piece.locked .pc::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 22%;
+  height: 22%;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.75);
+  transform: translate(-50%, -50%);
+}
 
 @keyframes shake {
   0%, 100% { translate: 0; }

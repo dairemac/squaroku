@@ -7,6 +7,7 @@
   const DOUBLE_TAP_MS = 280;
   const DRAG_THRESHOLD = 6;
   const STATS_KEY = "squzzler-stats-v1";
+  const HINT_PENALTY = 10;
 
   const $ = (s) => document.querySelector(s);
   const play = $("#play");
@@ -17,6 +18,7 @@
   const timerFill = $("#timerFill");
   const timerText = $("#timerText");
   const helpBtn = $("#helpBtn");
+  const hintBtn = $("#hintBtn");
 
   // ---------- geometry helpers ----------
   const normalize = (cells) => {
@@ -41,6 +43,7 @@
   let rafId = 0;
   let moves = 0;
   let rotations = 0;
+  let hints = 0;
   let L = {}; // layout metrics
   let drag = null;
   let tap = { piece: null, t: 0, timer: 0 };
@@ -185,6 +188,136 @@
     return occ.flat().filter((v) => v !== -1).length;
   }
 
+  const cellKey = (cells) => cells.map(([r, c]) => r * N + c).sort((a, b) => a - b).join(",");
+  const absCells = (p) => p.cells.map(([r, c]) => [p.pos.r + r, p.pos.c + c]);
+  const sig = (p) => p.def.shape + ":" + cellKey(absCells(p));
+
+  function orientations(cells) {
+    const out = [], seen = new Set();
+    let c = normalize(cells);
+    for (let k = 0; k < 4; k++) {
+      const key = cellKey(c);
+      if (!seen.has(key)) { seen.add(key); out.push(c); }
+      c = rotateCells(c, 1);
+    }
+    return out;
+  }
+
+  // Every full solution of the puzzle, as lists of { shape, key, cells } (absolute cells).
+  const SOLUTIONS = (() => {
+    const shapes = {};
+    PUZZLE.pieces.forEach((p) => {
+      shapes[p.shape] = shapes[p.shape] || { n: 0, orients: orientations(p.cells) };
+      shapes[p.shape].n++;
+    });
+    const g = Array(N * N).fill(false), cur = [], out = [];
+    (function go() {
+      const i = g.indexOf(false);
+      if (i < 0) return out.push(cur.slice());
+      const r = Math.floor(i / N), c = i % N;
+      for (const s in shapes) {
+        const sh = shapes[s];
+        if (!sh.n) continue;
+        for (const o of sh.orients) {
+          const a = o.reduce((m, x) => (x[0] < m[0] || (x[0] === m[0] && x[1] < m[1]) ? x : m));
+          const cells = o.map(([y, x]) => [r + y - a[0], c + x - a[1]]);
+          if (!cells.every(([y, x]) => y >= 0 && y < N && x >= 0 && x < N && !g[y * N + x])) continue;
+          cells.forEach(([y, x]) => (g[y * N + x] = true));
+          sh.n--;
+          cur.push({ shape: s, key: cellKey(cells), cells });
+          go();
+          cur.pop();
+          sh.n++;
+          cells.forEach(([y, x]) => (g[y * N + x] = false));
+        }
+      }
+    })();
+    return out;
+  })();
+
+  // Mark empty regions that can never be filled: size not a multiple of 4,
+  // or a 4-cell gap no remaining piece can match.
+  function updateDead() {
+    const looseKeys = new Set();
+    pieces.forEach((p) => !p.pos && orientations(p.cells).forEach((o) => looseKeys.add(cellKey(o))));
+    boardCells.flat().forEach((d) => d.classList.remove("dead"));
+    const seen = Array(N * N).fill(false);
+    const bad = [];
+    for (let i = 0; i < N * N; i++) {
+      if (seen[i] || occ[Math.floor(i / N)][i % N] !== -1) continue;
+      const region = [], stack = [i];
+      seen[i] = true;
+      while (stack.length) {
+        const j = stack.pop(), r = Math.floor(j / N), c = j % N;
+        region.push([r, c]);
+        for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const R = r + dr, C = c + dc, k = R * N + C;
+          if (R < 0 || R >= N || C < 0 || C >= N || seen[k] || occ[R][C] !== -1) continue;
+          seen[k] = true;
+          stack.push(k);
+        }
+      }
+      if (region.length % 4 !== 0) bad.push(region);
+      else if (region.length === 4 && !looseKeys.has(cellKey(normalize(region))))
+        region.forEach(([r, c]) => boardCells[r][c].classList.add("dead"));
+    }
+    // Empty space always totals a multiple of 4, so bad remainders come in groups.
+    // The largest one is only "bad" because of the smaller ones, so leave it unmarked.
+    bad.sort((a, b) => b.length - a.length);
+    if (bad.length > 1 && bad[0].length > bad[1].length) bad.shift();
+    bad.forEach((region) => region.forEach(([r, c]) => boardCells[r][c].classList.add("dead")));
+  }
+
+  const inBounds = (cells, r0, c0) =>
+    cells.every(([r, c]) => r0 + r >= 0 && r0 + r < N && c0 + c >= 0 && c0 + c < N);
+
+  function blockersAt(cells) {
+    return [...new Set(cells.map(([r, c]) => occ[r][c]).filter((v) => v !== -1))].map((v) => pieces[v]);
+  }
+
+  function sendToTray(q) {
+    lift(q);
+    render(q);
+  }
+
+  function useHint() {
+    if (state === "ready") startTimer();
+    if (state !== "running" || drag) return;
+    clearTimeout(tap.timer);
+    tap.piece = null;
+    const placed = pieces.filter((p) => p.pos);
+    const placedSigs = new Set(placed.map(sig));
+    let best = null;
+    // Pick the solution closest to the player's board, then the hint that disturbs it least.
+    for (const sol of SOLUTIONS) {
+      const keys = new Set(sol.map((e) => e.shape + ":" + e.key));
+      if (placed.some((p) => p.locked && !keys.has(sig(p)))) continue;
+      const score = placed.filter((p) => keys.has(sig(p))).length;
+      for (const e of sol) {
+        if (placedSigs.has(e.shape + ":" + e.key)) continue;
+        const cost = blockersAt(e.cells).length;
+        if (!best || score > best.score || (score === best.score && cost < best.cost)) best = { e, keys, score, cost };
+      }
+    }
+    if (!best) return;
+    const { e, keys } = best;
+    const p =
+      pieces.find((q) => !q.pos && q.def.shape === e.shape) ||
+      pieces.find((q) => q.pos && !q.locked && q.def.shape === e.shape && !keys.has(sig(q)));
+    if (p.pos) lift(p);
+    blockersAt(e.cells).forEach(sendToTray);
+    p.cells = normalize(e.cells);
+    place(p, { r: Math.min(...e.cells.map((x) => x[0])), c: Math.min(...e.cells.map((x) => x[1])) });
+    p.locked = true;
+    p.el.classList.add("locked");
+    render(p);
+    hints++;
+    startTime -= HINT_PENALTY * 1000;
+    toast(`💡 −${HINT_PENALTY}s`);
+    updateDead();
+    checkWin();
+  }
+
   function rotate(p, dir) {
     if (state !== "running") return;
     const next = rotateCells(p.cells, dir);
@@ -206,6 +339,7 @@
         setOcc(p, p.i);
         rotations++;
         render(p);
+        updateDead();
         checkWin();
         return;
       }
@@ -223,6 +357,7 @@
 
   function clearHints() {
     boardCells.flat().forEach((d) => d.classList.remove("hint"));
+    pieces.forEach((q) => q.el.classList.remove("bumping"));
   }
 
   // ---------- input ----------
@@ -232,6 +367,10 @@
     if (state === "ready") startTimer();
     if (state !== "running") return;
     e.preventDefault();
+    if (p.locked) {
+      shake(p);
+      return;
+    }
     const rect = p.el.getBoundingClientRect();
     const cs = p.pos ? L.cell : L.tcell;
     drag = {
@@ -260,6 +399,7 @@
       drag.moved = true;
       flushPendingTap();
       lift(p);
+      updateDead();
       p.el.classList.add("dragging");
       p.el.classList.remove("placed");
       // Keep the grab point under the finger after the piece is scaled up from the tray.
@@ -276,9 +416,14 @@
     const c = Math.round((x - L.gx) / L.cell);
     clearHints();
     drag.target = null;
-    if (fits(p.cells, r, c)) {
-      drag.target = { r, c };
-      p.cells.forEach(([dr, dc]) => boardCells[r + dr][c + dc].classList.add("hint"));
+    if (inBounds(p.cells, r, c)) {
+      const abs = p.cells.map(([dr, dc]) => [r + dr, c + dc]);
+      const bump = blockersAt(abs);
+      if (!bump.some((q) => q.locked)) {
+        drag.target = { r, c, bump };
+        abs.forEach(([R, C]) => boardCells[R][C].classList.add("hint"));
+        bump.forEach((q) => q.el.classList.add("bumping"));
+      }
     }
     drag.overBoard = overBoard(e, pr);
   }
@@ -310,16 +455,19 @@
     if (state !== "running") {
       if (from && fits(p.cells, from.r, from.c)) place(p, from);
       render(p);
+      updateDead();
       return;
     }
     if (target) {
-      place(p, target);
+      target.bump.forEach(sendToTray); // swap: displaced pieces go back to the tray
+      place(p, { r: target.r, c: target.c });
       moves++;
     } else if (from && over && fits(p.cells, from.r, from.c)) {
       place(p, from); // invalid drop on the board: snap back
       shake(p);
     }
     render(p);
+    updateDead();
     checkWin();
   }
 
@@ -329,6 +477,7 @@
     const p = endDrag();
     if (from && fits(p.cells, from.r, from.c)) place(p, from);
     render(p);
+    updateDead();
   }
 
   function handleTap(p) {
@@ -373,12 +522,16 @@
   }
 
   function showTime(left) {
-    timerText.textContent = left.toFixed(1);
+    const s = Math.ceil(left);
+    timerText.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
     timerFill.style.transform = `scaleX(${left / SECONDS})`;
-    timerFill.classList.toggle("warn", left <= 20 && left > 10);
-    timerFill.classList.toggle("danger", left <= 10);
-    timerText.classList.toggle("danger", left <= 10);
+    const danger = left <= SECONDS / 6;
+    timerFill.classList.toggle("warn", left <= SECONDS / 3 && !danger);
+    timerFill.classList.toggle("danger", danger);
+    timerText.classList.toggle("danger", danger);
   }
+
+  const fmtTime = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, "0")}`;
 
   function stopTimer() {
     cancelAnimationFrame(rafId);
@@ -390,6 +543,7 @@
   // ---------- end states ----------
   function checkWin() {
     if (state !== "running" || filledCount() !== N * N) return;
+    if ((performance.now() - startTime) / 1000 >= SECONDS) return; // hint penalty ran the clock out
     stopTimer();
     elapsed = Math.min(SECONDS, (performance.now() - startTime) / 1000);
     state = "won";
@@ -410,6 +564,7 @@
       if (from && fits(p.cells, from.r, from.c)) place(p, from);
       render(p);
     }
+    updateDead();
     recordResult(false, SECONDS);
     if (navigator.vibrate) navigator.vibrate(200);
     setTimeout(() => showResult(false), 400);
@@ -420,14 +575,17 @@
     occ = Array.from({ length: N }, () => Array(N).fill(-1));
     pieces.forEach((p) => {
       p.pos = null;
+      p.locked = false;
       p.cells = normalize(p.def.cells);
-      p.el.classList.remove("placed", "dragging", "shake");
+      p.el.classList.remove("placed", "dragging", "shake", "locked", "bumping");
     });
     moves = 0;
     rotations = 0;
+    hints = 0;
     elapsed = 0;
     boardEl.classList.remove("won");
     showTime(SECONDS);
+    updateDead();
     layout();
   }
 
@@ -461,7 +619,7 @@
       <div><b>${s.played}</b><span>Played</span></div>
       <div><b>${pct}</b><span>Win %</span></div>
       <div><b>${s.streak}</b><span>Streak</span></div>
-      <div><b>${s.best == null ? "–" : s.best.toFixed(1)}</b><span>Best (s)</span></div>
+      <div><b>${s.best == null ? "–" : fmtTime(s.best)}</b><span>Best</span></div>
     </div>`;
   }
 
@@ -482,8 +640,10 @@
     <ul>
       <li><b>Drag</b> all 9 pieces onto the 6×6 squzzle.</li>
       <li><b>Tap</b> a piece to rotate ↻ &nbsp; <b>Double-tap</b> to rotate ↺</li>
-      <li>Move placed pieces around any time.</li>
-      <li>Fill every square before the <b>60 second</b> timer runs out!</li>
+      <li>Move placed pieces any time. Drop one on top of others to swap them back to the tray.</li>
+      <li><span class="dead-swatch"></span> Red squares can't be filled: rethink!</li>
+      <li>Stuck? <b>💡 Hint</b> locks a piece in place (costs ${HINT_PENALTY}s).</li>
+      <li>Fill every square before the <b>${SECONDS / 60} minute</b> timer runs out!</li>
     </ul>
     <p class="sub">The clock starts when you touch your first piece.</p>`;
 
@@ -520,8 +680,8 @@
   function showResult(won) {
     const filled = filledCount();
     const head = won
-      ? `<h2>Squzzled! 🎉</h2><div class="big">${elapsed.toFixed(1)}s</div>
-         <p class="sub">${moves} moves · ${rotations} rotations</p>`
+      ? `<h2>Squzzled! 🎉</h2><div class="big">${fmtTime(elapsed)}</div>
+         <p class="sub">${moves} moves · ${rotations} rotations · ${hints} hint${hints === 1 ? "" : "s"}</p>`
       : `<h2>Out of time ⏰</h2><div class="big">${filled}/${N * N}</div>
          <p class="sub">squares filled</p>${miniBoardHTML()}`;
     openModal(
@@ -544,10 +704,10 @@
     if (won) {
       const leftBlocks = Math.round(((SECONDS - elapsed) / SECONDS) * 10);
       const bar = "🟩".repeat(leftBlocks) + "⬜".repeat(10 - leftBlocks);
-      return `Squzzler #${PUZZLE.id} ✅ ${elapsed.toFixed(1)}s\n${bar}\n✋${moves} 🔄${rotations}\n${url}`;
+      return `Squzzler #${PUZZLE.id} ✅ ${fmtTime(elapsed)}\n${bar}\n✋${moves} 🔄${rotations} 💡${hints}\n${url}`;
     }
     const grid = occ.map((row) => row.map((v) => (v === -1 ? "⬜" : "🟨")).join("")).join("\n");
-    return `Squzzler #${PUZZLE.id} ❌ ${filledCount()}/${N * N}\n${grid}\n${url}`;
+    return `Squzzler #${PUZZLE.id} ❌ ${filledCount()}/${N * N} 💡${hints}\n${grid}\n${url}`;
   }
 
   async function share(won) {
@@ -593,6 +753,7 @@
 
   // ---------- boot ----------
   helpBtn.onclick = showHelp;
+  hintBtn.onclick = useHint;
   $("#statsBtn").onclick = showStats;
   window.addEventListener("resize", layout);
   window.visualViewport && window.visualViewport.addEventListener("resize", layout);

@@ -3,7 +3,7 @@
 window.SQUZZLE_PUZZLE = {
   id: 1,
   size: 6,
-  seconds: 60,
+  seconds: 180,
   pieces: [
     { shape: "I", color: "#3d8fd6", cells: [[0, 0], [0, 1], [0, 2], [0, 3]] },
     { shape: "O", color: "#c9b458", cells: [[0, 0], [0, 1], [1, 0], [1, 1]] },
