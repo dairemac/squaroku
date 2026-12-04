@@ -280,9 +280,34 @@ test("winning displays, stores and shares points without overwriting legacy best
   assert.equal(stats.best, 25);
   assert.equal(stats.bestScore, 400);
   assert.equal(stats.played, 5);
+  assert.equal(stats.scoredGames, 1);
+  assert.equal(stats.totalScore, 400);
   runTimeout(900);
   assert.match(document.querySelector("#modal").innerHTML, /400<\/div><p class="sub">points/);
   assert.match(document.querySelector("#modal").innerHTML, /Best score/);
+  assert.match(document.querySelector("#modal").innerHTML, /<b>400<\/b><span>Average score/);
   await click("#shareBtn");
   assert.match(getShared(), /Black Squares #3 ✅ 400 points/);
+});
+
+test("average scores include zero-point losses, persist, and stay separate per mode", () => {
+  const key = "squzzler-blocked-stats-v1";
+  const store = new Map([[key, JSON.stringify({
+    played: 8, wins: 4, scoredGames: 2, totalScore: 1001,
+  })]]);
+  const session = startGame("?mode=blocked&p=1", store);
+  session.click("#statsBtn");
+  assert.match(session.document.querySelector("#modal").innerHTML, /<b>501<\/b><span>Average score/);
+  session.click("#okBtn");
+  session.move(session.game.pieces[1], 0, 0);
+  session.advanceTime(180000);
+  const stats = JSON.parse(store.get(key));
+  assert.equal(stats.scoredGames, 3);
+  assert.equal(stats.totalScore, 1001);
+  const reloaded = startGame("?mode=blocked&p=2", store);
+  reloaded.click("#statsBtn");
+  assert.match(reloaded.document.querySelector("#modal").innerHTML, /<b>334<\/b><span>Average score/);
+  const classic = startGame("?p=1", store);
+  classic.click("#statsBtn");
+  assert.match(classic.document.querySelector("#modal").innerHTML, /<b>–<\/b><span>Average score/);
 });

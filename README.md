@@ -11,3 +11,5 @@ Play: https://dairemac.github.io/squzzler/
 Run locally: `python3 -m http.server` then open http://localhost:8000
 
 Run regression checks: `node --test tests/game.test.js`
+
+Average score is rounded to the nearest point, tracked separately per mode, and includes losses as zero. It covers games completed since average-score tracking was introduced; older games are excluded because their score totals were not stored.
