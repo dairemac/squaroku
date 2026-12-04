@@ -29,6 +29,7 @@
   const timerText = $("#timerText");
   const helpBtn = $("#helpBtn");
   const hintBtn = $("#hintBtn");
+  const finishedNewGameBtn = $("#finishedNewGameBtn");
 
   // ---------- geometry helpers ----------
   const normalize = (cells) => {
@@ -672,6 +673,8 @@
     stopTimer();
     elapsed = Math.min(SECONDS, (performance.now() - startTime) / 1000);
     state = "won";
+    hintBtn.hidden = true;
+    finishedNewGameBtn.hidden = false;
     recordResult(true, elapsed);
     boardEl.classList.add("won");
     confetti();
@@ -682,6 +685,8 @@
   function lose() {
     stopTimer();
     state = "over";
+    hintBtn.hidden = true;
+    finishedNewGameBtn.hidden = false;
     elapsed = SECONDS;
     if (drag) {
       const { from } = drag;
@@ -697,6 +702,8 @@
 
   function reset() {
     stopTimer();
+    hintBtn.hidden = false;
+    finishedNewGameBtn.hidden = true;
     occ = Array.from({ length: N }, () => Array(N).fill(-1));
     BLOCKED_CELLS.forEach(([r, c]) => (occ[r][c] = -2));
     pieces.forEach((p) => {
@@ -779,11 +786,11 @@
   const rulesHTML = `
     <ul>
       <li><b>Drag</b> ${BLOCKED_MODE ? "all 7 pieces onto the open squares" : "all 9 pieces onto the 6×6 squzzle"}.</li>
-      ${BLOCKED_MODE ? "<li>The 8 black squares are blocked and cannot be covered.</li>" : ""}
+      ${BLOCKED_MODE ? "<li><span class=\"blocked-swatch\"></span> The 8 dark striped squares are blocked and cannot be covered.</li>" : ""}
       <li><b>Clues:</b> a dot <span class="clue-swatch"></span> must be covered by the piece of the same colour. There's only one answer: work it out!</li>
       <li><b>Tap</b> a piece to rotate ↻ &nbsp; <b>Double-tap</b> to rotate ↺</li>
       <li>Move placed pieces any time. Drop one on top of others to swap them back to the tray.</li>
-      <li><span class="dead-swatch"></span> Striped squares can't be filled by any piece: move something! A red-ringed dot is covered by the wrong piece.</li>
+      <li><span class="dead-swatch"></span> Light striped squares can't be filled by any piece: move something! A red-ringed dot is covered by the wrong piece.</li>
       <li>Stuck? <b>➕ Dot</b> reveals another clue (costs ${HINT_PENALTY}s). A dot turns into a green ✓ when the right piece covers it.</li>
       <li><b>👁</b> switches to colour-blind colours and symbols.</li>
       <li>Fill every ${BLOCKED_MODE ? "open " : ""}square before the <b>${SECONDS / 60} minute</b> timer runs out!</li>
@@ -820,7 +827,9 @@
   }
 
   function miniBoardHTML() {
-    const cells = occ.flat().map((v) => `<i style="${v === -1 ? "" : "background:" + (v === -2 ? "#1a1a1b" : pal(v).bg)}"></i>`);
+    const cells = occ.flat().map((v) => v === -2
+      ? `<i class="blocked"></i>`
+      : `<i style="${v === -1 ? "" : "background:" + pal(v).bg}"></i>`);
     return `<div class="mini">${cells.join("")}</div>`;
   }
 
@@ -834,11 +843,13 @@
     openModal(
       `${head}${statsHTML()}
        <button class="btn" id="shareBtn">SHARE 📤</button>
-       <button class="btn alt" id="nextBtn">NEXT PUZZLE ▶</button>
-       <button class="btn ghost" id="againBtn">PLAY AGAIN</button>`,
+       <button class="btn alt" id="nextBtn">NEW GAME ▶</button>
+       <button class="btn ghost" id="againBtn">PLAY AGAIN</button>
+       <button class="btn ghost" id="viewBoardBtn">VIEW PUZZLE</button>`,
       () => {
         $("#shareBtn").onclick = () => share(won);
         $("#nextBtn").onclick = nextGame;
+        $("#viewBoardBtn").onclick = closeModal;
         $("#againBtn").onclick = () => {
           reset();
           state = "ready";
@@ -920,6 +931,7 @@
   $("#switchModeBtn").textContent = `Switch to ${BLOCKED_MODE ? "Classic" : "Black Squares"}`;
   $("#switchModeBtn").onclick = () => { setMenuOpen(false); switchMode(); };
   $("#newGameBtn").onclick = () => { setMenuOpen(false); nextGame(); };
+  finishedNewGameBtn.onclick = nextGame;
   helpBtn.onclick = () => { setMenuOpen(false); showHelp(); };
   hintBtn.onclick = addDot;
   $("#statsBtn").onclick = () => { setMenuOpen(false); showStats(); };

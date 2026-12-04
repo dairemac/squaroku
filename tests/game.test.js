@@ -62,11 +62,14 @@ function startGame(search) {
     getItem: (key) => store.get(key) || null,
     setItem: (key, value) => store.set(key, value),
   };
+  let now = 1000, frame;
+  const timeouts = [];
   const context = vm.createContext({
     window, document, location, localStorage, URL, URLSearchParams,
-    navigator: {}, performance: { now: () => 1000 },
-    requestAnimationFrame: () => 1, cancelAnimationFrame() {},
-    setTimeout: () => 1, clearTimeout() {}, console,
+    navigator: {}, performance: { now: () => now },
+    requestAnimationFrame: (fn) => { frame = fn; return 1; }, cancelAnimationFrame() {},
+    setTimeout: (fn, delay) => { timeouts.push({ fn, delay }); return timeouts.length; },
+    clearTimeout() {}, console,
   });
   for (const file of ["puzzle.js", "game.js"]) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, "..", file), "utf8"), context, { filename: file });
@@ -85,7 +88,11 @@ function startGame(search) {
     window.dispatch("pointermove", event(x, y));
     window.dispatch("pointerup", event(x, y));
   };
-  return { game: window.__squzzler, window, document, location, click, move };
+  return {
+    game: window.__squzzler, window, document, location, click, move,
+    advanceTime: (ms) => { now += ms; frame(); },
+    runTimeout: (delay) => timeouts.find((timer) => timer.delay === delay).fn(),
+  };
 }
 
 test("blocked drops do not overwrite black cells or displace pieces", () => {
@@ -135,7 +142,8 @@ test("menu opens statistics and navigates to the next puzzle or other mode", () 
 });
 
 test("solving Black Squares keeps all blocked cells and wins", () => {
-  const { game, click, move } = startGame("?mode=blocked&p=3");
+  const { game, click, move, document, location, runTimeout } = startGame("?mode=blocked&p=3");
+  assert.equal(document.querySelector("#finishedNewGameBtn").hidden, true);
   click("#startBtn");
   game.pieces.forEach((piece, i) => {
     const cells = game.TARGET[i];
@@ -146,4 +154,31 @@ test("solving Black Squares keeps all blocked cells and wins", () => {
   });
   assert.equal(game.state, "won");
   assert.equal(game.occ.flat().filter((v) => v === -2).length, 8);
+  assert.equal(document.querySelector("#finishedNewGameBtn").hidden, false);
+  assert.equal(document.querySelector("#hintBtn").hidden, true);
+  runTimeout(900);
+  assert.match(document.querySelector("#modal").innerHTML, /VIEW PUZZLE/);
+  click("#viewBoardBtn");
+  assert.equal(document.querySelector("#overlay").classList.contains("show"), false);
+  click("#finishedNewGameBtn");
+  assert.equal(String(location.href), "https://example.test/?mode=blocked&p=4");
+});
+
+test("after time runs out the finished board offers a new game and replay resets it", () => {
+  const { game, click, move, document, runTimeout, advanceTime, location } = startGame("?p=2");
+  click("#startBtn");
+  move(game.pieces[1], 0, 0);
+  advanceTime(180000);
+  assert.equal(game.state, "over");
+  assert.equal(document.querySelector("#finishedNewGameBtn").hidden, false);
+  assert.equal(document.querySelector("#hintBtn").hidden, true);
+  runTimeout(400);
+  click("#viewBoardBtn");
+  assert.equal(document.querySelector("#overlay").classList.contains("show"), false);
+  click("#finishedNewGameBtn");
+  assert.equal(String(location.href), "https://example.test/?p=3");
+  click("#againBtn");
+  assert.equal(game.state, "ready");
+  assert.equal(document.querySelector("#finishedNewGameBtn").hidden, true);
+  assert.equal(document.querySelector("#hintBtn").hidden, false);
 });
