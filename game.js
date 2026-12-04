@@ -29,6 +29,7 @@
   const timerText = $("#timerText");
   const helpBtn = $("#helpBtn");
   const hintBtn = $("#hintBtn");
+  const finishedNewGameBtn = $("#finishedNewGameBtn");
 
   // ---------- geometry helpers ----------
   const normalize = (cells) => {
@@ -672,6 +673,8 @@
     stopTimer();
     elapsed = Math.min(SECONDS, (performance.now() - startTime) / 1000);
     state = "won";
+    hintBtn.hidden = true;
+    finishedNewGameBtn.hidden = false;
     recordResult(true, elapsed);
     boardEl.classList.add("won");
     confetti();
@@ -682,6 +685,8 @@
   function lose() {
     stopTimer();
     state = "over";
+    hintBtn.hidden = true;
+    finishedNewGameBtn.hidden = false;
     elapsed = SECONDS;
     if (drag) {
       const { from } = drag;
@@ -697,6 +702,8 @@
 
   function reset() {
     stopTimer();
+    hintBtn.hidden = false;
+    finishedNewGameBtn.hidden = true;
     occ = Array.from({ length: N }, () => Array(N).fill(-1));
     BLOCKED_CELLS.forEach(([r, c]) => (occ[r][c] = -2));
     pieces.forEach((p) => {
@@ -836,11 +843,13 @@
     openModal(
       `${head}${statsHTML()}
        <button class="btn" id="shareBtn">SHARE 📤</button>
-       <button class="btn alt" id="nextBtn">NEXT PUZZLE ▶</button>
-       <button class="btn ghost" id="againBtn">PLAY AGAIN</button>`,
+       <button class="btn alt" id="nextBtn">NEW GAME ▶</button>
+       <button class="btn ghost" id="againBtn">PLAY AGAIN</button>
+       <button class="btn ghost" id="viewBoardBtn">VIEW PUZZLE</button>`,
       () => {
         $("#shareBtn").onclick = () => share(won);
         $("#nextBtn").onclick = nextGame;
+        $("#viewBoardBtn").onclick = closeModal;
         $("#againBtn").onclick = () => {
           reset();
           state = "ready";
@@ -922,6 +931,7 @@
   $("#switchModeBtn").textContent = `Switch to ${BLOCKED_MODE ? "Classic" : "Black Squares"}`;
   $("#switchModeBtn").onclick = () => { setMenuOpen(false); switchMode(); };
   $("#newGameBtn").onclick = () => { setMenuOpen(false); nextGame(); };
+  finishedNewGameBtn.onclick = nextGame;
   helpBtn.onclick = () => { setMenuOpen(false); showHelp(); };
   hintBtn.onclick = addDot;
   $("#statsBtn").onclick = () => { setMenuOpen(false); showStats(); };
