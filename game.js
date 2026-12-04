@@ -154,7 +154,6 @@
     const { bg, fg, sym } = pal(cl.k);
     cl.el.style.background = bg;
     cl.el.style.color = fg || "#fff";
-    boardCells[cl.r][cl.c].style.background = `color-mix(in srgb, ${bg} 30%, white)`;
     // A correctly covered dot becomes a ✓ so success never relies on telling colours/symbols apart.
     cl.el.textContent = cl.el.classList.contains("ok") ? "✓" : sym || "";
   }
@@ -354,10 +353,7 @@
 
   // Remove dots bought during the last game.
   function resetClues() {
-    CLUES.splice(BASE_CLUES).forEach((cl) => {
-      cl.el.remove();
-      boardCells[cl.r][cl.c].style.background = "";
-    });
+    CLUES.splice(BASE_CLUES).forEach((cl) => cl.el.remove());
   }
 
   function refresh() {
