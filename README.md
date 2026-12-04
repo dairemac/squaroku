@@ -1,10 +1,10 @@
 # Squzzler
 
-Fill the 6x6 squzzle with 9 pieces in 3 minutes, or try Black Squares mode with 7 pieces and 8 blocked squares. Plain HTML/CSS/JS, no build step.
+Fill the 6x6 squzzle with 9 pieces, or try Black Squares mode with 7 pieces and 8 blocked squares. Start with 1,000 points, decreasing to zero over 3 minutes; each extra clue dot costs 100 points. Plain HTML/CSS/JS, no build step.
 
 Use the menu in the top-left corner to switch modes, start the next puzzle, view statistics, or read the rules. Starting a new game or switching modes during a game discards its progress after confirmation.
 
-The board opens immediately; the timer starts on your first interaction with a piece or a clue hint. New Game keeps the current mode. After every 10 consecutive completed games in one mode, it offers an optional switch before the next game. Playing the other mode resets this count; reminders are stored in this browser.
+The board opens immediately; points start decreasing on your first interaction with a piece or a clue hint. New Game keeps the current mode. After every 10 consecutive completed games in one mode, it offers an optional switch before the next game. Playing the other mode resets this count; reminders are stored in this browser. Best scores are recorded separately from legacy best times.
 
 Play: https://dairemac.github.io/squzzler/
 
