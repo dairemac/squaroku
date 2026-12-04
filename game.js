@@ -761,9 +761,9 @@
 
   function loadStats() {
     try {
-      return { played: 0, wins: 0, streak: 0, maxStreak: 0, bestScore: null, ...JSON.parse(localStorage.getItem(STATS_KEY)) };
+      return { played: 0, wins: 0, streak: 0, maxStreak: 0, bestScore: null, scoredGames: 0, totalScore: 0, ...JSON.parse(localStorage.getItem(STATS_KEY)) };
     } catch {
-      return { played: 0, wins: 0, streak: 0, maxStreak: 0, bestScore: null };
+      return { played: 0, wins: 0, streak: 0, maxStreak: 0, bestScore: null, scoredGames: 0, totalScore: 0 };
     }
   }
 
@@ -778,6 +778,8 @@
     saveModeHistory(history);
     const s = loadStats();
     s.played++;
+    s.scoredGames++;
+    s.totalScore += points;
     if (won) {
       s.wins++;
       s.streak++;
@@ -797,6 +799,7 @@
       <div><b>${pct}</b><span>Win %</span></div>
       <div><b>${s.streak}</b><span>Streak</span></div>
       <div><b>${s.bestScore == null ? "–" : s.bestScore}</b><span>Best score</span></div>
+      <div><b>${s.scoredGames ? Math.round(s.totalScore / s.scoredGames) : "–"}</b><span>Average score</span></div>
     </div>`;
   }
 

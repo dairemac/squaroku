@@ -322,6 +322,7 @@ h1 {
 
 .stats {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   gap: 14px;
   margin: 14px 0;
