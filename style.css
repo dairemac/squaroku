@@ -156,23 +156,10 @@ h1 {
 }
 .bcell.hint { background: #cfe6cc !important; }
 .bcell.dead {
-  background: repeating-linear-gradient(45deg, #b9bdc2 0 4px, #e3e5e8 4px 9px) !important;
+  background: repeating-linear-gradient(45deg, #c2c6cb 0 5px, #fff 5px 10px) !important;
 }
 .bcell.dead.hint { background: #cfe6cc !important; }
 .bcell.dead.fresh { animation: shake 0.35s; }
-
-.warn {
-  position: absolute;
-  z-index: 3;
-  pointer-events: none;
-  border-radius: 50%;
-  background: #1a1a1b;
-  color: #ffd23f;
-  text-align: center;
-  font-weight: 800;
-  box-shadow: 0 0 0 2px #fff, 0 1px 3px rgba(0, 0, 0, 0.35);
-}
-.warn.fresh { animation: shake 0.35s; }
 
 .hint-btn {
   border: 2px solid var(--line);
@@ -192,7 +179,7 @@ h1 {
   width: 14px;
   height: 14px;
   border-radius: 3px;
-  background: repeating-linear-gradient(45deg, #b9bdc2 0 3px, #e3e5e8 3px 6px);
+  background: repeating-linear-gradient(45deg, #c2c6cb 0 2px, #fff 2px 4px);
   vertical-align: -2px;
 }
 

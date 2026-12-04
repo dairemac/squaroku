@@ -137,8 +137,6 @@
     L = { cell, tcell, slot, gx: boardLeft + 6, gy: top + 6, boardLeft, boardTop: top, boardOuter, slots };
     pieces.forEach((p) => p !== drag?.piece && render(p));
     CLUES.forEach(positionClue);
-    deadAnchors.forEach((a) => (a.isNew = false));
-    drawWarnings();
   }
 
   function positionClue(cl) {
@@ -398,46 +396,9 @@
     if (bad.length > 1 && bad[0].length === maxRegion && bad[0].length > bad[1].length) bad.shift();
     deadRegions.push(...bad);
 
-    deadAnchors = deadRegions.map((region) => {
+    deadRegions.forEach((region) => {
       const isNew = region.some(([r, c]) => !wasDead.has(r * N + c));
-      region.forEach(([r, c]) => {
-        boardCells[r][c].classList.add("dead");
-        if (isNew) boardCells[r][c].classList.add("fresh");
-      });
-      // Badge goes on the region's cell nearest its centre.
-      const cr = region.reduce((s, x) => s + x[0], 0) / region.length;
-      const cc = region.reduce((s, x) => s + x[1], 0) / region.length;
-      const [r, c] = region.reduce((b, x) => (Math.hypot(x[0] - cr, x[1] - cc) < Math.hypot(b[0] - cr, b[1] - cc) ? x : b));
-      return { r, c, isNew };
-    });
-    drawWarnings();
-  }
-
-  let deadAnchors = [];
-  const warnEls = [];
-  function drawWarnings() {
-    if (!L.cell) return;
-    while (warnEls.length < deadAnchors.length) {
-      const el = document.createElement("div");
-      el.className = "warn";
-      el.textContent = "⚠";
-      play.appendChild(el);
-      warnEls.push(el);
-    }
-    const m = Math.round(L.cell * 0.5);
-    warnEls.forEach((el, k) => {
-      const a = deadAnchors[k];
-      el.style.display = a ? "" : "none";
-      if (!a) return;
-      el.style.width = el.style.height = el.style.lineHeight = m + "px";
-      el.style.fontSize = Math.round(m * 0.62) + "px";
-      el.style.left = L.gx + a.c * L.cell + (L.cell - m) / 2 + "px";
-      el.style.top = L.gy + a.r * L.cell + (L.cell - m) / 2 + "px";
-      if (a.isNew) {
-        el.classList.remove("fresh");
-        void el.offsetWidth;
-        el.classList.add("fresh");
-      }
+      region.forEach(([r, c]) => boardCells[r][c].classList.add("dead", ...(isNew ? ["fresh"] : [])));
     });
   }
 
@@ -795,7 +756,7 @@
       <li><b>Clues:</b> a dot <span class="clue-swatch"></span> must be covered by the piece of the same colour. There's only one answer: work it out!</li>
       <li><b>Tap</b> a piece to rotate ↻ &nbsp; <b>Double-tap</b> to rotate ↺</li>
       <li>Move placed pieces any time. Drop one on top of others to swap them back to the tray.</li>
-      <li><span class="dead-swatch"></span> ⚠ Striped squares can't be filled by any piece: move something! A red-ringed dot is covered by the wrong piece.</li>
+      <li><span class="dead-swatch"></span> Striped squares can't be filled by any piece: move something! A red-ringed dot is covered by the wrong piece.</li>
       <li>Stuck? <b>➕ Dot</b> reveals another clue (costs ${HINT_PENALTY}s). A dot turns into a green ✓ when the right piece covers it.</li>
       <li><b>👁</b> switches to colour-blind colours and symbols.</li>
       <li>Fill every square before the <b>${SECONDS / 60} minute</b> timer runs out!</li>
