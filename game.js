@@ -8,6 +8,10 @@
   const DRAG_THRESHOLD = 6;
   const STATS_KEY = "squzzler-stats-v1";
   const HINT_PENALTY = 10;
+  const CB_KEY = "squzzler-colorblind";
+  const PUZZLE_NO = Math.max(1, parseInt(new URLSearchParams(location.search).get("p"), 10) || 1);
+  let colorblind = localStorage.getItem(CB_KEY) === "1";
+  const pal = (i) => PUZZLE.palettes[colorblind ? "colorblind" : "normal"][i];
 
   const $ = (s) => document.querySelector(s);
   const play = $("#play");
@@ -74,7 +78,6 @@
     const cellEls = def.cells.map(() => {
       const pc = document.createElement("div");
       pc.className = "pc";
-      pc.style.background = def.color;
       el.appendChild(pc);
       return pc;
     });
@@ -133,6 +136,46 @@
 
     L = { cell, tcell, slot, gx: boardLeft + 6, gy: top + 6, boardLeft, boardTop: top, boardOuter, slots };
     pieces.forEach((p) => p !== drag?.piece && render(p));
+    const m = Math.round(cell * 0.42);
+    CLUES.forEach((cl) => {
+      const s = cl.el.style;
+      s.width = s.height = s.lineHeight = m + "px";
+      s.fontSize = Math.round(m * 0.6) + "px";
+      s.left = L.gx + cl.c * cell + (cell - m) / 2 + "px";
+      s.top = L.gy + cl.r * cell + (cell - m) / 2 + "px";
+    });
+  }
+
+  function applyPalette() {
+    pieces.forEach((p) => {
+      const { bg, fg, sym } = pal(p.i);
+      p.cellEls.forEach((pc) => {
+        pc.style.background = bg;
+        pc.style.color = fg || "";
+        pc.textContent = sym || "";
+      });
+    });
+    CLUES.forEach((cl) => {
+      const { bg, fg, sym } = pal(cl.k);
+      cl.el.style.background = bg;
+      cl.el.style.color = fg || "#fff";
+      cl.el.textContent = sym || "";
+      boardCells[cl.r][cl.c].style.background = `color-mix(in srgb, ${bg} 30%, white)`;
+    });
+    document.body.classList.toggle("cb", colorblind);
+    $("#cbBtn").setAttribute("aria-pressed", colorblind);
+  }
+
+  // Clue markers: green-ringed when the right piece covers them, red when a wrong one does.
+  function updateClues() {
+    let ok = 0;
+    CLUES.forEach((cl) => {
+      const v = occ[cl.r][cl.c];
+      cl.el.classList.toggle("ok", v === cl.k);
+      cl.el.classList.toggle("bad", v !== -1 && v !== cl.k);
+      if (v === cl.k) ok++;
+    });
+    return ok === CLUES.length;
   }
 
   function drawPiece(p, x, y, cs) {
@@ -190,7 +233,6 @@
 
   const cellKey = (cells) => cells.map(([r, c]) => r * N + c).sort((a, b) => a - b).join(",");
   const absCells = (p) => p.cells.map(([r, c]) => [p.pos.r + r, p.pos.c + c]);
-  const sig = (p) => p.def.shape + ":" + cellKey(absCells(p));
 
   function orientations(cells) {
     const out = [], seen = new Set();
@@ -234,6 +276,75 @@
     })();
     return out;
   })();
+
+  function mulberry32(a) {
+    return () => {
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  const permutations = (a) =>
+    a.length <= 1 ? [a] : a.flatMap((x, i) => permutations([...a.slice(0, i), ...a.slice(i + 1)]).map((p) => [x, ...p]));
+
+  // Every solution with individual pieces (not just shapes) assigned: owner[cell] = piece index.
+  const OWNERS = (() => {
+    const byShape = {};
+    PUZZLE.pieces.forEach((p, i) => (byShape[p.shape] = byShape[p.shape] || []).push(i));
+    const out = [];
+    for (const sol of SOLUTIONS) {
+      let partial = [Array(N * N).fill(-1)];
+      for (const s in byShape) {
+        const entries = sol.filter((e) => e.shape === s);
+        partial = partial.flatMap((own) =>
+          permutations(byShape[s]).map((perm) => {
+            const o = own.slice();
+            entries.forEach((e, j) => e.cells.forEach(([r, c]) => (o[r * N + c] = perm[j])));
+            return o;
+          })
+        );
+      }
+      out.push(...partial);
+    }
+    return out;
+  })();
+
+  // Pick this puzzle's answer, then strip clues (in seeded random order) while the answer stays unique.
+  const ANSWER = (() => {
+    const rand = mulberry32(PUZZLE_NO * 9973 + 17);
+    const answer = OWNERS[Math.floor(rand() * OWNERS.length)];
+    const unique = (clues) => OWNERS.filter((o) => clues.every((i) => o[i] === answer[i])).length === 1;
+    const order = [...Array(N * N).keys()];
+    for (let i = order.length - 1; i > 0; i--) {
+      const j = Math.floor(rand() * (i + 1));
+      [order[i], order[j]] = [order[j], order[i]];
+    }
+    let clues = order.slice();
+    for (const i of order) {
+      if (clues.length <= PUZZLE.clues) break;
+      const without = clues.filter((x) => x !== i);
+      if (unique(without)) clues = without;
+    }
+    return { owner: answer, clues };
+  })();
+
+  const TARGET = PUZZLE.pieces.map((_, k) =>
+    [...Array(N * N).keys()].filter((i) => ANSWER.owner[i] === k).map((i) => [Math.floor(i / N), i % N])
+  );
+
+  const CLUES = ANSWER.clues.map((i) => {
+    const el = document.createElement("div");
+    el.className = "clue";
+    play.appendChild(el);
+    return { r: Math.floor(i / N), c: i % N, k: ANSWER.owner[i], el };
+  });
+
+  function refresh() {
+    updateDead();
+    updateClues();
+  }
 
   // Mark empty regions that can never be filled: size not a multiple of 4,
   // or a 4-cell gap no remaining piece can match.
@@ -285,36 +396,23 @@
     if (state !== "running" || drag) return;
     clearTimeout(tap.timer);
     tap.piece = null;
-    const placed = pieces.filter((p) => p.pos);
-    const placedSigs = new Set(placed.map(sig));
-    let best = null;
-    // Pick the solution closest to the player's board, then the hint that disturbs it least.
-    for (const sol of SOLUTIONS) {
-      const keys = new Set(sol.map((e) => e.shape + ":" + e.key));
-      if (placed.some((p) => p.locked && !keys.has(sig(p)))) continue;
-      const score = placed.filter((p) => keys.has(sig(p))).length;
-      for (const e of sol) {
-        if (placedSigs.has(e.shape + ":" + e.key)) continue;
-        const cost = blockersAt(e.cells).length;
-        if (!best || score > best.score || (score === best.score && cost < best.cost)) best = { e, keys, score, cost };
-      }
-    }
-    if (!best) return;
-    const { e, keys } = best;
-    const p =
-      pieces.find((q) => !q.pos && q.def.shape === e.shape) ||
-      pieces.find((q) => q.pos && !q.locked && q.def.shape === e.shape && !keys.has(sig(q)));
+    const isRight = (p) => p.pos && absCells(p).every(([r, c]) => ANSWER.owner[r * N + c] === p.i);
+    const cost = (p) => blockersAt(TARGET[p.i]).filter((q) => q !== p).length;
+    // Reveal the piece that disturbs the player's board least.
+    const p = pieces.filter((q) => !q.locked && !isRight(q)).sort((a, b) => cost(a) - cost(b) || a.i - b.i)[0];
+    if (!p) return;
+    const cells = TARGET[p.i];
     if (p.pos) lift(p);
-    blockersAt(e.cells).forEach(sendToTray);
-    p.cells = normalize(e.cells);
-    place(p, { r: Math.min(...e.cells.map((x) => x[0])), c: Math.min(...e.cells.map((x) => x[1])) });
+    blockersAt(cells).forEach(sendToTray);
+    p.cells = normalize(cells);
+    place(p, { r: Math.min(...cells.map((x) => x[0])), c: Math.min(...cells.map((x) => x[1])) });
+    render(p);
     p.locked = true;
     p.el.classList.add("locked");
-    render(p);
     hints++;
     startTime -= HINT_PENALTY * 1000;
     toast(`💡 −${HINT_PENALTY}s`);
-    updateDead();
+    refresh();
     checkWin();
   }
 
@@ -339,7 +437,7 @@
         setOcc(p, p.i);
         rotations++;
         render(p);
-        updateDead();
+        refresh();
         checkWin();
         return;
       }
@@ -399,7 +497,7 @@
       drag.moved = true;
       flushPendingTap();
       lift(p);
-      updateDead();
+      refresh();
       p.el.classList.add("dragging");
       p.el.classList.remove("placed");
       // Keep the grab point under the finger after the piece is scaled up from the tray.
@@ -455,7 +553,7 @@
     if (state !== "running") {
       if (from && fits(p.cells, from.r, from.c)) place(p, from);
       render(p);
-      updateDead();
+      refresh();
       return;
     }
     if (target) {
@@ -467,7 +565,7 @@
       shake(p);
     }
     render(p);
-    updateDead();
+    refresh();
     checkWin();
   }
 
@@ -477,7 +575,7 @@
     const p = endDrag();
     if (from && fits(p.cells, from.r, from.c)) place(p, from);
     render(p);
-    updateDead();
+    refresh();
   }
 
   function handleTap(p) {
@@ -543,6 +641,10 @@
   // ---------- end states ----------
   function checkWin() {
     if (state !== "running" || filledCount() !== N * N) return;
+    if (!updateClues()) {
+      toast("Full, but some clues don't match");
+      return;
+    }
     if ((performance.now() - startTime) / 1000 >= SECONDS) return; // hint penalty ran the clock out
     stopTimer();
     elapsed = Math.min(SECONDS, (performance.now() - startTime) / 1000);
@@ -564,7 +666,7 @@
       if (from && fits(p.cells, from.r, from.c)) place(p, from);
       render(p);
     }
-    updateDead();
+    refresh();
     recordResult(false, SECONDS);
     if (navigator.vibrate) navigator.vibrate(200);
     setTimeout(() => showResult(false), 400);
@@ -585,7 +687,7 @@
     elapsed = 0;
     boardEl.classList.remove("won");
     showTime(SECONDS);
-    updateDead();
+    refresh();
     layout();
   }
 
@@ -639,10 +741,12 @@
   const rulesHTML = `
     <ul>
       <li><b>Drag</b> all 9 pieces onto the 6×6 squzzle.</li>
+      <li><b>Clues:</b> a dot <span class="clue-swatch"></span> must be covered by the piece of the same colour. There's only one answer: work it out!</li>
       <li><b>Tap</b> a piece to rotate ↻ &nbsp; <b>Double-tap</b> to rotate ↺</li>
       <li>Move placed pieces any time. Drop one on top of others to swap them back to the tray.</li>
-      <li><span class="dead-swatch"></span> Red squares can't be filled: rethink!</li>
+      <li><span class="dead-swatch"></span> Red squares can't be filled. A red-ringed dot is covered by the wrong piece.</li>
       <li>Stuck? <b>💡 Hint</b> locks a piece in place (costs ${HINT_PENALTY}s).</li>
+      <li><b>👁</b> switches to colour-blind colours and symbols.</li>
       <li>Fill every square before the <b>${SECONDS / 60} minute</b> timer runs out!</li>
     </ul>
     <p class="sub">The clock starts when you touch your first piece.</p>`;
@@ -650,7 +754,7 @@
   function showIntro() {
     openModal(
       `<h2>Squzzler</h2>
-       <p class="sub">Puzzle #${PUZZLE.id}</p>
+       <p class="sub">Puzzle #${PUZZLE_NO}</p>
        ${rulesHTML}
        <button class="btn" id="startBtn">START</button>`,
       () => ($("#startBtn").onclick = () => {
@@ -673,7 +777,7 @@
   }
 
   function miniBoardHTML() {
-    const cells = occ.flat().map((v) => `<i style="${v === -1 ? "" : "background:" + pieces[v].def.color}"></i>`);
+    const cells = occ.flat().map((v) => `<i style="${v === -1 ? "" : "background:" + pal(v).bg}"></i>`);
     return `<div class="mini">${cells.join("")}</div>`;
   }
 
@@ -687,9 +791,11 @@
     openModal(
       `${head}${statsHTML()}
        <button class="btn" id="shareBtn">SHARE 📤</button>
+       <button class="btn alt" id="nextBtn">NEXT PUZZLE ▶</button>
        <button class="btn ghost" id="againBtn">PLAY AGAIN</button>`,
       () => {
         $("#shareBtn").onclick = () => share(won);
+        $("#nextBtn").onclick = () => (location.search = "?p=" + (PUZZLE_NO + 1));
         $("#againBtn").onclick = () => {
           reset();
           state = "ready";
@@ -704,10 +810,10 @@
     if (won) {
       const leftBlocks = Math.round(((SECONDS - elapsed) / SECONDS) * 10);
       const bar = "🟩".repeat(leftBlocks) + "⬜".repeat(10 - leftBlocks);
-      return `Squzzler #${PUZZLE.id} ✅ ${fmtTime(elapsed)}\n${bar}\n✋${moves} 🔄${rotations} 💡${hints}\n${url}`;
+      return `Squzzler #${PUZZLE_NO} ✅ ${fmtTime(elapsed)}\n${bar}\n✋${moves} 🔄${rotations} 💡${hints}\n${url}`;
     }
     const grid = occ.map((row) => row.map((v) => (v === -1 ? "⬜" : "🟨")).join("")).join("\n");
-    return `Squzzler #${PUZZLE.id} ❌ ${filledCount()}/${N * N} 💡${hints}\n${grid}\n${url}`;
+    return `Squzzler #${PUZZLE_NO} ❌ ${filledCount()}/${N * N} 💡${hints}\n${grid}\n${url}`;
   }
 
   async function share(won) {
@@ -737,7 +843,7 @@
   }
 
   function confetti() {
-    const colors = PUZZLE.pieces.map((p) => p.color);
+    const colors = PUZZLE.pieces.map((_, i) => pal(i).bg);
     for (let i = 0; i < 90; i++) {
       const d = document.createElement("div");
       d.className = "confetti";
@@ -755,13 +861,20 @@
   helpBtn.onclick = showHelp;
   hintBtn.onclick = useHint;
   $("#statsBtn").onclick = showStats;
+  $("#cbBtn").onclick = () => {
+    colorblind = !colorblind;
+    try { localStorage.setItem(CB_KEY, colorblind ? "1" : "0"); } catch {}
+    applyPalette();
+    toast(colorblind ? "Colour-blind mode on" : "Colour-blind mode off");
+  };
   window.addEventListener("resize", layout);
   window.visualViewport && window.visualViewport.addEventListener("resize", layout);
   document.addEventListener("gesturestart", (e) => e.preventDefault()); // iOS pinch-zoom
 
+  applyPalette();
   reset();
   showIntro();
 
   // Test hook (used by automated tests; harmless in production).
-  window.__squzzler = { get state() { return state; }, pieces, get occ() { return occ; }, get layout() { return L; } };
+  window.__squzzler = { get state() { return state; }, pieces, get occ() { return occ; }, get layout() { return L; }, ANSWER, CLUES, TARGET };
 })();

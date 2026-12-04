@@ -63,6 +63,37 @@ h1 {
   cursor: pointer;
 }
 .icon-btn:disabled { opacity: 0.35; cursor: default; }
+.icon-btn[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); }
+.hdr-right { display: flex; gap: 6px; }
+
+.clue {
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
+  border-radius: 50%;
+  text-align: center;
+  font-weight: 800;
+  box-shadow: 0 0 0 2px #fff, 0 1px 3px rgba(0, 0, 0, 0.3);
+  transition: transform 0.15s;
+}
+.clue.ok { transform: scale(0.55); box-shadow: 0 0 0 2px #fff; }
+.clue.bad { box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--red); animation: badPulse 0.5s ease-in-out infinite alternate; }
+@keyframes badPulse { to { transform: scale(1.2); } }
+.clue-swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #e26aa0;
+  vertical-align: -1px;
+}
+.pc {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  overflow: hidden;
+}
 
 #timerWrap {
   width: 100%;
@@ -123,7 +154,7 @@ h1 {
   background: var(--empty);
   transition: background 0.08s;
 }
-.bcell.hint { background: #cfe6cc; }
+.bcell.hint { background: #cfe6cc !important; }
 .bcell.dead { background: #f6c3b9; animation: deadPulse 1.2s ease-in-out infinite alternate; }
 @keyframes deadPulse { to { background: #ee9a8a; } }
 
