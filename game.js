@@ -8,10 +8,12 @@
   const DRAG_THRESHOLD = 6;
   const HINT_PENALTY = 10;
   const CB_KEY = "squzzler-colorblind";
+  const MODE_HISTORY_KEY = "squzzler-mode-history-v1";
   const QUERY = new URLSearchParams(location.search);
   const STATS_KEY = QUERY.get("mode") === "blocked" ? "squzzler-blocked-stats-v1" : "squzzler-stats-v1";
   const PUZZLE_NO = Math.max(1, parseInt(QUERY.get("p"), 10) || 1);
   const BLOCKED_MODE = QUERY.get("mode") === "blocked";
+  const MODE = BLOCKED_MODE ? "blocked" : "classic";
   const PIECE_DEFS = BLOCKED_MODE ? PUZZLE.blockedMode.pieces.map((i) => PUZZLE.pieces[i]) : PUZZLE.pieces;
   const BLOCKED_CELLS = BLOCKED_MODE ? PUZZLE.blockedMode.blocked : [];
   const BLOCKED_KEYS = new Set(BLOCKED_CELLS.map(([r, c]) => r * N + c));
@@ -48,7 +50,7 @@
   // ---------- state ----------
   let occ; // occ[r][c] = piece index, -1 (empty), or -2 (blocked)
   let pieces = [];
-  let state = "idle"; // idle | ready | running | won | over
+  let state = "ready"; // ready | running | won | over
   let startTime = 0;
   let elapsed = 0;
   let rafId = 0;
@@ -629,6 +631,8 @@
 
   // ---------- timer ----------
   function startTimer() {
+    const history = loadModeHistory();
+    if (history.mode !== MODE) saveModeHistory({ mode: MODE, count: 0, prompted: 0 });
     state = "running";
     helpBtn.disabled = true;
     startTime = performance.now();
@@ -723,6 +727,32 @@
   }
 
   // ---------- stats ----------
+  function loadModeHistory() {
+    try {
+      const raw = localStorage.getItem(MODE_HISTORY_KEY);
+      if (raw === null) return { mode: MODE, count: 0, prompted: 0 };
+      const history = JSON.parse(raw);
+      if (!history || !["classic", "blocked"].includes(history.mode)
+        || !Number.isSafeInteger(history.count) || history.count < 0
+        || !Number.isSafeInteger(history.prompted) || history.prompted < 0
+        || history.prompted > history.count) throw new Error("Invalid mode history");
+      return history;
+    } catch (error) {
+      console.warn("Could not load mode history", error);
+      toast("Mode reminders could not be loaded");
+      return { mode: MODE, count: 0, prompted: 0 };
+    }
+  }
+
+  function saveModeHistory(history) {
+    try {
+      localStorage.setItem(MODE_HISTORY_KEY, JSON.stringify(history));
+    } catch (error) {
+      console.warn("Could not save mode history", error);
+      toast("Mode reminders could not be saved");
+    }
+  }
+
   function loadStats() {
     try {
       return { played: 0, wins: 0, streak: 0, maxStreak: 0, best: null, ...JSON.parse(localStorage.getItem(STATS_KEY)) };
@@ -732,6 +762,14 @@
   }
 
   function recordResult(won, time) {
+    const history = loadModeHistory();
+    if (history.mode !== MODE) {
+      history.mode = MODE;
+      history.count = 0;
+      history.prompted = 0;
+    }
+    history.count++;
+    saveModeHistory(history);
     const s = loadStats();
     s.played++;
     if (won) {
@@ -777,10 +815,27 @@
     changeGame(BLOCKED_MODE ? "classic" : "blocked", PUZZLE_NO);
   }
   function nextGame() {
+    const history = loadModeHistory();
+    if (history.mode === MODE
+      && Math.floor(history.count / 10) > Math.floor(history.prompted / 10)) {
+      history.prompted = history.count;
+      saveModeHistory(history);
+      openModal(
+        `<h2>Try a different mode?</h2>
+         <p>You've completed ${history.count} games in ${BLOCKED_MODE ? "Black Squares" : "Classic"} without playing the other mode.</p>
+         <button class="btn" id="tryModeBtn">TRY ${BLOCKED_MODE ? "CLASSIC" : "BLACK SQUARES"}</button>
+         <button class="btn ghost" id="stayModeBtn">STAY IN ${BLOCKED_MODE ? "BLACK SQUARES" : "CLASSIC"}</button>`,
+        () => {
+          $("#tryModeBtn").onclick = () => changeGame(BLOCKED_MODE ? "classic" : "blocked", PUZZLE_NO + 1);
+          $("#stayModeBtn").onclick = () => changeGame(MODE, PUZZLE_NO + 1);
+        }
+      );
+      return;
+    }
     changeGame(BLOCKED_MODE ? "blocked" : "classic", PUZZLE_NO + 1);
   }
   overlay.addEventListener("click", (e) => {
-    if (e.target === overlay && state !== "idle") closeModal();
+    if (e.target === overlay) closeModal();
   });
 
   const rulesHTML = `
@@ -796,23 +851,6 @@
       <li>Fill every ${BLOCKED_MODE ? "open " : ""}square before the <b>${SECONDS / 60} minute</b> timer runs out!</li>
     </ul>
     <p class="sub">The clock starts when you touch your first piece.</p>`;
-
-  function showIntro() {
-    openModal(
-      `<h2>Squzzler${BLOCKED_MODE ? " · Black Squares" : ""}</h2>
-       <p class="sub">Puzzle #${PUZZLE_NO}</p>
-       ${rulesHTML}
-       <button class="btn" id="startBtn">START ${BLOCKED_MODE ? "BLACK SQUARES" : "CLASSIC"}</button>
-       <button class="btn ghost" id="modeBtn">SWITCH TO ${BLOCKED_MODE ? "CLASSIC" : "BLACK SQUARES"}</button>`,
-      () => {
-        $("#startBtn").onclick = () => {
-          state = "ready";
-          closeModal();
-        };
-        $("#modeBtn").onclick = switchMode;
-      }
-    );
-  }
 
   function showHelp() {
     openModal(`<h2>How to play</h2>${rulesHTML}<button class="btn alt" id="okBtn">GOT IT</button>`, () => {
@@ -947,7 +985,6 @@
 
   applyPalette();
   reset();
-  showIntro();
 
   // Test hook (used by automated tests; harmless in production).
   window.__squzzler = { get state() { return state; }, pieces, get occ() { return occ; }, get layout() { return L; }, ANSWER, CLUES, TARGET, refresh, boardCells };

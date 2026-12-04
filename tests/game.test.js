@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-function startGame(search) {
+function startGame(search, store = new Map()) {
   class Element {
     constructor() {
       this.style = { setProperty() {} };
@@ -57,7 +57,6 @@ function startGame(search) {
   const window = new Element();
   window.confirm = () => true;
   const location = { search, href: `https://example.test/${search}` };
-  const store = new Map();
   const localStorage = {
     getItem: (key) => store.get(key) || null,
     setItem: (key, value) => store.set(key, value),
@@ -97,7 +96,6 @@ function startGame(search) {
 
 test("blocked drops do not overwrite black cells or displace pieces", () => {
   const { game, click, move } = startGame("?mode=blocked&p=1");
-  click("#startBtn");
   const [line, square] = game.pieces;
   move(square, 0, 0);
   assert.equal(square.pos.r, 0);
@@ -116,7 +114,6 @@ test("blocked drops do not overwrite black cells or displace pieces", () => {
 
 test("menu opens statistics and navigates to the next puzzle or other mode", () => {
   const blocked = startGame("?mode=blocked&p=5");
-  blocked.click("#startBtn");
   blocked.click("#menuBtn");
   assert.equal(blocked.document.querySelector("#gameMenu").hidden, false);
   assert.equal(blocked.document.querySelector("#menuBtn").attributes["aria-expanded"], "true");
@@ -135,7 +132,6 @@ test("menu opens statistics and navigates to the next puzzle or other mode", () 
   assert.equal(String(blocked.location.href), "https://example.test/?p=5");
 
   const classic = startGame("?p=2");
-  classic.click("#startBtn");
   classic.click("#switchModeBtn");
   assert.equal(String(classic.location.href), "https://example.test/?p=2&mode=blocked");
   assert.equal(classic.game.pieces.length, 9);
@@ -144,7 +140,6 @@ test("menu opens statistics and navigates to the next puzzle or other mode", () 
 test("solving Black Squares keeps all blocked cells and wins", () => {
   const { game, click, move, document, location, runTimeout } = startGame("?mode=blocked&p=3");
   assert.equal(document.querySelector("#finishedNewGameBtn").hidden, true);
-  click("#startBtn");
   game.pieces.forEach((piece, i) => {
     const cells = game.TARGET[i];
     const row = Math.min(...cells.map(([r]) => r));
@@ -166,7 +161,6 @@ test("solving Black Squares keeps all blocked cells and wins", () => {
 
 test("after time runs out the finished board offers a new game and replay resets it", () => {
   const { game, click, move, document, runTimeout, advanceTime, location } = startGame("?p=2");
-  click("#startBtn");
   move(game.pieces[1], 0, 0);
   advanceTime(180000);
   assert.equal(game.state, "over");
@@ -181,4 +175,57 @@ test("after time runs out the finished board offers a new game and replay resets
   assert.equal(game.state, "ready");
   assert.equal(document.querySelector("#finishedNewGameBtn").hidden, true);
   assert.equal(document.querySelector("#hintBtn").hidden, false);
+});
+
+test("games open ready without a splash and instructions remain in the menu", () => {
+  for (const search of ["?p=1", "?mode=blocked&p=1"]) {
+    const { game, document, click, move } = startGame(search);
+    assert.equal(game.state, "ready");
+    assert.equal(document.querySelector("#overlay").classList.contains("show"), false);
+    click("#newGameBtn");
+    assert.equal(game.state, "ready");
+    click("#helpBtn");
+    assert.match(document.querySelector("#modal").innerHTML, /How to play/);
+    click("#okBtn");
+    move(game.pieces[1], 0, 0);
+    assert.equal(game.state, "running");
+  }
+});
+
+test("mode reminders recur every ten completed games and keep the mode when declined", () => {
+  const key = "squzzler-mode-history-v1";
+  const store = new Map();
+  for (let count = 1; count <= 20; count++) {
+    const session = startGame(`?mode=blocked&p=${count}`, store);
+    session.move(session.game.pieces[1], 0, 0);
+    session.advanceTime(180000);
+    session.runTimeout(400);
+    session.click("#nextBtn");
+    if (count === 10 || count === 20) {
+      assert.match(session.document.querySelector("#modal").innerHTML, /Try a different mode/);
+      assert.equal(session.location.href, `https://example.test/?mode=blocked&p=${count}`);
+      session.click("#stayModeBtn");
+    }
+    assert.equal(String(session.location.href), `https://example.test/?mode=blocked&p=${count + 1}`);
+    assert.equal(JSON.parse(store.get(key)).count, count);
+  }
+});
+
+test("trying the other mode resets reminders only when play starts", () => {
+  const key = "squzzler-mode-history-v1";
+  const store = new Map([[key, JSON.stringify({ mode: "blocked", count: 10, prompted: 0 })]]);
+  const reminder = startGame("?mode=blocked&p=11", store);
+  reminder.click("#newGameBtn");
+  reminder.click("#tryModeBtn");
+  assert.equal(String(reminder.location.href), "https://example.test/?p=12");
+  const classic = startGame("?p=12", store);
+  assert.equal(JSON.parse(store.get(key)).count, 10);
+  classic.move(classic.game.pieces[1], 0, 0);
+  assert.deepEqual(JSON.parse(store.get(key)), { mode: "classic", count: 0, prompted: 0 });
+  classic.advanceTime(180000);
+  assert.deepEqual(JSON.parse(store.get(key)), { mode: "classic", count: 1, prompted: 0 });
+  const blocked = startGame("?mode=blocked&p=12", store);
+  blocked.move(blocked.game.pieces[1], 0, 0);
+  blocked.advanceTime(180000);
+  assert.deepEqual(JSON.parse(store.get(key)), { mode: "blocked", count: 1, prompted: 0 });
 });
