@@ -45,7 +45,7 @@
   });
 
   // ---------- state ----------
-  let occ; // occ[r][c] = piece index or -1
+  let occ; // occ[r][c] = piece index, -1 (empty), or -2 (blocked)
   let pieces = [];
   let state = "idle"; // idle | ready | running | won | over
   let startTime = 0;
@@ -413,6 +413,9 @@
   const inBounds = (cells, r0, c0) =>
     cells.every(([r, c]) => r0 + r >= 0 && r0 + r < N && c0 + c >= 0 && c0 + c < N);
 
+  const avoidsBlocked = (cells, r0, c0) =>
+    cells.every(([r, c]) => !BLOCKED_KEYS.has((r0 + r) * N + c0 + c));
+
   function blockersAt(cells) {
     return [...new Set(cells.map(([r, c]) => occ[r][c]).filter((v) => v >= 0))].map((v) => pieces[v]);
   }
@@ -536,7 +539,7 @@
     const c = Math.round((x - L.gx) / L.cell);
     clearHints();
     drag.target = null;
-    if (inBounds(p.cells, r, c)) {
+    if (inBounds(p.cells, r, c) && avoidsBlocked(p.cells, r, c)) {
       const abs = p.cells.map(([dr, dc]) => [r + dr, c + dc]);
       const bump = blockersAt(abs);
       drag.target = { r, c, bump };
@@ -576,12 +579,12 @@
       refresh();
       return;
     }
-    if (target) {
+    if (target && avoidsBlocked(p.cells, target.r, target.c)) {
       target.bump.forEach(sendToTray); // swap: displaced pieces go back to the tray
       place(p, { r: target.r, c: target.c });
       moves++;
-    } else if (from && over && fits(p.cells, from.r, from.c)) {
-      place(p, from); // invalid drop on the board: snap back
+    } else if (over) {
+      if (from && fits(p.cells, from.r, from.c)) place(p, from); // invalid drop: snap back
       shake(p);
     }
     render(p);
@@ -755,6 +758,20 @@
   function closeModal() {
     overlay.classList.remove("show");
   }
+  function changeGame(mode, number) {
+    if (state === "running" && !window.confirm("Leave this game? Your progress will be lost.")) return;
+    const next = new URL(location.href);
+    if (mode === "blocked") next.searchParams.set("mode", "blocked");
+    else next.searchParams.delete("mode");
+    next.searchParams.set("p", number);
+    location.href = next;
+  }
+  function switchMode() {
+    changeGame(BLOCKED_MODE ? "classic" : "blocked", PUZZLE_NO);
+  }
+  function nextGame() {
+    changeGame(BLOCKED_MODE ? "blocked" : "classic", PUZZLE_NO + 1);
+  }
   overlay.addEventListener("click", (e) => {
     if (e.target === overlay && state !== "idle") closeModal();
   });
@@ -785,12 +802,7 @@
           state = "ready";
           closeModal();
         };
-        $("#modeBtn").onclick = () => {
-          const next = new URL(location.href);
-          if (BLOCKED_MODE) next.searchParams.delete("mode");
-          else next.searchParams.set("mode", "blocked");
-          location.href = next;
-        };
+        $("#modeBtn").onclick = switchMode;
       }
     );
   }
@@ -826,11 +838,7 @@
        <button class="btn ghost" id="againBtn">PLAY AGAIN</button>`,
       () => {
         $("#shareBtn").onclick = () => share(won);
-        $("#nextBtn").onclick = () => {
-          const next = new URL(location.href);
-          next.searchParams.set("p", PUZZLE_NO + 1);
-          location.href = next;
-        };
+        $("#nextBtn").onclick = nextGame;
         $("#againBtn").onclick = () => {
           reset();
           state = "ready";
@@ -893,9 +901,28 @@
   }
 
   // ---------- boot ----------
-  helpBtn.onclick = showHelp;
+  const menuBtn = $("#menuBtn");
+  const gameMenu = $("#gameMenu");
+  function setMenuOpen(open) {
+    gameMenu.hidden = !open;
+    menuBtn.setAttribute("aria-expanded", String(open));
+  }
+  menuBtn.onclick = () => setMenuOpen(gameMenu.hidden);
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest(".menu-wrap")) setMenuOpen(false);
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !gameMenu.hidden) {
+      setMenuOpen(false);
+      menuBtn.focus();
+    }
+  });
+  $("#switchModeBtn").textContent = `Switch to ${BLOCKED_MODE ? "Classic" : "Black Squares"}`;
+  $("#switchModeBtn").onclick = () => { setMenuOpen(false); switchMode(); };
+  $("#newGameBtn").onclick = () => { setMenuOpen(false); nextGame(); };
+  helpBtn.onclick = () => { setMenuOpen(false); showHelp(); };
   hintBtn.onclick = addDot;
-  $("#statsBtn").onclick = showStats;
+  $("#statsBtn").onclick = () => { setMenuOpen(false); showStats(); };
   $("#cbBtn").onclick = () => {
     colorblind = !colorblind;
     try { localStorage.setItem(CB_KEY, colorblind ? "1" : "0"); } catch {}

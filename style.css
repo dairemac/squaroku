@@ -65,6 +65,33 @@ h1 {
 .icon-btn:disabled { opacity: 0.35; cursor: default; }
 .icon-btn[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); }
 .hdr-right { display: flex; gap: 6px; }
+.menu-wrap { position: relative; }
+#gameMenu {
+  position: absolute;
+  top: 46px;
+  left: 0;
+  z-index: 20;
+  min-width: 190px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+}
+#gameMenu button {
+  display: block;
+  width: 100%;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--ink);
+  padding: 10px;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+#gameMenu button:hover, #gameMenu button:focus-visible { background: var(--empty); }
+#gameMenu button:disabled { color: var(--muted); cursor: default; }
 
 .clue {
   position: absolute;
