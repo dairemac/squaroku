@@ -137,6 +137,8 @@
     L = { cell, tcell, slot, gx: boardLeft + 6, gy: top + 6, boardLeft, boardTop: top, boardOuter, slots };
     pieces.forEach((p) => p !== drag?.piece && render(p));
     CLUES.forEach(positionClue);
+    deadAnchors.forEach((a) => (a.isNew = false));
+    drawWarnings();
   }
 
   function positionClue(cl) {
@@ -368,9 +370,14 @@
   function updateDead() {
     const looseKeys = new Set();
     pieces.forEach((p) => !p.pos && orientations(p.cells).forEach((o) => looseKeys.add(cellKey(o))));
-    boardCells.flat().forEach((d) => d.classList.remove("dead"));
+    const wasDead = new Set();
+    boardCells.flat().forEach((d, i) => {
+      if (d.classList.contains("dead")) wasDead.add(i);
+      d.classList.remove("dead", "fresh");
+    });
     const seen = Array(N * N).fill(false);
-    const bad = [];
+    const bad = [], deadRegions = [];
+    let maxRegion = 0;
     for (let i = 0; i < N * N; i++) {
       if (seen[i] || occ[Math.floor(i / N)][i % N] !== -1) continue;
       const region = [], stack = [i];
@@ -385,15 +392,57 @@
           stack.push(k);
         }
       }
+      maxRegion = Math.max(maxRegion, region.length);
       if (region.length % 4 !== 0) bad.push(region);
-      else if (region.length === 4 && !looseKeys.has(cellKey(normalize(region))))
-        region.forEach(([r, c]) => boardCells[r][c].classList.add("dead"));
+      else if (region.length === 4 && !looseKeys.has(cellKey(normalize(region)))) deadRegions.push(region);
     }
-    // Empty space always totals a multiple of 4, so bad remainders come in groups.
-    // The largest one is only "bad" because of the smaller ones, so leave it unmarked.
+    // If the main open area is "bad" only because small gaps were cut off it,
+    // flag just the small gaps: they're the real mistake.
     bad.sort((a, b) => b.length - a.length);
-    if (bad.length > 1 && bad[0].length > bad[1].length) bad.shift();
-    bad.forEach((region) => region.forEach(([r, c]) => boardCells[r][c].classList.add("dead")));
+    if (bad.length > 1 && bad[0].length === maxRegion && bad[0].length > bad[1].length) bad.shift();
+    deadRegions.push(...bad);
+
+    deadAnchors = deadRegions.map((region) => {
+      const isNew = region.some(([r, c]) => !wasDead.has(r * N + c));
+      region.forEach(([r, c]) => {
+        boardCells[r][c].classList.add("dead");
+        if (isNew) boardCells[r][c].classList.add("fresh");
+      });
+      // Badge goes on the region's cell nearest its centre.
+      const cr = region.reduce((s, x) => s + x[0], 0) / region.length;
+      const cc = region.reduce((s, x) => s + x[1], 0) / region.length;
+      const [r, c] = region.reduce((b, x) => (Math.hypot(x[0] - cr, x[1] - cc) < Math.hypot(b[0] - cr, b[1] - cc) ? x : b));
+      return { r, c, isNew };
+    });
+    drawWarnings();
+  }
+
+  let deadAnchors = [];
+  const warnEls = [];
+  function drawWarnings() {
+    if (!L.cell) return;
+    while (warnEls.length < deadAnchors.length) {
+      const el = document.createElement("div");
+      el.className = "warn";
+      el.textContent = "⚠";
+      play.appendChild(el);
+      warnEls.push(el);
+    }
+    const m = Math.round(L.cell * 0.5);
+    warnEls.forEach((el, k) => {
+      const a = deadAnchors[k];
+      el.style.display = a ? "" : "none";
+      if (!a) return;
+      el.style.width = el.style.height = el.style.lineHeight = m + "px";
+      el.style.fontSize = Math.round(m * 0.62) + "px";
+      el.style.left = L.gx + a.c * L.cell + (L.cell - m) / 2 + "px";
+      el.style.top = L.gy + a.r * L.cell + (L.cell - m) / 2 + "px";
+      if (a.isNew) {
+        el.classList.remove("fresh");
+        void el.offsetWidth;
+        el.classList.add("fresh");
+      }
+    });
   }
 
   const inBounds = (cells, r0, c0) =>
@@ -750,7 +799,7 @@
       <li><b>Clues:</b> a dot <span class="clue-swatch"></span> must be covered by the piece of the same colour. There's only one answer: work it out!</li>
       <li><b>Tap</b> a piece to rotate ↻ &nbsp; <b>Double-tap</b> to rotate ↺</li>
       <li>Move placed pieces any time. Drop one on top of others to swap them back to the tray.</li>
-      <li><span class="dead-swatch"></span> Red squares can't be filled. A red-ringed dot is covered by the wrong piece.</li>
+      <li><span class="dead-swatch"></span> ⚠ Striped squares can't be filled by any piece: move something! A red-ringed dot is covered by the wrong piece.</li>
       <li>Stuck? <b>➕ Dot</b> reveals another clue (costs ${HINT_PENALTY}s). A dot turns into a green ✓ when the right piece covers it.</li>
       <li><b>👁</b> switches to colour-blind colours and symbols.</li>
       <li>Fill every square before the <b>${SECONDS / 60} minute</b> timer runs out!</li>
@@ -882,5 +931,5 @@
   showIntro();
 
   // Test hook (used by automated tests; harmless in production).
-  window.__squzzler = { get state() { return state; }, pieces, get occ() { return occ; }, get layout() { return L; }, ANSWER, CLUES, TARGET };
+  window.__squzzler = { get state() { return state; }, pieces, get occ() { return occ; }, get layout() { return L; }, ANSWER, CLUES, TARGET, refresh, boardCells };
 })();
