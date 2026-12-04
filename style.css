@@ -152,7 +152,7 @@ h1 {
   font-variant-numeric: tabular-nums;
   font-weight: 800;
   font-size: 20px;
-  min-width: 48px;
+  min-width: 52px;
   text-align: right;
 }
 #timerText.danger { color: var(--red); }
@@ -204,6 +204,14 @@ h1 {
   white-space: nowrap;
 }
 .hint-btn:active { background: var(--empty); }
+#hintBtn {
+  background: #326b9e;
+  border-color: #326b9e;
+  color: #fff;
+  padding: 8px 14px;
+  font-size: 15px;
+}
+#hintBtn:active { background: #255279; }
 
 .dead-swatch {
   display: inline-block;

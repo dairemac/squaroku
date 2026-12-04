@@ -61,11 +61,13 @@ function startGame(search, store = new Map()) {
     getItem: (key) => store.get(key) || null,
     setItem: (key, value) => store.set(key, value),
   };
+  let shared;
   let now = 1000, frame;
   const timeouts = [];
   const context = vm.createContext({
     window, document, location, localStorage, URL, URLSearchParams,
-    navigator: {}, performance: { now: () => now },
+    navigator: { clipboard: { writeText: async (text) => { shared = text; } } },
+    performance: { now: () => now },
     requestAnimationFrame: (fn) => { frame = fn; return 1; }, cancelAnimationFrame() {},
     setTimeout: (fn, delay) => { timeouts.push({ fn, delay }); return timeouts.length; },
     clearTimeout() {}, console,
@@ -91,6 +93,7 @@ function startGame(search, store = new Map()) {
     game: window.__squzzler, window, document, location, click, move,
     advanceTime: (ms) => { now += ms; frame(); },
     runTimeout: (delay) => timeouts.find((timer) => timer.delay === delay).fn(),
+    getShared: () => shared,
   };
 }
 
@@ -228,4 +231,58 @@ test("trying the other mode resets reminders only when play starts", () => {
   blocked.move(blocked.game.pieces[1], 0, 0);
   blocked.advanceTime(180000);
   assert.deepEqual(JSON.parse(store.get(key)), { mode: "blocked", count: 1, prompted: 0 });
+});
+
+test("points decrease from 1000 to zero over three minutes in both modes", () => {
+  for (const search of ["?p=1", "?mode=blocked&p=1"]) {
+    const { game, document, move, advanceTime } = startGame(search);
+    const score = document.querySelector("#timerText");
+    assert.equal(score.textContent, "1000");
+    move(game.pieces[1], 0, 0);
+    advanceTime(90000);
+    assert.equal(score.textContent, "500");
+    advanceTime(89999);
+    assert.equal(score.textContent, "1");
+    assert.equal(game.state, "running");
+    advanceTime(1);
+    assert.equal(score.textContent, "0");
+    assert.equal(game.state, "over");
+  }
+});
+
+test("each additional dot costs 100 points and can end the game", () => {
+  const { game, document, click, advanceTime } = startGame("?mode=blocked&p=1");
+  click("#hintBtn");
+  assert.equal(document.querySelector("#timerText").textContent, "900");
+  advanceTime(144000);
+  assert.equal(document.querySelector("#timerText").textContent, "100");
+  click("#hintBtn");
+  assert.equal(document.querySelector("#timerText").textContent, "0");
+  assert.equal(game.state, "over");
+});
+
+test("winning displays, stores and shares points without overwriting legacy best time", async () => {
+  const key = "squzzler-blocked-stats-v1";
+  const store = new Map([[key, JSON.stringify({ played: 4, wins: 3, best: 25 })]]);
+  const { game, document, click, move, advanceTime, runTimeout, getShared } = startGame("?mode=blocked&p=3", store);
+  click("#hintBtn");
+  advanceTime(90000);
+  game.pieces.forEach((piece, i) => {
+    const cells = game.TARGET[i];
+    const row = Math.min(...cells.map(([r]) => r));
+    const col = Math.min(...cells.map(([, c]) => c));
+    piece.cells = cells.map(([r, c]) => [r - row, c - col]);
+    move(piece, row, col);
+  });
+  assert.equal(game.state, "won");
+  assert.equal(document.querySelector("#timerText").textContent, "400");
+  const stats = JSON.parse(store.get(key));
+  assert.equal(stats.best, 25);
+  assert.equal(stats.bestScore, 400);
+  assert.equal(stats.played, 5);
+  runTimeout(900);
+  assert.match(document.querySelector("#modal").innerHTML, /400<\/div><p class="sub">points/);
+  assert.match(document.querySelector("#modal").innerHTML, /Best score/);
+  await click("#shareBtn");
+  assert.match(getShared(), /Black Squares #3 ✅ 400 points/);
 });

@@ -4,9 +4,10 @@
   const PUZZLE = window.SQUZZLE_PUZZLE;
   const N = PUZZLE.size;
   const SECONDS = PUZZLE.seconds;
+  const MAX_SCORE = 1000;
   const DOUBLE_TAP_MS = 280;
   const DRAG_THRESHOLD = 6;
-  const HINT_PENALTY = 10;
+  const HINT_PENALTY = 100;
   const CB_KEY = "squzzler-colorblind";
   const MODE_HISTORY_KEY = "squzzler-mode-history-v1";
   const QUERY = new URLSearchParams(location.search);
@@ -52,7 +53,7 @@
   let pieces = [];
   let state = "ready"; // ready | running | won | over
   let startTime = 0;
-  let elapsed = 0;
+  let score = MAX_SCORE;
   let rafId = 0;
   let moves = 0;
   let rotations = 0;
@@ -442,9 +443,11 @@
     CLUES.push(cl);
     positionClue(cl);
     hints++;
-    startTime -= HINT_PENALTY * 1000;
-    toast(`➕ dot −${HINT_PENALTY}s`);
+    score = currentScore();
+    showScore(score);
+    toast(`➕ dot −${HINT_PENALTY} points`);
     refresh();
+    if (score <= 0) return lose();
     checkWin();
   }
 
@@ -640,24 +643,25 @@
   }
 
   function tick() {
-    elapsed = (performance.now() - startTime) / 1000;
-    const left = Math.max(0, SECONDS - elapsed);
-    showTime(left);
-    if (left <= 0) return lose();
+    score = currentScore();
+    showScore(score);
+    if (score <= 0) return lose();
     rafId = requestAnimationFrame(tick);
   }
 
-  function showTime(left) {
-    const s = Math.ceil(left);
-    timerText.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-    timerFill.style.width = `${(100 * left) / SECONDS}%`;
-    const danger = left <= SECONDS / 6;
-    timerFill.classList.toggle("warn", left <= SECONDS / 3 && !danger);
+  function currentScore() {
+    const elapsed = Math.max(0, (performance.now() - startTime) / 1000);
+    return Math.max(0, Math.ceil(MAX_SCORE * (1 - elapsed / SECONDS) - hints * HINT_PENALTY));
+  }
+
+  function showScore(points) {
+    timerText.textContent = String(points);
+    timerFill.style.width = `${(100 * points) / MAX_SCORE}%`;
+    const danger = points <= MAX_SCORE / 6;
+    timerFill.classList.toggle("warn", points <= MAX_SCORE / 3 && !danger);
     timerFill.classList.toggle("danger", danger);
     timerText.classList.toggle("danger", danger);
   }
-
-  const fmtTime = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, "0")}`;
 
   function stopTimer() {
     cancelAnimationFrame(rafId);
@@ -669,17 +673,18 @@
   // ---------- end states ----------
   function checkWin() {
     if (state !== "running" || filledCount() !== PLAYABLE_CELLS) return;
+    score = currentScore();
+    showScore(score);
+    if (score <= 0) return lose();
     if (!updateClues()) {
       toast("Full, but some clues don't match");
       return;
     }
-    if ((performance.now() - startTime) / 1000 >= SECONDS) return; // hint penalty ran the clock out
     stopTimer();
-    elapsed = Math.min(SECONDS, (performance.now() - startTime) / 1000);
     state = "won";
     hintBtn.hidden = true;
     finishedNewGameBtn.hidden = false;
-    recordResult(true, elapsed);
+    recordResult(true, score);
     boardEl.classList.add("won");
     confetti();
     if (navigator.vibrate) navigator.vibrate([40, 40, 80]);
@@ -691,7 +696,8 @@
     state = "over";
     hintBtn.hidden = true;
     finishedNewGameBtn.hidden = false;
-    elapsed = SECONDS;
+    score = 0;
+    showScore(score);
     if (drag) {
       const { from } = drag;
       const p = endDrag();
@@ -699,7 +705,7 @@
       render(p);
     }
     refresh();
-    recordResult(false, SECONDS);
+    recordResult(false, score);
     if (navigator.vibrate) navigator.vibrate(200);
     setTimeout(() => showResult(false), 400);
   }
@@ -719,9 +725,9 @@
     rotations = 0;
     hints = 0;
     resetClues();
-    elapsed = 0;
+    score = MAX_SCORE;
     boardEl.classList.remove("won");
-    showTime(SECONDS);
+    showScore(score);
     refresh();
     layout();
   }
@@ -755,13 +761,13 @@
 
   function loadStats() {
     try {
-      return { played: 0, wins: 0, streak: 0, maxStreak: 0, best: null, ...JSON.parse(localStorage.getItem(STATS_KEY)) };
+      return { played: 0, wins: 0, streak: 0, maxStreak: 0, bestScore: null, ...JSON.parse(localStorage.getItem(STATS_KEY)) };
     } catch {
-      return { played: 0, wins: 0, streak: 0, maxStreak: 0, best: null };
+      return { played: 0, wins: 0, streak: 0, maxStreak: 0, bestScore: null };
     }
   }
 
-  function recordResult(won, time) {
+  function recordResult(won, points) {
     const history = loadModeHistory();
     if (history.mode !== MODE) {
       history.mode = MODE;
@@ -776,7 +782,7 @@
       s.wins++;
       s.streak++;
       s.maxStreak = Math.max(s.maxStreak, s.streak);
-      s.best = s.best == null ? time : Math.min(s.best, time);
+      s.bestScore = s.bestScore == null ? points : Math.max(s.bestScore, points);
     } else {
       s.streak = 0;
     }
@@ -790,7 +796,7 @@
       <div><b>${s.played}</b><span>Played</span></div>
       <div><b>${pct}</b><span>Win %</span></div>
       <div><b>${s.streak}</b><span>Streak</span></div>
-      <div><b>${s.best == null ? "–" : fmtTime(s.best)}</b><span>Best</span></div>
+      <div><b>${s.bestScore == null ? "–" : s.bestScore}</b><span>Best score</span></div>
     </div>`;
   }
 
@@ -846,11 +852,11 @@
       <li><b>Tap</b> a piece to rotate ↻ &nbsp; <b>Double-tap</b> to rotate ↺</li>
       <li>Move placed pieces any time. Drop one on top of others to swap them back to the tray.</li>
       <li><span class="dead-swatch"></span> Light striped squares can't be filled by any piece: move something! A red-ringed dot is covered by the wrong piece.</li>
-      <li>Stuck? <b>➕ Dot</b> reveals another clue (costs ${HINT_PENALTY}s). A dot turns into a green ✓ when the right piece covers it.</li>
+      <li>Stuck? <b>➕ Add dot</b> reveals another clue (costs ${HINT_PENALTY} points). A dot turns into a green ✓ when the right piece covers it.</li>
       <li><b>👁</b> switches to colour-blind colours and symbols.</li>
-      <li>Fill every ${BLOCKED_MODE ? "open " : ""}square before the <b>${SECONDS / 60} minute</b> timer runs out!</li>
+      <li>Start with <b>${MAX_SCORE} points</b>, decreasing to zero over ${SECONDS / 60} minutes. Fill every ${BLOCKED_MODE ? "open " : ""}square before your score reaches zero!</li>
     </ul>
-    <p class="sub">The clock starts when you touch your first piece.</p>`;
+    <p class="sub">Your score starts decreasing when you touch your first piece or add a dot.</p>`;
 
   function showHelp() {
     openModal(`<h2>How to play</h2>${rulesHTML}<button class="btn alt" id="okBtn">GOT IT</button>`, () => {
@@ -874,10 +880,10 @@
   function showResult(won) {
     const filled = filledCount();
     const head = won
-      ? `<h2>Squzzled! 🎉</h2><div class="big">${fmtTime(elapsed)}</div>
+      ? `<h2>Squzzled! 🎉</h2><div class="big">${score}</div><p class="sub">points</p>
          <p class="sub">${moves} moves · ${rotations} rotations · ${hints} extra dot${hints === 1 ? "" : "s"}</p>`
-      : `<h2>Out of time ⏰</h2><div class="big">${filled}/${PLAYABLE_CELLS}</div>
-         <p class="sub">squares filled</p>${miniBoardHTML()}`;
+      : `<h2>Out of points</h2><div class="big">0 points</div>
+         <p class="sub">${filled}/${PLAYABLE_CELLS} squares filled</p>${miniBoardHTML()}`;
     openModal(
       `${head}${statsHTML()}
        <button class="btn" id="shareBtn">SHARE 📤</button>
@@ -900,12 +906,12 @@
   function shareText(won) {
     const url = location.href.split("#")[0];
     if (won) {
-      const leftBlocks = Math.round(((SECONDS - elapsed) / SECONDS) * 10);
+      const leftBlocks = Math.round((score / MAX_SCORE) * 10);
       const bar = "🟩".repeat(leftBlocks) + "⬜".repeat(10 - leftBlocks);
-      return `Squzzler #${PUZZLE_NO} ✅ ${fmtTime(elapsed)}\n${bar}\n✋${moves} 🔄${rotations} ➕${hints}\n${url}`;
+      return `Squzzler${BLOCKED_MODE ? " Black Squares" : ""} #${PUZZLE_NO} ✅ ${score} points\n${bar}\n✋${moves} 🔄${rotations} ➕${hints}\n${url}`;
     }
     const grid = occ.map((row) => row.map((v) => (v === -2 ? "⬛" : v === -1 ? "⬜" : "🟨")).join("")).join("\n");
-    return `Squzzler${BLOCKED_MODE ? " Black Squares" : ""} #${PUZZLE_NO} ❌ ${filledCount()}/${PLAYABLE_CELLS} ➕${hints}\n${grid}\n${url}`;
+    return `Squzzler${BLOCKED_MODE ? " Black Squares" : ""} #${PUZZLE_NO} ❌ 0 points · ${filledCount()}/${PLAYABLE_CELLS} ➕${hints}\n${grid}\n${url}`;
   }
 
   async function share(won) {
