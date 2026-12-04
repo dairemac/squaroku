@@ -634,7 +634,7 @@
   function showTime(left) {
     const s = Math.ceil(left);
     timerText.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-    timerFill.style.transform = `scaleX(${left / SECONDS})`;
+    timerFill.style.width = `${(100 * left) / SECONDS}%`;
     const danger = left <= SECONDS / 6;
     timerFill.classList.toggle("warn", left <= SECONDS / 3 && !danger);
     timerFill.classList.toggle("danger", danger);

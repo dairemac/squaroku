@@ -110,13 +110,14 @@ h1 {
   background: var(--empty);
   border-radius: 6px;
   overflow: hidden;
+  position: relative;
+  contain: paint;
 }
 #timerFill {
   height: 100%;
   width: 100%;
   background: var(--green);
   border-radius: 6px;
-  transform-origin: left center;
 }
 #timerFill.warn { background: var(--yellow); }
 #timerFill.danger { background: var(--red); }
