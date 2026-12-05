@@ -93,6 +93,30 @@ h1 {
 #gameMenu button:hover, #gameMenu button:focus-visible { background: var(--empty); }
 #gameMenu button:disabled { color: var(--muted); cursor: default; }
 
+#puzzleNav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 36px;
+  flex-shrink: 0;
+  font-size: 13px;
+  font-weight: 700;
+}
+#puzzleNav button {
+  min-width: 40px;
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-size: 24px;
+  cursor: pointer;
+}
+#puzzleNav button:disabled { opacity: 0.3; cursor: default; }
+#puzzleNav button:focus-visible { outline: 2px solid var(--ink); }
+#puzzleStatus { color: #387431; font-weight: 600; }
+
 .clue {
   position: absolute;
   z-index: 3;
