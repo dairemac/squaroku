@@ -1232,8 +1232,9 @@
     toast(colorblind ? "Colour-blind mode on" : "Colour-blind mode off");
   };
   window.addEventListener("resize", layout);
-  window.visualViewport && window.visualViewport.addEventListener("resize", layout);
-  document.addEventListener("gesturestart", (e) => e.preventDefault()); // iOS pinch-zoom
+  window.visualViewport && window.visualViewport.addEventListener("resize", () => {
+    if (window.visualViewport.scale === 1) layout();
+  });
 
   applyPalette();
   reset();

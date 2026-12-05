@@ -213,7 +213,6 @@ h1 {
   position: relative;
   flex: 1;
   width: 100%;
-  touch-action: none;
 }
 
 #board {
@@ -300,7 +299,7 @@ h1 {
 
 .piece {
   position: absolute;
-  touch-action: none;
+  touch-action: pinch-zoom;
   cursor: grab;
   transition: left 0.14s ease, top 0.14s ease, width 0.14s ease, height 0.14s ease;
   z-index: 2;

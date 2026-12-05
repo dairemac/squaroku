@@ -12,6 +12,8 @@ The round ＋● button beside the score bar adds a clue dot for 100 points. A n
 
 Clues show a green circle when covered by the matching piece and a steady red cross when covered by the wrong piece. A green circle confirms only the dot, not the whole piece's position. Tap a piece to rotate clockwise or double-tap to rotate counter-clockwise. A reminder pauses the game after touching five different pieces without rotating; its "Don't show again" choice is saved in this browser.
 
+On touch devices, pinch to zoom and drag an empty area to pan; drag a piece with one finger to move it.
+
 The board opens immediately; the time bar starts on your first interaction with a piece or a clue hint and shows remaining time, independent of dot penalties. New Game keeps the current mode. After every 10 consecutive completed games in one mode, it offers an optional switch before the next game. Playing the other mode resets this count; reminders are stored in this browser. Best scores are recorded separately from legacy best times.
 
 Play: https://dairemac.github.io/squzzler/

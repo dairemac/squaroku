@@ -130,6 +130,22 @@ test("blocked drops do not overwrite black cells or displace pieces", () => {
   assert.equal(game.occ[1][2], -2);
 });
 
+test("cancelling a touch drag restores the piece without rotating it", () => {
+  const { game, window, move } = startGame("?v=3&p=1");
+  const piece = game.pieces[0];
+  move(piece, 0, 0);
+  const before = JSON.stringify({ pos: piece.pos, cells: piece.cells, occ: game.occ });
+  const rect = piece.el.getBoundingClientRect();
+  const event = (x, y) => ({
+    button: 0, pointerId: 7, pointerType: "touch", clientX: x, clientY: y, preventDefault() {},
+  });
+  piece.el.dispatch("pointerdown", event(rect.left + 5, rect.top + 5));
+  window.dispatch("pointermove", event(rect.left + 60, rect.top + 60));
+  window.dispatch("pointercancel", event(rect.left + 60, rect.top + 60));
+  assert.equal(JSON.stringify({ pos: piece.pos, cells: piece.cells, occ: game.occ }), before);
+  assert.equal(piece.el.classList.contains("dragging"), false);
+});
+
 test("Black Squares layouts vary by puzzle and remain reproducible and solvable", () => {
   const normalize = (cells) => {
     const minRow = Math.min(...cells.map(([r]) => r));
