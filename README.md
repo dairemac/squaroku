@@ -6,7 +6,7 @@ Black Squares positions vary by puzzle number and are chosen from solvable layou
 
 Use the menu in the top-left corner to switch modes, start the next puzzle, view statistics, or read the rules. Starting a new game or switching modes during a game discards its progress after confirmation.
 
-The Add dot button below the score bar reveals a clue for 100 points.
+The Add dot button beside the score bar reveals a clue for 100 points.
 
 Clues show a green check when covered by the right piece and a steady red cross when covered by the wrong piece.
 
