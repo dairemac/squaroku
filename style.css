@@ -132,6 +132,7 @@ h1 {
 }
 #timerBar {
   flex: 1;
+  min-width: 0;
   height: 12px;
   background: var(--empty);
   border-radius: 6px;
@@ -204,23 +205,26 @@ h1 {
 }
 .hint-btn:active { background: var(--empty); }
 #hintBtn {
-  background: #326b9e;
-  border-color: #326b9e;
-  color: #fff;
-  padding: 8px 14px;
-  font-size: 15px;
+  min-height: 44px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--ink);
+  padding: 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
 }
-#hintBtn:active { background: #255279; }
-#hintBtn span { margin-left: 8px; font-size: 13px; font-weight: 400; }
-#gameActions {
+#hintBtn:active, #hintBtn:focus-visible { background: var(--empty); }
+#hintBtn span { color: #595d5f; font-weight: 400; }
+#finishedNewGameBtn {
   width: 100%;
   max-width: 420px;
   flex-shrink: 0;
-  padding: 8px 0;
-  text-align: center;
+  min-height: 44px;
+  margin: 8px 0;
 }
-#gameActions button { min-height: 44px; }
-#finishedNewGameBtn { width: 100%; }
 
 .dead-swatch {
   display: inline-block;

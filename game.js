@@ -876,7 +876,7 @@
       <li><b>Tap</b> a piece to rotate ↻ &nbsp; <b>Double-tap</b> to rotate ↺</li>
       <li>Move placed pieces any time. Drop one on top of others to swap them back to the tray.</li>
       <li><span class="dead-swatch"></span> Light striped squares can't be filled by any piece: move something! A red ✕ means a dot is covered by the wrong piece.</li>
-      <li>Stuck? <b>➕ Add dot</b> reveals another clue (costs ${HINT_PENALTY} points). A dot turns into a green ✓ when the right piece covers it.</li>
+      <li>Stuck? <b>Add dot</b> reveals another clue (costs ${HINT_PENALTY} points). A dot turns into a green ✓ when the right piece covers it.</li>
       <li><b>👁</b> switches to colour-blind colours and symbols.</li>
       <li>Start with <b>${MAX_SCORE} points</b>. After ${SCORE_HOLD_SECONDS} seconds, they decrease to zero at ${SECONDS / 60} minutes. Fill every ${BLOCKED_MODE ? "open " : ""}square before your score reaches zero!</li>
     </ul>
