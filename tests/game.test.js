@@ -89,8 +89,15 @@ function startGame(search, store = new Map()) {
     window.dispatch("pointermove", event(x, y));
     window.dispatch("pointerup", event(x, y));
   };
+  const tap = (piece) => {
+    const rect = piece.el.getBoundingClientRect();
+    const event = { button: 0, pointerId: 1, pointerType: "mouse",
+      clientX: rect.left + 5, clientY: rect.top + 5, preventDefault() {} };
+    piece.el.dispatch("pointerdown", event);
+    window.dispatch("pointerup", event);
+  };
   return {
-    game: window.__squzzler, window, document, location, click, move,
+    game: window.__squzzler, window, document, location, click, move, tap,
     advanceTime: (ms) => { now += ms; frame(); },
     runTimeout: (delay) => timeouts.find((timer) => timer.delay === delay).fn(),
     getShared: () => shared,
@@ -178,9 +185,52 @@ test("clues show a cross for wrong pieces and restore their marker when uncovere
     click("#cbBtn");
     assert.equal(clue.el.textContent, "");
     setOwner(clue.k);
-    assert.equal(clue.el.textContent, "✓");
+    assert.equal(clue.el.textContent, "○");
     assert.equal(clue.el.classList.contains("ok"), true);
     assert.equal(clue.el.classList.contains("bad"), false);
+    click("#cbBtn");
+    assert.equal(clue.el.textContent, "○");
+  }
+});
+
+test("rotation reminder fades after a tap or double-tap rotates a piece", () => {
+  for (const [search, doubleTap] of [["?p=1", false], ["?mode=blocked&p=1", true]]) {
+    const { game, document, tap, move, runTimeout } = startGame(search);
+    const tip = document.querySelector("#rotationTip");
+    const piece = game.pieces[0];
+    assert.equal(tip.classList.contains("dismissed"), false);
+    move(game.pieces[1], 0, 0);
+    assert.equal(tip.classList.contains("dismissed"), false);
+    const before = JSON.stringify(piece.cells);
+    tap(piece);
+    assert.equal(tip.classList.contains("dismissed"), false);
+    if (doubleTap) tap(piece); else runTimeout(280);
+    assert.notEqual(JSON.stringify(piece.cells), before);
+    assert.equal(tip.classList.contains("dismissed"), true);
+  }
+});
+
+test("matching clue circle does not imply the piece is in its final position", () => {
+  for (const search of ["?p=1", "?mode=blocked&p=1"]) {
+    const { game, move } = startGame(search);
+    let placement;
+    for (const clue of game.CLUES) {
+      const piece = game.pieces[clue.k];
+      for (const [dr, dc] of piece.cells) {
+        const row = clue.r - dr, col = clue.c - dc;
+        const cells = piece.cells.map(([r, c]) => [row + r, col + c]);
+        if (cells.every(([r, c]) => r >= 0 && r < 6 && c >= 0 && c < 6 && game.occ[r][c] === -1)
+            && cells.some(([r, c]) => game.ANSWER.owner[r * 6 + c] !== clue.k)) {
+          placement = { clue, piece, row, col };
+          break;
+        }
+      }
+      if (placement) break;
+    }
+    assert.ok(placement);
+    move(placement.piece, placement.row, placement.col);
+    assert.equal(placement.clue.el.textContent, "○");
+    assert.equal(game.state, "running");
   }
 });
 
@@ -223,6 +273,7 @@ test("solving Black Squares keeps all blocked cells and wins", () => {
   assert.equal(game.occ.flat().filter((v) => v === -2).length, 8);
   assert.equal(document.querySelector("#finishedNewGameBtn").hidden, false);
   assert.equal(document.querySelector("#hintBtn").hidden, true);
+  assert.equal(document.querySelector("#rotationTip").classList.contains("dismissed"), true);
   runTimeout(900);
   assert.match(document.querySelector("#modal").innerHTML, /VIEW PUZZLE/);
   click("#viewBoardBtn");
@@ -247,6 +298,7 @@ test("after time runs out the finished board offers a new game and replay resets
   assert.equal(game.state, "ready");
   assert.equal(document.querySelector("#finishedNewGameBtn").hidden, true);
   assert.equal(document.querySelector("#hintBtn").hidden, false);
+  assert.equal(document.querySelector("#rotationTip").classList.contains("dismissed"), false);
 });
 
 test("games open ready without a splash and instructions remain in the menu", () => {
