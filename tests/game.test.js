@@ -264,6 +264,22 @@ test("games open ready without a splash and instructions remain in the menu", ()
   }
 });
 
+test("header help button opens instructions before and during play", () => {
+  for (const search of ["?p=1", "?mode=blocked&p=1"]) {
+    const { game, document, click, move } = startGame(search);
+    click("#helpIconBtn");
+    assert.match(document.querySelector("#modal").innerHTML, /How to play/);
+    click("#okBtn");
+    move(game.pieces[1], 0, 0);
+    assert.equal(game.state, "running");
+    click("#helpIconBtn");
+    assert.match(document.querySelector("#modal").innerHTML, /How to play/);
+    assert.equal(game.state, "running");
+    click("#okBtn");
+    assert.equal(game.state, "running");
+  }
+});
+
 test("mode reminders recur every ten completed games and keep the mode when declined", () => {
   const key = "squzzler-mode-history-v1";
   const store = new Map();

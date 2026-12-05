@@ -4,7 +4,7 @@ Fill the 6x6 squzzle with 9 pieces, or try Black Squares mode with 7 pieces and 
 
 Black Squares positions vary by puzzle number and are chosen from solvable layouts. The same puzzle number and mode always give the same board and clues.
 
-Use the menu in the top-left corner to switch modes, start the next puzzle, view statistics, or read the rules. Starting a new game or switching modes during a game discards its progress after confirmation.
+Use the menu in the top-left corner to switch modes, start the next puzzle, or view statistics. Press the ? button beside the colour-blind toggle to open How to play. Starting a new game or switching modes during a game discards its progress after confirmation.
 
 The Add dot button beside the score bar reveals a clue for 100 points.
 
