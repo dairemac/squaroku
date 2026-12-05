@@ -157,6 +157,21 @@ h1 {
 }
 #timerText.danger { color: var(--red); }
 
+#rotationTip {
+  height: 22px;
+  flex-shrink: 0;
+  color: #595d5f;
+  font-size: 12px;
+  line-height: 22px;
+  text-align: center;
+  pointer-events: none;
+  transition: opacity 0.4s, visibility 0s 0.4s;
+}
+#rotationTip.dismissed { opacity: 0; visibility: hidden; }
+@media (prefers-reduced-motion: reduce) {
+  #rotationTip { transition: none; }
+}
+
 #play {
   position: relative;
   flex: 1;

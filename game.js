@@ -31,6 +31,7 @@
   const helpBtn = $("#helpBtn");
   const helpIconBtn = $("#helpIconBtn");
   const hintBtn = $("#hintBtn");
+  const rotationTip = $("#rotationTip");
   const finishedNewGameBtn = $("#finishedNewGameBtn");
 
   // ---------- geometry helpers ----------
@@ -221,8 +222,7 @@
     const { bg, fg, sym } = pal(cl.k);
     cl.el.style.background = bg;
     cl.el.style.color = fg || "#fff";
-    // A correctly covered dot becomes a ✓ so success never relies on telling colours/symbols apart.
-    cl.el.textContent = cl.el.classList.contains("bad") ? "✕" : cl.el.classList.contains("ok") ? "✓" : sym || "";
+    cl.el.textContent = cl.el.classList.contains("bad") ? "✕" : cl.el.classList.contains("ok") ? "○" : sym || "";
   }
 
   function applyPalette() {
@@ -239,7 +239,7 @@
     $("#cbBtn").setAttribute("aria-pressed", colorblind);
   }
 
-  // Clue markers: green ✓ for the right piece, red ✕ for the wrong piece.
+  // Clue markers show whether the piece covering the dot matches its owner.
   function updateClues() {
     let ok = 0;
     CLUES.forEach((cl) => {
@@ -474,6 +474,7 @@
     if (!p.pos) {
       p.cells = next;
       rotations++;
+      rotationTip.classList.add("dismissed");
       render(p);
       return;
     }
@@ -488,6 +489,7 @@
         p.pos = { r: r0 + dr, c: c0 + dc };
         setOcc(p, p.i);
         rotations++;
+        rotationTip.classList.add("dismissed");
         render(p);
         refresh();
         checkWin();
@@ -706,6 +708,7 @@
     state = "won";
     hintBtn.hidden = true;
     finishedNewGameBtn.hidden = false;
+    rotationTip.classList.add("dismissed");
     recordResult(true, score);
     boardEl.classList.add("won");
     confetti();
@@ -718,6 +721,7 @@
     state = "over";
     hintBtn.hidden = true;
     finishedNewGameBtn.hidden = false;
+    rotationTip.classList.add("dismissed");
     score = 0;
     showScore(score, elapsedSeconds());
     if (drag) {
@@ -745,6 +749,7 @@
     });
     moves = 0;
     rotations = 0;
+    rotationTip.classList.remove("dismissed");
     hints = 0;
     resetClues();
     score = MAX_SCORE;
@@ -877,7 +882,7 @@
       <li><b>Tap</b> a piece to rotate ↻ &nbsp; <b>Double-tap</b> to rotate ↺</li>
       <li>Move placed pieces any time. Drop one on top of others to swap them back to the tray.</li>
       <li><span class="dead-swatch"></span> Light striped squares can't be filled by any piece: move something! A red ✕ means a dot is covered by the wrong piece.</li>
-      <li>Stuck? <b>Add dot</b> reveals another clue (costs ${HINT_PENALTY} points). A dot turns into a green ✓ when the right piece covers it.</li>
+      <li>Stuck? <b>Add dot</b> reveals another clue (costs ${HINT_PENALTY} points). A green ○ means the matching piece covers that dot, not necessarily that the whole piece is in its final position.</li>
       <li><b>👁</b> switches to colour-blind colours and symbols.</li>
       <li>Start with <b>${MAX_SCORE} points</b>. After ${SCORE_HOLD_SECONDS} seconds, they decrease to zero at ${SECONDS / 60} minutes. Fill every ${BLOCKED_MODE ? "open " : ""}square before your score reaches zero!</li>
     </ul>
