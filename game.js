@@ -566,6 +566,8 @@
     if (!cands.length) return toast("No more dots needed!");
     const best = Math.min(...cands.map((i) => dotsFor(ANSWER.owner[i])));
     const cl = makeClue(cands.find((i) => dotsFor(ANSWER.owner[i]) === best));
+    cl.el.classList.add("shimmer");
+    setTimeout(() => cl.el.classList.remove("shimmer"), 500);
     CLUES.push(cl);
     positionClue(cl);
     hints++;
@@ -836,6 +838,7 @@
       toast("Completed puzzle could not be saved");
     }
     $("#puzzleStatus").hidden = false;
+    $(".puzzle-label").title = `${$("#puzzleNumber").textContent} · Completed`;
     recordResult(true, score);
     boardEl.classList.add("won");
     confetti();
@@ -1188,6 +1191,8 @@
   const gameMenu = $("#gameMenu");
   $("#puzzleNumber").textContent = `Puzzle #${PUZZLE_NO}${VERSION === 1 ? " · Original" : ""}`;
   $("#puzzleStatus").hidden = !isCompleted(MODE, VERSION, PUZZLE_NO);
+  $(".puzzle-label").title = $("#puzzleNumber").textContent
+    + ($("#puzzleStatus").hidden ? "" : " · Completed");
   $("#prevPuzzleBtn").disabled = PUZZLE_NO <= 1;
   $("#nextPuzzleBtn").disabled = VERSION >= 2 && PUZZLE_NO >= MAX_PUZZLE_NO;
   $("#prevPuzzleBtn").onclick = () => { if (PUZZLE_NO > 1) changeGame(MODE, PUZZLE_NO - 1); };
