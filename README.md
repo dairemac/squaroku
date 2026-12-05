@@ -4,7 +4,7 @@ Fill the 6x6 squzzle with 9 pieces, or try Black Squares mode with 7 pieces and 
 
 New puzzles vary the pieces as well as the Black Squares layout. Each has a numbered, shareable link: the same link always opens the same pieces, board and clues. Existing links remain playable as “Original” puzzles; new puzzles use versioned links.
 
-Use the arrows beside the puzzle number to browse and replay puzzles. A Completed label shows puzzles you have solved, and a fresh visit opens the first unsolved puzzle in that mode. New Game skips completed puzzles; losing does not mark a puzzle as completed. Solved history is stored locally in the current browser and is not shared across browsers or devices. Games completed before puzzle-by-puzzle tracking began cannot be marked automatically because their puzzle numbers were not saved.
+Use the arrows beside the puzzle number to browse and replay puzzles. A Completed label shows puzzles you have solved, and a fresh visit opens the first unsolved puzzle in that mode. New Game skips completed puzzle numbers; losing does not mark a puzzle as completed. Solved history stores only puzzle identifiers locally in the current browser and is not shared across browsers or devices. Games completed before puzzle-by-puzzle tracking began cannot be marked automatically because their puzzle numbers were not saved.
 
 Use the menu in the top-left corner to switch modes, start the next puzzle, or view statistics. Press the ? button beside the colour-blind toggle to open How to play. Starting a new game or switching modes during a game discards its progress after confirmation.
 

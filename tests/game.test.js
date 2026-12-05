@@ -276,7 +276,7 @@ test("solved puzzle history resumes at an unsolved puzzle and supports replay an
   assert.equal(first.document.querySelector("#prevPuzzleBtn").disabled, true);
   solveGame(first);
   assert.equal(first.document.querySelector("#puzzleStatus").hidden, false);
-  assert.ok(JSON.parse(store.get("squzzler-completed-puzzles-v1"))["classic:2:1"]);
+  assert.deepEqual(JSON.parse(store.get("squzzler-completed-puzzles-v1")), { "classic:2:1": true });
 
   const home = startGame("", store);
   assert.equal(home.location.href, "https://example.test/?v=2&p=2");
@@ -324,22 +324,45 @@ test("solves in another open tab are retained and shared links include the puzzl
   assert.match(second.getShared(), /https:\/\/example\.test\/\?v=2&p=2/);
 });
 
-test("automatic new games skip solved puzzle keys and identical solved boards", () => {
+test("legacy fingerprints migrate to identifiers and only matching numbers are marked completed", () => {
   const store = new Map([["squzzler-hide-rotation-tip", "1"]]);
-  const solved = startGame("?v=2&p=2", store);
-  solveGame(solved);
-  const progress = JSON.parse(store.get("squzzler-completed-puzzles-v1"));
-  progress["classic:2:99"] = progress["classic:2:2"];
-  delete progress["classic:2:2"];
-  store.set("squzzler-completed-puzzles-v1", JSON.stringify(progress));
+  store.set("squzzler-completed-puzzles-v1", JSON.stringify({
+    "classic:2:99": "same old fingerprint",
+    "blocked:1:2": "another old fingerprint",
+    "classic:2:3": true,
+  }));
   const first = startGame("?v=2&p=1", store);
+  assert.deepEqual(JSON.parse(store.get("squzzler-completed-puzzles-v1")), {
+    "classic:2:99": true,
+    "blocked:1:2": true,
+    "classic:2:3": true,
+  });
   first.click("#newGameBtn");
-  assert.equal(String(first.location.href), "https://example.test/?v=2&p=3");
+  assert.equal(String(first.location.href), "https://example.test/?v=2&p=2");
   const home = startGame("", store);
   assert.equal(home.location.href, "https://example.test/?v=2&p=1");
   solveGame(home);
-  assert.equal(startGame("", store).location.href, "https://example.test/?v=2&p=3");
-  assert.equal(startGame("?v=2&p=2", store).document.querySelector("#puzzleStatus").hidden, false);
+  assert.equal(startGame("", store).location.href, "https://example.test/?v=2&p=2");
+  assert.equal(startGame("?v=2&p=2", store).document.querySelector("#puzzleStatus").hidden, true);
+  assert.equal(startGame("?v=2&p=99", store).document.querySelector("#puzzleStatus").hidden, false);
+  assert.equal(startGame("?mode=blocked&p=2", store).document.querySelector("#puzzleStatus").hidden, false);
+  const second = startGame("?v=2&p=2", store);
+  second.click("#newGameBtn");
+  assert.equal(String(second.location.href), "https://example.test/?v=2&p=4");
+});
+
+test("failed migration keeps old history and reports the storage error", () => {
+  const key = "squzzler-completed-puzzles-v1";
+  const original = JSON.stringify({ "classic:2:1": "old fingerprint" });
+  const store = new Map([[key, original]]);
+  store.set = (name, value) => {
+    if (name === key) throw new Error("Storage unavailable");
+    return Map.prototype.set.call(store, name, value);
+  };
+  const session = startGame("", store);
+  assert.equal(session.location.href, "https://example.test/?v=2&p=2");
+  assert.equal(store.get(key), original);
+  assert.match(session.document.querySelector("#toast").textContent, /could not be updated/);
 });
 
 test("invalid saved puzzle history is reported and not overwritten", () => {
