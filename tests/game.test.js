@@ -193,13 +193,16 @@ test("clues show a cross for wrong pieces and restore their marker when uncovere
   }
 });
 
-test("rotation reminder fades after a tap or double-tap rotates a piece", () => {
+test("rotation reminder appears after five distinct pieces and fades on rotation", () => {
   for (const [search, doubleTap] of [["?p=1", false], ["?mode=blocked&p=1", true]]) {
     const { game, document, tap, move, runTimeout } = startGame(search);
     const tip = document.querySelector("#rotationTip");
     const piece = game.pieces[0];
-    assert.equal(tip.classList.contains("dismissed"), false);
-    move(game.pieces[1], 0, 0);
+    assert.equal(tip.classList.contains("dismissed"), true);
+    for (let i = 0; i < 4; i++) move(game.pieces[i], 0, 0);
+    move(game.pieces[0], 0, 0);
+    assert.equal(tip.classList.contains("dismissed"), true);
+    move(game.pieces[4], 0, 0);
     assert.equal(tip.classList.contains("dismissed"), false);
     const before = JSON.stringify(piece.cells);
     tap(piece);
@@ -207,7 +210,17 @@ test("rotation reminder fades after a tap or double-tap rotates a piece", () => 
     if (doubleTap) tap(piece); else runTimeout(280);
     assert.notEqual(JSON.stringify(piece.cells), before);
     assert.equal(tip.classList.contains("dismissed"), true);
+    move(game.pieces[5], 0, 0);
+    assert.equal(tip.classList.contains("dismissed"), true);
   }
+});
+
+test("rotating before five pieces prevents the reminder appearing", () => {
+  const { game, document, tap, move, runTimeout } = startGame("?p=1");
+  tap(game.pieces[0]);
+  runTimeout(280);
+  for (let i = 1; i < 6; i++) move(game.pieces[i], 0, 0);
+  assert.equal(document.querySelector("#rotationTip").classList.contains("dismissed"), true);
 });
 
 test("matching clue circle does not imply the piece is in its final position", () => {
@@ -298,6 +311,10 @@ test("after time runs out the finished board offers a new game and replay resets
   assert.equal(game.state, "ready");
   assert.equal(document.querySelector("#finishedNewGameBtn").hidden, true);
   assert.equal(document.querySelector("#hintBtn").hidden, false);
+  assert.equal(document.querySelector("#rotationTip").classList.contains("dismissed"), true);
+  for (const i of [0, 2, 3, 4]) move(game.pieces[i], 0, 0);
+  assert.equal(document.querySelector("#rotationTip").classList.contains("dismissed"), true);
+  move(game.pieces[5], 0, 0);
   assert.equal(document.querySelector("#rotationTip").classList.contains("dismissed"), false);
 });
 
