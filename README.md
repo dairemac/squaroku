@@ -2,9 +2,9 @@
 
 Fill the 6x6 squzzle with 9 pieces, or try Black Squares mode with 7 pieces and 8 blocked squares. Start with 1,000 points; after 20 seconds, they decrease to zero at 3 minutes. Each extra clue dot costs 100 points immediately. Plain HTML/CSS/JS, no build step.
 
-New puzzles vary the pieces as well as the Black Squares layout. Each has a numbered, shareable link: the same link always opens the same pieces, board and clues. Existing links remain playable as “Original” puzzles; new puzzles use versioned links.
+New puzzles vary the mix of four-square pieces as well as the Black Squares layout. Consecutive puzzles use different mixes. Each has a numbered, shareable link: the same link always opens the same pieces, board and clues. Older links remain playable unchanged; use New Game to enter the latest series.
 
-Use the arrows beside the puzzle number to browse and replay puzzles. A Completed label shows puzzles you have solved, and a fresh visit opens the first unsolved puzzle in that mode. New Game skips completed puzzle numbers; losing does not mark a puzzle as completed. Solved history stores only puzzle identifiers locally in the current browser and is not shared across browsers or devices. Games completed before puzzle-by-puzzle tracking began cannot be marked automatically because their puzzle numbers were not saved.
+Use the arrows beside the puzzle number to browse and replay puzzles in the current series. A Completed label shows puzzles you have solved, and a fresh visit opens the first unsolved puzzle in the latest series for that mode. New Game skips completed puzzle numbers; losing does not mark a puzzle as completed. Progress is kept separately for each puzzle series, so completed older puzzles are still marked on their original links. Solved history stores only puzzle identifiers locally in the current browser and is not shared across browsers or devices. Games completed before puzzle-by-puzzle tracking began cannot be marked automatically because their puzzle numbers were not saved.
 
 Use the menu in the top-left corner to switch modes, start the next puzzle, or view statistics. Press the ? button beside the colour-blind toggle to open How to play. Starting a new game or switching modes during a game discards its progress after confirmation.
 
