@@ -158,6 +158,32 @@ test("Black Squares layouts vary by puzzle and remain reproducible and solvable"
   assert.equal(layouts.size, 20);
 });
 
+test("clues show a cross for wrong pieces and restore their marker when uncovered", () => {
+  for (const search of ["?p=1", "?mode=blocked&p=1"]) {
+    const { game, click } = startGame(search);
+    const clue = game.CLUES[0];
+    const setOwner = (owner) => {
+      game.occ[clue.r][clue.c] = owner;
+      game.refresh();
+    };
+    setOwner((clue.k + 1) % game.pieces.length);
+    assert.equal(clue.el.textContent, "✕");
+    assert.equal(clue.el.classList.contains("bad"), true);
+    assert.equal(clue.el.classList.contains("ok"), false);
+    click("#cbBtn");
+    assert.equal(clue.el.textContent, "✕");
+    setOwner(-1);
+    assert.equal(clue.el.classList.contains("bad"), false);
+    assert.notEqual(clue.el.textContent, "✕");
+    click("#cbBtn");
+    assert.equal(clue.el.textContent, "");
+    setOwner(clue.k);
+    assert.equal(clue.el.textContent, "✓");
+    assert.equal(clue.el.classList.contains("ok"), true);
+    assert.equal(clue.el.classList.contains("bad"), false);
+  }
+});
+
 test("menu opens statistics and navigates to the next puzzle or other mode", () => {
   const blocked = startGame("?mode=blocked&p=5");
   blocked.click("#menuBtn");
