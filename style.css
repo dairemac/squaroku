@@ -104,8 +104,7 @@ h1 {
   transition: transform 0.15s;
 }
 .clue.ok { background: var(--green) !important; color: #fff !important; box-shadow: 0 0 0 2px #fff, 0 1px 3px rgba(0, 0, 0, 0.3); }
-.clue.bad { box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--red); animation: badPulse 0.5s ease-in-out infinite alternate; }
-@keyframes badPulse { to { transform: scale(1.2); } }
+.clue.bad { background: var(--red) !important; color: #fff !important; }
 .clue-swatch {
   display: inline-block;
   width: 12px;
