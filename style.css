@@ -208,10 +208,18 @@ h1 {
   background: #326b9e;
   border-color: #326b9e;
   color: #fff;
-  padding: 8px 14px;
-  font-size: 15px;
+  padding: 12px 18px;
+  font-size: 18px;
 }
 #hintBtn:active { background: #255279; }
+#hintBtn span { margin-left: 12px; font-size: 14px; font-weight: 400; }
+#gameActions {
+  width: 100%;
+  max-width: 420px;
+  flex-shrink: 0;
+  padding: 8px 0;
+}
+#gameActions button { width: 100%; min-height: 48px; }
 
 .dead-swatch {
   display: inline-block;

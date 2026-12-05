@@ -233,15 +233,22 @@ test("trying the other mode resets reminders only when play starts", () => {
   assert.deepEqual(JSON.parse(store.get(key)), { mode: "blocked", count: 1, prompted: 0 });
 });
 
-test("points decrease from 1000 to zero over three minutes in both modes", () => {
+test("the time bar moves immediately while points hold for 20 seconds in both modes", () => {
   for (const search of ["?p=1", "?mode=blocked&p=1"]) {
     const { game, document, move, advanceTime } = startGame(search);
     const score = document.querySelector("#timerText");
     assert.equal(score.textContent, "1000");
     move(game.pieces[1], 0, 0);
-    advanceTime(90000);
+    advanceTime(10000);
+    assert.equal(score.textContent, "1000");
+    assert.ok(parseFloat(document.querySelector("#timerFill").style.width) < 100);
+    advanceTime(10000);
+    assert.equal(score.textContent, "1000");
+    advanceTime(1);
+    assert.equal(score.textContent, "999");
+    advanceTime(79999);
     assert.equal(score.textContent, "500");
-    advanceTime(89999);
+    advanceTime(79999);
     assert.equal(score.textContent, "1");
     assert.equal(game.state, "running");
     advanceTime(1);
@@ -254,11 +261,31 @@ test("each additional dot costs 100 points and can end the game", () => {
   const { game, document, click, advanceTime } = startGame("?mode=blocked&p=1");
   click("#hintBtn");
   assert.equal(document.querySelector("#timerText").textContent, "900");
-  advanceTime(144000);
+  assert.equal(document.querySelector("#timerFill").style.width, "100%");
+  advanceTime(10000);
+  assert.equal(document.querySelector("#timerText").textContent, "900");
+  assert.ok(parseFloat(document.querySelector("#timerFill").style.width) < 100);
+  advanceTime(138000);
   assert.equal(document.querySelector("#timerText").textContent, "100");
   click("#hintBtn");
   assert.equal(document.querySelector("#timerText").textContent, "0");
   assert.equal(game.state, "over");
+});
+
+test("solving during the hold preserves 1000 points", () => {
+  const { game, document, move, advanceTime } = startGame("?mode=blocked&p=3");
+  move(game.pieces[1], 0, 0);
+  advanceTime(19000);
+  game.pieces.forEach((piece, i) => {
+    const cells = game.TARGET[i];
+    const row = Math.min(...cells.map(([r]) => r));
+    const col = Math.min(...cells.map(([, c]) => c));
+    piece.cells = cells.map(([r, c]) => [r - row, c - col]);
+    move(piece, row, col);
+  });
+  assert.equal(game.state, "won");
+  assert.equal(document.querySelector("#timerText").textContent, "1000");
+  assert.ok(parseFloat(document.querySelector("#timerFill").style.width) < 100);
 });
 
 test("winning displays, stores and shares points without overwriting legacy best time", async () => {
@@ -275,19 +302,19 @@ test("winning displays, stores and shares points without overwriting legacy best
     move(piece, row, col);
   });
   assert.equal(game.state, "won");
-  assert.equal(document.querySelector("#timerText").textContent, "400");
+  assert.equal(document.querySelector("#timerText").textContent, "462");
   const stats = JSON.parse(store.get(key));
   assert.equal(stats.best, 25);
-  assert.equal(stats.bestScore, 400);
+  assert.equal(stats.bestScore, 462);
   assert.equal(stats.played, 5);
   assert.equal(stats.scoredGames, 1);
-  assert.equal(stats.totalScore, 400);
+  assert.equal(stats.totalScore, 462);
   runTimeout(900);
-  assert.match(document.querySelector("#modal").innerHTML, /400<\/div><p class="sub">points/);
+  assert.match(document.querySelector("#modal").innerHTML, /462<\/div><p class="sub">points/);
   assert.match(document.querySelector("#modal").innerHTML, /Best score/);
-  assert.match(document.querySelector("#modal").innerHTML, /<b>400<\/b><span>Average score/);
+  assert.match(document.querySelector("#modal").innerHTML, /<b>462<\/b><span>Average score/);
   await click("#shareBtn");
-  assert.match(getShared(), /Black Squares #3 ✅ 400 points/);
+  assert.match(getShared(), /Black Squares #3 ✅ 462 points/);
 });
 
 test("average scores include zero-point losses, persist, and stay separate per mode", () => {

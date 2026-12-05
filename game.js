@@ -5,6 +5,7 @@
   const N = PUZZLE.size;
   const SECONDS = PUZZLE.seconds;
   const MAX_SCORE = 1000;
+  const SCORE_HOLD_SECONDS = 20;
   const DOUBLE_TAP_MS = 280;
   const DRAG_THRESHOLD = 6;
   const HINT_PENALTY = 100;
@@ -433,6 +434,7 @@
   function addDot() {
     if (state === "ready") startTimer();
     if (state !== "running") return;
+    if (currentScore() <= 0) return lose();
     const isRight = (k) => pieces[k].pos && absCells(pieces[k]).every(([r, c]) => ANSWER.owner[r * N + c] === k);
     const dotsFor = (k) => CLUES.filter((cl) => cl.k === k).length;
     const taken = new Set(CLUES.map((cl) => cl.i));
@@ -444,7 +446,7 @@
     positionClue(cl);
     hints++;
     score = currentScore();
-    showScore(score);
+    showScore(score, elapsedSeconds());
     toast(`➕ dot −${HINT_PENALTY} points`);
     refresh();
     if (score <= 0) return lose();
@@ -644,23 +646,28 @@
 
   function tick() {
     score = currentScore();
-    showScore(score);
+    showScore(score, elapsedSeconds());
     if (score <= 0) return lose();
     rafId = requestAnimationFrame(tick);
   }
 
+  const elapsedSeconds = () => Math.max(0, (performance.now() - startTime) / 1000);
+
   function currentScore() {
-    const elapsed = Math.max(0, (performance.now() - startTime) / 1000);
-    return Math.max(0, Math.ceil(MAX_SCORE * (1 - elapsed / SECONDS) - hints * HINT_PENALTY));
+    const elapsed = elapsedSeconds();
+    if (elapsed >= SECONDS) return 0;
+    const remaining = Math.min(1, (SECONDS - elapsed) / (SECONDS - SCORE_HOLD_SECONDS));
+    const timeScore = Math.max(1, Math.floor(MAX_SCORE * remaining));
+    return Math.max(0, timeScore - hints * HINT_PENALTY);
   }
 
-  function showScore(points) {
+  function showScore(points, elapsed) {
     timerText.textContent = String(points);
-    timerFill.style.width = `${(100 * points) / MAX_SCORE}%`;
-    const danger = points <= MAX_SCORE / 6;
-    timerFill.classList.toggle("warn", points <= MAX_SCORE / 3 && !danger);
-    timerFill.classList.toggle("danger", danger);
-    timerText.classList.toggle("danger", danger);
+    const remaining = Math.max(0, 1 - elapsed / SECONDS);
+    timerFill.style.width = `${100 * remaining}%`;
+    timerFill.classList.toggle("warn", remaining <= 1 / 3 && remaining > 1 / 6);
+    timerFill.classList.toggle("danger", remaining <= 1 / 6);
+    timerText.classList.toggle("danger", points <= MAX_SCORE / 6);
   }
 
   function stopTimer() {
@@ -674,7 +681,7 @@
   function checkWin() {
     if (state !== "running" || filledCount() !== PLAYABLE_CELLS) return;
     score = currentScore();
-    showScore(score);
+    showScore(score, elapsedSeconds());
     if (score <= 0) return lose();
     if (!updateClues()) {
       toast("Full, but some clues don't match");
@@ -697,7 +704,7 @@
     hintBtn.hidden = true;
     finishedNewGameBtn.hidden = false;
     score = 0;
-    showScore(score);
+    showScore(score, elapsedSeconds());
     if (drag) {
       const { from } = drag;
       const p = endDrag();
@@ -727,7 +734,7 @@
     resetClues();
     score = MAX_SCORE;
     boardEl.classList.remove("won");
-    showScore(score);
+    showScore(score, 0);
     refresh();
     layout();
   }
@@ -857,9 +864,9 @@
       <li><span class="dead-swatch"></span> Light striped squares can't be filled by any piece: move something! A red-ringed dot is covered by the wrong piece.</li>
       <li>Stuck? <b>➕ Add dot</b> reveals another clue (costs ${HINT_PENALTY} points). A dot turns into a green ✓ when the right piece covers it.</li>
       <li><b>👁</b> switches to colour-blind colours and symbols.</li>
-      <li>Start with <b>${MAX_SCORE} points</b>, decreasing to zero over ${SECONDS / 60} minutes. Fill every ${BLOCKED_MODE ? "open " : ""}square before your score reaches zero!</li>
+      <li>Start with <b>${MAX_SCORE} points</b>. After ${SCORE_HOLD_SECONDS} seconds, they decrease to zero at ${SECONDS / 60} minutes. Fill every ${BLOCKED_MODE ? "open " : ""}square before your score reaches zero!</li>
     </ul>
-    <p class="sub">Your score starts decreasing when you touch your first piece or add a dot.</p>`;
+    <p class="sub">The bar starts moving when you touch your first piece or add a dot. Dots cost points immediately.</p>`;
 
   function showHelp() {
     openModal(`<h2>How to play</h2>${rulesHTML}<button class="btn alt" id="okBtn">GOT IT</button>`, () => {
