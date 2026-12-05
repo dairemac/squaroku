@@ -8,7 +8,7 @@ Use the arrows beside the puzzle number to browse and replay puzzles in the curr
 
 Use the menu in the top-left corner to switch modes, start the next puzzle, or view statistics. Press the ? button beside the colour-blind toggle to open How to play. Starting a new game or switching modes during a game discards its progress after confirmation.
 
-The round ＋● button beside the score bar adds a clue dot for 100 points.
+The round ＋● button beside the score bar adds a clue dot for 100 points. A new dot shimmers briefly to help you spot it.
 
 Clues show a green circle when covered by the matching piece and a steady red cross when covered by the wrong piece. A green circle confirms only the dot, not the whole piece's position. Tap a piece to rotate clockwise or double-tap to rotate counter-clockwise. A reminder pauses the game after touching five different pieces without rotating; its "Don't show again" choice is saved in this browser.
 

@@ -9,7 +9,7 @@
   <meta property="og:description" content="Fill the square with 9 pieces, or try Black Squares mode. Can you squzzle it?" />
   <title>Squzzler</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'><rect width='2' height='2' fill='%236aaa64'/><rect x='2' width='2' height='2' fill='%23c9b458'/><rect y='2' width='2' height='2' fill='%233d8fd6'/><rect x='2' y='2' width='2' height='2' fill='%23e4664f'/></svg>" />
-  <link rel="stylesheet" href="style.css?v=24" />
+  <link rel="stylesheet" href="style.css?v=25" />
 </head>
 <body>
   <div id="app">
@@ -30,13 +30,12 @@
       </div>
     </header>
 
-    <nav id="puzzleNav" aria-label="Puzzle navigation">
-      <button id="prevPuzzleBtn" aria-label="Previous puzzle">‹</button>
-      <div><span id="puzzleNumber"></span> <span id="puzzleStatus" hidden>Completed</span></div>
-      <button id="nextPuzzleBtn" aria-label="Next puzzle">›</button>
-    </nav>
-
     <div id="timerWrap">
+      <nav id="puzzleNav" aria-label="Puzzle navigation">
+        <button id="prevPuzzleBtn" aria-label="Previous puzzle">‹</button>
+        <div class="puzzle-label"><span id="puzzleNumber"></span> <span id="puzzleStatus" hidden>Completed</span></div>
+        <button id="nextPuzzleBtn" aria-label="Next puzzle">›</button>
+      </nav>
       <div id="timerBar"><div id="timerFill"></div></div>
       <div id="timerText" aria-label="Points remaining">1000</div>
       <button class="icon-btn" id="hintBtn" aria-label="Add a clue dot for 100 points" title="Add dot (−100 points)"><span class="hint-symbol" aria-hidden="true">＋●</span><span class="hint-cost" aria-hidden="true">−100</span></button>
@@ -56,6 +55,6 @@
   <div id="toast"></div>
 
   <script src="puzzle.js?v=10"></script>
-  <script src="game.js?v=25"></script>
+  <script src="game.js?v=26"></script>
 </body>
 </html>

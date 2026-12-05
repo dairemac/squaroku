@@ -714,6 +714,19 @@ test("each additional dot costs 100 points and can end the game", () => {
   assert.equal(game.state, "over");
 });
 
+test("only newly added dots shimmer briefly", () => {
+  const { game, click, runTimeout } = startGame("?v=3&p=1");
+  assert.ok(game.CLUES.every((cl) => !cl.el.classList.contains("shimmer")));
+  const initial = game.CLUES.length;
+  click("#hintBtn");
+  assert.equal(game.CLUES.length, initial + 1);
+  const added = game.CLUES[initial];
+  assert.equal(added.el.classList.contains("shimmer"), true);
+  assert.ok(game.CLUES.slice(0, initial).every((cl) => !cl.el.classList.contains("shimmer")));
+  runTimeout(500);
+  assert.equal(added.el.classList.contains("shimmer"), false);
+});
+
 test("solving during the hold preserves 1000 points", () => {
   const { game, document, click, move, advanceTime } = startGame("?mode=blocked&p=3");
   move(game.pieces[1], 0, 0);
