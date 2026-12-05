@@ -116,6 +116,7 @@
   let rafId = 0;
   let moves = 0;
   let rotations = 0;
+  const touchedPieces = new Set();
   let hints = 0;
   let L = {}; // layout metrics
   let drag = null;
@@ -163,6 +164,7 @@
     const PW = play.clientWidth;
     const PH = play.clientHeight;
     const gap = 6;
+    const trayGap = 22;
     const pieceCount = pieces.length;
     let chosen = null;
     for (let cell = 76; cell >= 22; cell--) {
@@ -173,7 +175,7 @@
       if (cols < 3 || boardOuter > PW) continue;
       const rows = Math.ceil(pieceCount / cols);
       cols = Math.ceil(pieceCount / rows);
-      const total = boardOuter + 12 + rows * slot + (rows - 1) * gap;
+      const total = boardOuter + trayGap + rows * slot + (rows - 1) * gap;
       chosen = { cell, tcell, slot, boardOuter, cols, rows, gap, total };
       if (total <= PH) break;
     }
@@ -186,7 +188,8 @@
 
     const trayW = cols * slot + (cols - 1) * gap;
     const trayLeft = Math.round((PW - trayW) / 2);
-    const trayTop = top + boardOuter + 12;
+    const trayTop = top + boardOuter + trayGap;
+    rotationTip.style.top = top + boardOuter + "px";
     trayEl.style.left = trayLeft + "px";
     trayEl.style.top = trayTop + "px";
     trayEl.style.width = trayW + "px";
@@ -518,6 +521,8 @@
     if (drag) return;
     if (state === "ready") startTimer();
     if (state !== "running") return;
+    touchedPieces.add(p.i);
+    if (rotations === 0 && touchedPieces.size >= 5) rotationTip.classList.remove("dismissed");
     e.preventDefault();
     const rect = p.el.getBoundingClientRect();
     const cs = p.pos ? L.cell : L.tcell;
@@ -749,7 +754,8 @@
     });
     moves = 0;
     rotations = 0;
-    rotationTip.classList.remove("dismissed");
+    touchedPieces.clear();
+    rotationTip.classList.add("dismissed");
     hints = 0;
     resetClues();
     score = MAX_SCORE;
