@@ -205,19 +205,15 @@ h1 {
 }
 .hint-btn:active { background: var(--empty); }
 #hintBtn {
-  min-height: 44px;
-  border: 0;
-  border-radius: 4px;
-  background: #eaf2f8;
-  color: var(--ink);
-  padding: 0 4px;
-  font-size: 13px;
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  padding: 0;
 }
-#hintBtn:active, #hintBtn:focus-visible { background: #d7e7f2; }
-#hintBtn span { color: #595d5f; font-weight: 400; }
+#hintBtn:active, #hintBtn:focus-visible { background: var(--empty); }
+#hintBtn span { display: block; }
+#hintBtn .hint-symbol { font-size: 16px; line-height: 18px; }
+#hintBtn .hint-cost { color: #595d5f; font-size: 10px; line-height: 12px; }
 #finishedNewGameBtn {
   width: 100%;
   max-width: 420px;
