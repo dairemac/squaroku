@@ -10,6 +10,7 @@
   const DRAG_THRESHOLD = 6;
   const HINT_PENALTY = 100;
   const CB_KEY = "squzzler-colorblind";
+  const ROTATION_TIP_KEY = "squzzler-hide-rotation-tip";
   const MODE_HISTORY_KEY = "squzzler-mode-history-v1";
   const QUERY = new URLSearchParams(location.search);
   const STATS_KEY = QUERY.get("mode") === "blocked" ? "squzzler-blocked-stats-v1" : "squzzler-stats-v1";
@@ -31,7 +32,6 @@
   const helpBtn = $("#helpBtn");
   const helpIconBtn = $("#helpIconBtn");
   const hintBtn = $("#hintBtn");
-  const rotationTip = $("#rotationTip");
   const finishedNewGameBtn = $("#finishedNewGameBtn");
 
   // ---------- geometry helpers ----------
@@ -112,11 +112,14 @@
   let pieces = [];
   let state = "ready"; // ready | running | won | over
   let startTime = 0;
+  let pausedAt = null;
+  let rotationTipFocus = null;
   let score = MAX_SCORE;
   let rafId = 0;
   let moves = 0;
   let rotations = 0;
   const touchedPieces = new Set();
+  let rotationTipSeen = false;
   let hints = 0;
   let L = {}; // layout metrics
   let drag = null;
@@ -164,7 +167,7 @@
     const PW = play.clientWidth;
     const PH = play.clientHeight;
     const gap = 6;
-    const trayGap = 22;
+    const trayGap = 12;
     const pieceCount = pieces.length;
     let chosen = null;
     for (let cell = 76; cell >= 22; cell--) {
@@ -189,7 +192,6 @@
     const trayW = cols * slot + (cols - 1) * gap;
     const trayLeft = Math.round((PW - trayW) / 2);
     const trayTop = top + boardOuter + trayGap;
-    rotationTip.style.top = top + boardOuter + "px";
     trayEl.style.left = trayLeft + "px";
     trayEl.style.top = trayTop + "px";
     trayEl.style.width = trayW + "px";
@@ -451,7 +453,7 @@
   // Reveal one more clue dot. Prefer a piece that has no dot yet and isn't already placed correctly.
   function addDot() {
     if (state === "ready") startTimer();
-    if (state !== "running") return;
+    if (state !== "running" || pausedAt !== null) return;
     if (currentScore() <= 0) return lose();
     const isRight = (k) => pieces[k].pos && absCells(pieces[k]).every(([r, c]) => ANSWER.owner[r * N + c] === k);
     const dotsFor = (k) => CLUES.filter((cl) => cl.k === k).length;
@@ -477,7 +479,6 @@
     if (!p.pos) {
       p.cells = next;
       rotations++;
-      rotationTip.classList.add("dismissed");
       render(p);
       return;
     }
@@ -492,7 +493,6 @@
         p.pos = { r: r0 + dr, c: c0 + dc };
         setOcc(p, p.i);
         rotations++;
-        rotationTip.classList.add("dismissed");
         render(p);
         refresh();
         checkWin();
@@ -520,9 +520,8 @@
     if (e.button !== undefined && e.button !== 0) return;
     if (drag) return;
     if (state === "ready") startTimer();
-    if (state !== "running") return;
+    if (state !== "running" || pausedAt !== null) return;
     touchedPieces.add(p.i);
-    if (rotations === 0 && touchedPieces.size >= 5) rotationTip.classList.remove("dismissed");
     e.preventDefault();
     const rect = p.el.getBoundingClientRect();
     const cs = p.pos ? L.cell : L.tcell;
@@ -620,6 +619,7 @@
     render(p);
     refresh();
     checkWin();
+    maybeShowRotationTip();
   }
 
   function onPointerCancel(e) {
@@ -629,6 +629,7 @@
     if (from && fits(p.cells, from.r, from.c)) place(p, from);
     render(p);
     refresh();
+    maybeShowRotationTip();
   }
 
   function handleTap(p) {
@@ -637,6 +638,7 @@
       clearTimeout(tap.timer);
       tap.piece = null;
       rotate(p, -1);
+      maybeShowRotationTip();
       return;
     }
     flushPendingTap();
@@ -645,6 +647,7 @@
     tap.timer = setTimeout(() => {
       tap.piece = null;
       rotate(p, 1);
+      maybeShowRotationTip();
     }, DOUBLE_TAP_MS);
   }
 
@@ -667,13 +670,14 @@
   }
 
   function tick() {
+    if (pausedAt !== null) return;
     score = currentScore();
     showScore(score, elapsedSeconds());
     if (score <= 0) return lose();
     rafId = requestAnimationFrame(tick);
   }
 
-  const elapsedSeconds = () => Math.max(0, (performance.now() - startTime) / 1000);
+  const elapsedSeconds = () => Math.max(0, ((pausedAt ?? performance.now()) - startTime) / 1000);
 
   function currentScore() {
     const elapsed = elapsedSeconds();
@@ -713,7 +717,6 @@
     state = "won";
     hintBtn.hidden = true;
     finishedNewGameBtn.hidden = false;
-    rotationTip.classList.add("dismissed");
     recordResult(true, score);
     boardEl.classList.add("won");
     confetti();
@@ -726,7 +729,6 @@
     state = "over";
     hintBtn.hidden = true;
     finishedNewGameBtn.hidden = false;
-    rotationTip.classList.add("dismissed");
     score = 0;
     showScore(score, elapsedSeconds());
     if (drag) {
@@ -755,7 +757,7 @@
     moves = 0;
     rotations = 0;
     touchedPieces.clear();
-    rotationTip.classList.add("dismissed");
+    rotationTipSeen = false;
     hints = 0;
     resetClues();
     score = MAX_SCORE;
@@ -844,6 +846,63 @@
   }
   function closeModal() {
     overlay.classList.remove("show");
+    if (pausedAt !== null) {
+      startTime += performance.now() - pausedAt;
+      pausedAt = null;
+      $("#app").inert = false;
+      modal.removeAttribute("role");
+      modal.removeAttribute("aria-modal");
+      modal.removeAttribute("aria-labelledby");
+      rotationTipFocus?.focus();
+      rotationTipFocus = null;
+      if (state === "running") tick();
+    }
+  }
+  function maybeShowRotationTip() {
+    if (state !== "running" || pausedAt !== null || drag || tap.piece || rotations || rotationTipSeen
+        || touchedPieces.size < 5 || overlay.classList.contains("show")) return;
+    rotationTipSeen = true;
+    try {
+      if (localStorage.getItem(ROTATION_TIP_KEY) === "1") return;
+    } catch (error) {
+      console.warn("Could not load rotation reminder preference", error);
+      toast("Rotation reminder preference could not be loaded");
+    }
+    pausedAt = performance.now();
+    score = currentScore();
+    showScore(score, elapsedSeconds());
+    if (score <= 0) {
+      pausedAt = null;
+      return lose();
+    }
+    cancelAnimationFrame(rafId);
+    rotationTipFocus = document.activeElement;
+    $("#app").inert = true;
+    modal.setAttribute("role", "dialog");
+    modal.setAttribute("aria-modal", "true");
+    modal.setAttribute("aria-labelledby", "rotationTipTitle");
+    openModal(
+      `<h2 id="rotationTipTitle">Rotate pieces</h2>
+       <p>Tap ↻ or double-tap ↺ a piece to rotate it.</p>
+       <p class="sub">Your game is paused.</p>
+       <button class="btn" id="rotationTipOk">OK</button>
+       <button class="btn ghost" id="rotationTipNever">DON'T SHOW AGAIN</button>`,
+      () => {
+        $("#rotationTipOk").onclick = closeModal;
+        $("#rotationTipNever").onclick = () => {
+          try {
+            localStorage.setItem(ROTATION_TIP_KEY, "1");
+          } catch (error) {
+            console.warn("Could not save rotation reminder preference", error);
+            closeModal();
+            toast("Could not save rotation reminder preference");
+            return;
+          }
+          closeModal();
+        };
+        $("#rotationTipOk").focus();
+      }
+    );
   }
   function changeGame(mode, number) {
     if (state === "running" && !window.confirm("Leave this game? Your progress will be lost.")) return;
@@ -1003,6 +1062,10 @@
     if (!e.target.closest(".menu-wrap")) setMenuOpen(false);
   });
   document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && pausedAt !== null) {
+      closeModal();
+      return;
+    }
     if (e.key === "Escape" && !gameMenu.hidden) {
       setMenuOpen(false);
       menuBtn.focus();
