@@ -4,7 +4,7 @@ Fill the 6x6 squzzle with 9 pieces, or try Black Squares mode with 7 pieces and 
 
 Use the menu in the top-left corner to switch modes, start the next puzzle, view statistics, or read the rules. Starting a new game or switching modes during a game discards its progress after confirmation.
 
-The Add dot button below the pieces reveals a clue for 100 points.
+The Add dot button below the score bar reveals a clue for 100 points.
 
 The board opens immediately; the time bar starts on your first interaction with a piece or a clue hint and shows remaining time, independent of dot penalties. New Game keeps the current mode. After every 10 consecutive completed games in one mode, it offers an optional switch before the next game. Playing the other mode resets this count; reminders are stored in this browser. Best scores are recorded separately from legacy best times.
 
