@@ -208,7 +208,7 @@ h1 {
   min-height: 44px;
   border: 0;
   border-radius: 4px;
-  background: none;
+  background: #eaf2f8;
   color: var(--ink);
   padding: 0 4px;
   font-size: 13px;
@@ -216,7 +216,7 @@ h1 {
   white-space: nowrap;
   cursor: pointer;
 }
-#hintBtn:active, #hintBtn:focus-visible { background: var(--empty); }
+#hintBtn:active, #hintBtn:focus-visible { background: #d7e7f2; }
 #hintBtn span { color: #595d5f; font-weight: 400; }
 #finishedNewGameBtn {
   width: 100%;
