@@ -32,18 +32,28 @@
     return;
   }
   function loadCompleted() {
+    let value;
     try {
-      const value = JSON.parse(localStorage.getItem(COMPLETED_KEY) || "{}");
+      value = JSON.parse(localStorage.getItem(COMPLETED_KEY) || "{}");
       if (!value || Array.isArray(value) || typeof value !== "object"
-          || Object.values(value).some((fingerprint) => typeof fingerprint !== "string")) {
+          || Object.values(value).some((entry) => entry !== true && typeof entry !== "string")) {
         throw new Error("Invalid completed puzzle data");
       }
-      return value;
     } catch (error) {
       console.warn("Could not load completed puzzles", error);
       toast("Completed puzzles could not be loaded");
       return null;
     }
+    if (Object.values(value).some((entry) => typeof entry === "string")) {
+      value = Object.fromEntries(Object.keys(value).map((key) => [key, true]));
+      try {
+        localStorage.setItem(COMPLETED_KEY, JSON.stringify(value));
+      } catch (error) {
+        console.warn("Could not update completed puzzle history", error);
+        toast("Completed puzzle history could not be updated");
+      }
+    }
+    return value;
   }
   const completed = loadCompleted() || {};
   const puzzleKey = (mode, version, number) => `${mode}:${version}:${number}`;
@@ -225,30 +235,19 @@
       const without = clues.filter((x) => x !== i);
       if (unique(without)) clues = without;
     }
-    const fingerprint = JSON.stringify([
-      defs.map((def) => def.shape), [...blockedKeys].sort((a, b) => a - b),
-      clues.slice().sort((a, b) => a - b).map((i) => [i, owner[i]]),
-    ]);
-    return { defs, blocked, blockedKeys, answer: { owner, clues, order }, fingerprint };
+    return { defs, blocked, blockedKeys, answer: { owner, clues, order } };
   }
 
   function findUncompleted(mode, start) {
-    const fingerprints = new Set(Object.entries(completed)
-      .filter(([key]) => key.startsWith(`${mode}:`)).map(([, fingerprint]) => fingerprint));
     for (let number = start; number <= MAX_PUZZLE_NO; number++) {
-      if (isCompleted(mode, 2, number)) continue;
-      const puzzle = makePuzzle(number, mode, 2);
-      if (!fingerprints.has(puzzle.fingerprint)) return { number, puzzle };
+      if (!isCompleted(mode, 2, number)) return number;
     }
     throw new Error("No more puzzle numbers are available");
   }
 
-  const selected = AUTO_PUZZLE
-    ? findUncompleted(MODE, 1)
-    : { number: Number(QUERY.get("p")), puzzle: makePuzzle(Number(QUERY.get("p")), MODE, VERSION) };
-  const PUZZLE_NO = selected.number;
-  const { defs: PIECE_DEFS, blocked: BLOCKED_CELLS, blockedKeys: BLOCKED_KEYS, answer: ANSWER,
-    fingerprint: PUZZLE_FINGERPRINT } = selected.puzzle;
+  const PUZZLE_NO = AUTO_PUZZLE ? findUncompleted(MODE, 1) : Number(QUERY.get("p"));
+  const { defs: PIECE_DEFS, blocked: BLOCKED_CELLS, blockedKeys: BLOCKED_KEYS, answer: ANSWER } =
+    makePuzzle(PUZZLE_NO, MODE, VERSION);
   const PLAYABLE_CELLS = N * N - BLOCKED_CELLS.length;
   if (AUTO_PUZZLE) {
     const canonical = new URL(location.href);
@@ -812,10 +811,10 @@
     hintBtn.hidden = true;
     finishedNewGameBtn.hidden = false;
     const storedCompleted = loadCompleted();
-    completed[puzzleKey(MODE, VERSION, PUZZLE_NO)] = PUZZLE_FINGERPRINT;
+    completed[puzzleKey(MODE, VERSION, PUZZLE_NO)] = true;
     if (storedCompleted) {
       Object.assign(completed, storedCompleted);
-      completed[puzzleKey(MODE, VERSION, PUZZLE_NO)] = PUZZLE_FINGERPRINT;
+      completed[puzzleKey(MODE, VERSION, PUZZLE_NO)] = true;
       try {
         localStorage.setItem(COMPLETED_KEY, JSON.stringify(completed));
       } catch (error) {
@@ -1032,7 +1031,7 @@
       try {
         const latest = loadCompleted();
         if (latest) Object.assign(completed, latest);
-        const { number } = findUncompleted(mode, PUZZLE_NO + 1);
+        const number = findUncompleted(mode, PUZZLE_NO + 1);
         changeGame(mode, number, 2, true);
       } catch (error) {
         console.warn("Could not find another puzzle", error);
@@ -1177,9 +1176,7 @@
   const menuBtn = $("#menuBtn");
   const gameMenu = $("#gameMenu");
   $("#puzzleNumber").textContent = `Puzzle #${PUZZLE_NO}${VERSION === 1 ? " · Original" : ""}`;
-  $("#puzzleStatus").hidden = !isCompleted(MODE, VERSION, PUZZLE_NO)
-    && !Object.entries(completed).some(([key, fingerprint]) =>
-      key.startsWith(`${MODE}:`) && fingerprint === PUZZLE_FINGERPRINT);
+  $("#puzzleStatus").hidden = !isCompleted(MODE, VERSION, PUZZLE_NO);
   $("#prevPuzzleBtn").disabled = PUZZLE_NO <= 1;
   $("#nextPuzzleBtn").disabled = VERSION === 2 && PUZZLE_NO >= MAX_PUZZLE_NO;
   $("#prevPuzzleBtn").onclick = () => { if (PUZZLE_NO > 1) changeGame(MODE, PUZZLE_NO - 1); };
