@@ -115,6 +115,49 @@ test("blocked drops do not overwrite black cells or displace pieces", () => {
   assert.equal(game.occ[1][2], -2);
 });
 
+test("Black Squares layouts vary by puzzle and remain reproducible and solvable", () => {
+  const normalize = (cells) => {
+    const minRow = Math.min(...cells.map(([r]) => r));
+    const minCol = Math.min(...cells.map(([, c]) => c));
+    return cells.map(([r, c]) => `${r - minRow},${c - minCol}`).sort().join(";");
+  };
+  const layouts = new Set();
+  for (const number of [...Array.from({ length: 20 }, (_, i) => i + 1), 1234]) {
+    const search = `?mode=blocked&p=${number}`;
+    const { game } = startGame(search);
+    const blocked = game.occ.flat().map((v, i) => v === -2 ? i : -1).filter((i) => i >= 0);
+    assert.equal(blocked.length, 8);
+    assert.equal(game.pieces.length, 7);
+    const filled = new Set(blocked);
+    game.pieces.forEach((piece, i) => {
+      const target = game.TARGET[i];
+      assert.equal(target.length, 4);
+      let orientation = piece.def.cells;
+      const shapes = new Set();
+      for (let turn = 0; turn < 4; turn++) {
+        shapes.add(normalize(orientation));
+        orientation = orientation.map(([r, c]) => [c, -r]);
+      }
+      assert.ok(shapes.has(normalize(target)));
+      target.forEach(([r, c]) => {
+        const index = r * 6 + c;
+        assert.ok(!filled.has(index));
+        filled.add(index);
+        assert.equal(game.ANSWER.owner[index], i);
+      });
+    });
+    assert.equal(filled.size, 36);
+    game.CLUES.forEach((clue) => assert.ok(!blocked.includes(clue.i)));
+    if (number <= 20) layouts.add(blocked.join(","));
+    if (number === 1234) {
+      const repeat = startGame(search).game;
+      assert.equal(JSON.stringify(repeat.occ), JSON.stringify(game.occ));
+      assert.equal(JSON.stringify(repeat.ANSWER), JSON.stringify(game.ANSWER));
+    }
+  }
+  assert.equal(layouts.size, 20);
+});
+
 test("menu opens statistics and navigates to the next puzzle or other mode", () => {
   const blocked = startGame("?mode=blocked&p=5");
   blocked.click("#menuBtn");

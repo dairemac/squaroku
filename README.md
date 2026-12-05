@@ -2,6 +2,8 @@
 
 Fill the 6x6 squzzle with 9 pieces, or try Black Squares mode with 7 pieces and 8 blocked squares. Start with 1,000 points; after 20 seconds, they decrease to zero at 3 minutes. Each extra clue dot costs 100 points immediately. Plain HTML/CSS/JS, no build step.
 
+Black Squares positions vary by puzzle number and are chosen from solvable layouts. The same puzzle number and mode always give the same board and clues.
+
 Use the menu in the top-left corner to switch modes, start the next puzzle, view statistics, or read the rules. Starting a new game or switching modes during a game discards its progress after confirmation.
 
 The Add dot button below the score bar reveals a clue for 100 points.
