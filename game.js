@@ -29,6 +29,7 @@
   const timerFill = $("#timerFill");
   const timerText = $("#timerText");
   const helpBtn = $("#helpBtn");
+  const helpIconBtn = $("#helpIconBtn");
   const hintBtn = $("#hintBtn");
   const finishedNewGameBtn = $("#finishedNewGameBtn");
 
@@ -1001,6 +1002,7 @@
   $("#newGameBtn").onclick = () => { setMenuOpen(false); nextGame(); };
   finishedNewGameBtn.onclick = nextGame;
   helpBtn.onclick = () => { setMenuOpen(false); showHelp(); };
+  helpIconBtn.onclick = showHelp;
   hintBtn.onclick = addDot;
   $("#statsBtn").onclick = () => { setMenuOpen(false); showStats(); };
   $("#cbBtn").onclick = () => {
