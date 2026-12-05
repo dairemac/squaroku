@@ -232,13 +232,32 @@ test("original links retain their boards, pieces and clues", () => {
   }
 });
 
+test("previous varied puzzle links retain their exact layouts", () => {
+  const examples = [
+    ["?v=2&p=1", "85166df78dd42013147b2c6403945a3a219794e564380c31664ea40aacfe4402"],
+    ["?v=2&p=2", "8d61b4af14d14813c77f8f4c595f3415813c7ebd931f3e68a3c0c723429cefb2"],
+    ["?mode=blocked&v=2&p=1", "2aa69faa537616126b0cd2a178b7fbe561fe982cb7d607042efcbc02339e65fb"],
+    ["?mode=blocked&v=2&p=2", "bb67cbc71a10feb52a176a97ea973c996d3c3cf3460906208e5f22e27c39d647"],
+  ];
+  for (const [search, expected] of examples) {
+    const { game } = startGame(search);
+    const snapshot = JSON.stringify({ shapes: game.pieces.map((p) => p.def.shape), occ: game.occ, answer: game.ANSWER });
+    assert.equal(createHash("sha256").update(snapshot).digest("hex"), expected);
+  }
+});
+
 test("varied puzzles have reproducible piece sets and a unique clue solution", () => {
   for (const mode of ["classic", "blocked"]) {
     const sets = new Set(), layouts = new Set();
+    let previousSet;
     for (let number = 1; number <= 12; number++) {
-      const search = `?v=2&p=${number}${mode === "blocked" ? "&mode=blocked" : ""}`;
+      const search = `?v=3&p=${number}${mode === "blocked" ? "&mode=blocked" : ""}`;
       const { game } = startGame(search);
-      sets.add(game.pieces.map((p) => p.def.shape).sort().join(""));
+      const pieceSet = game.pieces.map((p) => p.def.shape).sort().join("");
+      sets.add(pieceSet);
+      assert.notEqual(pieceSet, previousSet);
+      assert.equal(pieceSet.includes("O"), number % 2 === 0);
+      previousSet = pieceSet;
       const blocked = game.occ.flat().map((v, i) => v === -2 ? i : -1).filter((i) => i >= 0);
       layouts.add(blocked.join(","));
       assert.equal(blocked.length, mode === "blocked" ? 8 : 0);
@@ -256,6 +275,20 @@ test("varied puzzles have reproducible piece sets and a unique clue solution", (
   }
 });
 
+test("older series progress remains accessible and new games enter the new series", () => {
+  const store = new Map([
+    ["squzzler-completed-puzzles-v1", JSON.stringify({ "classic:2:1": true })],
+  ]);
+  const old = startGame("?v=2&p=1", store);
+  assert.equal(old.document.querySelector("#puzzleStatus").hidden, false);
+  old.click("#newGameBtn");
+  assert.equal(String(old.location.href), "https://example.test/?v=3&p=2");
+  const home = startGame("", store);
+  assert.equal(home.location.href, "https://example.test/?v=3&p=1");
+  assert.equal(home.document.querySelector("#puzzleStatus").hidden, true);
+  assert.deepEqual(JSON.parse(store.get("squzzler-completed-puzzles-v1")), { "classic:2:1": true });
+});
+
 function solveGame(session) {
   session.game.pieces.forEach((piece, i) => {
     const cells = session.game.TARGET[i];
@@ -270,97 +303,97 @@ function solveGame(session) {
 
 test("solved puzzle history resumes at an unsolved puzzle and supports replay and browsing", () => {
   const store = new Map([["squzzler-hide-rotation-tip", "1"]]);
-  const first = startGame("?v=2&p=1", store);
+  const first = startGame("?v=3&p=1", store);
   assert.equal(first.document.querySelector("#puzzleNumber").textContent, "Puzzle #1");
   assert.equal(first.document.querySelector("#puzzleStatus").hidden, true);
   assert.equal(first.document.querySelector("#prevPuzzleBtn").disabled, true);
   solveGame(first);
   assert.equal(first.document.querySelector("#puzzleStatus").hidden, false);
-  assert.deepEqual(JSON.parse(store.get("squzzler-completed-puzzles-v1")), { "classic:2:1": true });
+  assert.deepEqual(JSON.parse(store.get("squzzler-completed-puzzles-v1")), { "classic:3:1": true });
 
   const home = startGame("", store);
-  assert.equal(home.location.href, "https://example.test/?v=2&p=2");
+  assert.equal(home.location.href, "https://example.test/?v=3&p=2");
   assert.equal(home.document.querySelector("#puzzleStatus").hidden, true);
   home.click("#prevPuzzleBtn");
-  assert.equal(String(home.location.href), "https://example.test/?v=2&p=1");
-  const replay = startGame("?v=2&p=1", store);
+  assert.equal(String(home.location.href), "https://example.test/?v=3&p=1");
+  const replay = startGame("?v=3&p=1", store);
   assert.equal(replay.document.querySelector("#puzzleStatus").hidden, false);
   assert.equal(replay.game.state, "ready");
   replay.click("#nextPuzzleBtn");
-  assert.equal(String(replay.location.href), "https://example.test/?v=2&p=2");
+  assert.equal(String(replay.location.href), "https://example.test/?v=3&p=2");
 
-  solveGame(startGame("?v=2&p=2", store));
-  const lost = startGame("?v=2&p=3", store);
+  solveGame(startGame("?v=3&p=2", store));
+  const lost = startGame("?v=3&p=3", store);
   lost.move(lost.game.pieces[0], 0, 0);
   lost.advanceTime(180000);
   assert.equal(lost.game.state, "over");
   assert.equal(lost.document.querySelector("#puzzleStatus").hidden, true);
-  assert.equal(startGame("", store).location.href, "https://example.test/?v=2&p=3");
-  assert.equal(startGame("?mode=blocked", store).location.href, "https://example.test/?mode=blocked&v=2&p=1");
+  assert.equal(startGame("", store).location.href, "https://example.test/?v=3&p=3");
+  assert.equal(startGame("?mode=blocked", store).location.href, "https://example.test/?mode=blocked&v=3&p=1");
 });
 
 test("browsing confirms before abandoning an active puzzle", () => {
-  const session = startGame("?v=2&p=2");
+  const session = startGame("?v=3&p=2");
   session.move(session.game.pieces[0], 0, 0);
   session.window.confirm = () => false;
   session.click("#prevPuzzleBtn");
-  assert.equal(session.location.href, "https://example.test/?v=2&p=2");
+  assert.equal(session.location.href, "https://example.test/?v=3&p=2");
   session.window.confirm = () => true;
   session.click("#prevPuzzleBtn");
-  assert.equal(String(session.location.href), "https://example.test/?v=2&p=1");
+  assert.equal(String(session.location.href), "https://example.test/?v=3&p=1");
 });
 
 test("solves in another open tab are retained and shared links include the puzzle version", async () => {
   const store = new Map([["squzzler-hide-rotation-tip", "1"]]);
-  const first = startGame("?v=2&p=1", store);
-  const second = startGame("?v=2&p=2", store);
+  const first = startGame("?v=3&p=1", store);
+  const second = startGame("?v=3&p=2", store);
   solveGame(first);
   solveGame(second);
   const progress = JSON.parse(store.get("squzzler-completed-puzzles-v1"));
-  assert.ok(progress["classic:2:1"]);
-  assert.ok(progress["classic:2:2"]);
+  assert.ok(progress["classic:3:1"]);
+  assert.ok(progress["classic:3:2"]);
   second.runTimeout(900);
   await second.click("#shareBtn");
-  assert.match(second.getShared(), /https:\/\/example\.test\/\?v=2&p=2/);
+  assert.match(second.getShared(), /https:\/\/example\.test\/\?v=3&p=2/);
 });
 
 test("legacy fingerprints migrate to identifiers and only matching numbers are marked completed", () => {
   const store = new Map([["squzzler-hide-rotation-tip", "1"]]);
   store.set("squzzler-completed-puzzles-v1", JSON.stringify({
-    "classic:2:99": "same old fingerprint",
+    "classic:3:99": "same old fingerprint",
     "blocked:1:2": "another old fingerprint",
-    "classic:2:3": true,
+    "classic:3:3": true,
   }));
-  const first = startGame("?v=2&p=1", store);
+  const first = startGame("?v=3&p=1", store);
   assert.deepEqual(JSON.parse(store.get("squzzler-completed-puzzles-v1")), {
-    "classic:2:99": true,
+    "classic:3:99": true,
     "blocked:1:2": true,
-    "classic:2:3": true,
+    "classic:3:3": true,
   });
   first.click("#newGameBtn");
-  assert.equal(String(first.location.href), "https://example.test/?v=2&p=2");
+  assert.equal(String(first.location.href), "https://example.test/?v=3&p=2");
   const home = startGame("", store);
-  assert.equal(home.location.href, "https://example.test/?v=2&p=1");
+  assert.equal(home.location.href, "https://example.test/?v=3&p=1");
   solveGame(home);
-  assert.equal(startGame("", store).location.href, "https://example.test/?v=2&p=2");
-  assert.equal(startGame("?v=2&p=2", store).document.querySelector("#puzzleStatus").hidden, true);
-  assert.equal(startGame("?v=2&p=99", store).document.querySelector("#puzzleStatus").hidden, false);
+  assert.equal(startGame("", store).location.href, "https://example.test/?v=3&p=2");
+  assert.equal(startGame("?v=3&p=2", store).document.querySelector("#puzzleStatus").hidden, true);
+  assert.equal(startGame("?v=3&p=99", store).document.querySelector("#puzzleStatus").hidden, false);
   assert.equal(startGame("?mode=blocked&p=2", store).document.querySelector("#puzzleStatus").hidden, false);
-  const second = startGame("?v=2&p=2", store);
+  const second = startGame("?v=3&p=2", store);
   second.click("#newGameBtn");
-  assert.equal(String(second.location.href), "https://example.test/?v=2&p=4");
+  assert.equal(String(second.location.href), "https://example.test/?v=3&p=4");
 });
 
 test("failed migration keeps old history and reports the storage error", () => {
   const key = "squzzler-completed-puzzles-v1";
-  const original = JSON.stringify({ "classic:2:1": "old fingerprint" });
+  const original = JSON.stringify({ "classic:3:1": "old fingerprint" });
   const store = new Map([[key, original]]);
   store.set = (name, value) => {
     if (name === key) throw new Error("Storage unavailable");
     return Map.prototype.set.call(store, name, value);
   };
   const session = startGame("", store);
-  assert.equal(session.location.href, "https://example.test/?v=2&p=2");
+  assert.equal(session.location.href, "https://example.test/?v=3&p=2");
   assert.equal(store.get(key), original);
   assert.match(session.document.querySelector("#toast").textContent, /could not be updated/);
 });
@@ -370,7 +403,7 @@ test("invalid saved puzzle history is reported and not overwritten", () => {
     ["squzzler-hide-rotation-tip", "1"],
     ["squzzler-completed-puzzles-v1", "{invalid"],
   ]);
-  const session = startGame("?v=2&p=1", store);
+  const session = startGame("?v=3&p=1", store);
   solveGame(session);
   assert.equal(store.get("squzzler-completed-puzzles-v1"), "{invalid");
   assert.match(session.document.querySelector("#toast").textContent, /could not be saved/);
@@ -518,7 +551,7 @@ test("menu opens statistics and navigates to the next puzzle or other mode", () 
   assert.equal(blocked.location.href, "https://example.test/?mode=blocked&p=5");
   blocked.window.confirm = () => true;
   blocked.click("#newGameBtn");
-  assert.equal(String(blocked.location.href), "https://example.test/?mode=blocked&p=6&v=2");
+  assert.equal(String(blocked.location.href), "https://example.test/?mode=blocked&p=6&v=3");
   blocked.click("#switchModeBtn");
   assert.equal(String(blocked.location.href), "https://example.test/?p=5");
 
@@ -548,7 +581,7 @@ test("solving Black Squares keeps all blocked cells and wins", () => {
   click("#viewBoardBtn");
   assert.equal(document.querySelector("#overlay").classList.contains("show"), false);
   click("#finishedNewGameBtn");
-  assert.equal(String(location.href), "https://example.test/?mode=blocked&p=4&v=2");
+  assert.equal(String(location.href), "https://example.test/?mode=blocked&p=4&v=3");
 });
 
 test("after time runs out the finished board offers a new game and replay resets it", () => {
@@ -562,7 +595,7 @@ test("after time runs out the finished board offers a new game and replay resets
   click("#viewBoardBtn");
   assert.equal(document.querySelector("#overlay").classList.contains("show"), false);
   click("#finishedNewGameBtn");
-  assert.equal(String(location.href), "https://example.test/?p=3&v=2");
+  assert.equal(String(location.href), "https://example.test/?p=3&v=3");
   click("#againBtn");
   assert.equal(game.state, "ready");
   assert.equal(document.querySelector("#finishedNewGameBtn").hidden, true);
@@ -618,7 +651,7 @@ test("mode reminders recur every ten completed games and keep the mode when decl
       assert.equal(session.location.href, `https://example.test/?mode=blocked&p=${count}`);
       session.click("#stayModeBtn");
     }
-    assert.equal(String(session.location.href), `https://example.test/?mode=blocked&p=${count + 1}&v=2`);
+    assert.equal(String(session.location.href), `https://example.test/?mode=blocked&p=${count + 1}&v=3`);
     assert.equal(JSON.parse(store.get(key)).count, count);
   }
 });
@@ -629,7 +662,7 @@ test("trying the other mode resets reminders only when play starts", () => {
   const reminder = startGame("?mode=blocked&p=11", store);
   reminder.click("#newGameBtn");
   reminder.click("#tryModeBtn");
-  assert.equal(String(reminder.location.href), "https://example.test/?p=12&v=2");
+  assert.equal(String(reminder.location.href), "https://example.test/?p=12&v=3");
   const classic = startGame("?p=12", store);
   assert.equal(JSON.parse(store.get(key)).count, 10);
   classic.move(classic.game.pieces[1], 0, 0);
