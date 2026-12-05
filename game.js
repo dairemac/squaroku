@@ -12,16 +12,43 @@
   const CB_KEY = "squzzler-colorblind";
   const ROTATION_TIP_KEY = "squzzler-hide-rotation-tip";
   const MODE_HISTORY_KEY = "squzzler-mode-history-v1";
+  const COMPLETED_KEY = "squzzler-completed-puzzles-v1";
+  const MAX_PUZZLE_NO = 0x100000000;
   const QUERY = new URLSearchParams(location.search);
   const STATS_KEY = QUERY.get("mode") === "blocked" ? "squzzler-blocked-stats-v1" : "squzzler-stats-v1";
-  const PUZZLE_NO = Math.max(1, parseInt(QUERY.get("p"), 10) || 1);
   const BLOCKED_MODE = QUERY.get("mode") === "blocked";
   const MODE = BLOCKED_MODE ? "blocked" : "classic";
-  const PIECE_DEFS = BLOCKED_MODE ? PUZZLE.blockedMode.pieces.map((i) => PUZZLE.pieces[i]) : PUZZLE.pieces;
+  const AUTO_PUZZLE = !QUERY.has("p");
+  const VERSION = AUTO_PUZZLE || QUERY.get("v") === "2" ? 2 : 1;
   let colorblind = localStorage.getItem(CB_KEY) === "1";
   const pal = (i) => PUZZLE.palettes[colorblind ? "colorblind" : "normal"][i];
 
   const $ = (s) => document.querySelector(s);
+  if ((QUERY.has("v") && !["1", "2"].includes(QUERY.get("v")))
+      || (!AUTO_PUZZLE && (!/^[1-9]\d*$/.test(QUERY.get("p"))
+        || !Number.isSafeInteger(Number(QUERY.get("p")))
+        || (VERSION === 2 && Number(QUERY.get("p")) > MAX_PUZZLE_NO)))) {
+    document.body.textContent = "This puzzle link is invalid or uses an unsupported version.";
+    return;
+  }
+  function loadCompleted() {
+    try {
+      const value = JSON.parse(localStorage.getItem(COMPLETED_KEY) || "{}");
+      if (!value || Array.isArray(value) || typeof value !== "object"
+          || Object.values(value).some((fingerprint) => typeof fingerprint !== "string")) {
+        throw new Error("Invalid completed puzzle data");
+      }
+      return value;
+    } catch (error) {
+      console.warn("Could not load completed puzzles", error);
+      toast("Completed puzzles could not be loaded");
+      return null;
+    }
+  }
+  const completed = loadCompleted() || {};
+  const puzzleKey = (mode, version, number) => `${mode}:${version}:${number}`;
+  const isCompleted = (mode, version, number) =>
+    Object.prototype.hasOwnProperty.call(completed, puzzleKey(mode, version, number));
   const play = $("#play");
   const boardEl = $("#board");
   const trayEl = $("#tray");
@@ -92,20 +119,143 @@
     return out;
   }
 
-  const BLOCKED_CELLS = (() => {
-    if (!BLOCKED_MODE) return [];
-    const omitted = new Set(PUZZLE.pieces
-      .filter((_, i) => !PUZZLE.blockedMode.pieces.includes(i))
-      .map((piece) => piece.shape));
-    const patterns = new Map([[cellKey(PUZZLE.blockedMode.blocked), PUZZLE.blockedMode.blocked]]);
-    for (const solution of solve(PUZZLE.pieces, new Set())) {
-      const cells = solution.filter((piece) => omitted.has(piece.shape)).flatMap((piece) => piece.cells);
-      patterns.set(cellKey(cells), cells);
+  function mulberry32(a) {
+    return () => {
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function shuffle(items, rand) {
+    for (let i = items.length - 1; i > 0; i--) {
+      const j = Math.floor(rand() * (i + 1));
+      [items[i], items[j]] = [items[j], items[i]];
     }
-    return [...patterns.values()][(PUZZLE_NO - 1) % patterns.size];
-  })();
-  const BLOCKED_KEYS = new Set(BLOCKED_CELLS.map(([r, c]) => r * N + c));
+    return items;
+  }
+
+  function variedPieces(number, blockedMode) {
+    const rand = mulberry32(number * 9973 + 193);
+    const defs = [...new Map(PUZZLE.pieces.map((piece) => [piece.shape, piece])).values()];
+    const shapes = defs.map((def) => ({ def, count: 0, orients: orientations(def.cells) }));
+    const filled = Array(N * N).fill(false), placed = [];
+    function fill() {
+      const i = filled.indexOf(false);
+      if (i < 0) return true;
+      const r = Math.floor(i / N), c = i % N, choices = [];
+      for (const shape of shapes) {
+        if (shape.count >= 2) continue;
+        for (const orient of shape.orients) {
+          const anchor = orient.reduce((a, b) => b[0] < a[0] || (b[0] === a[0] && b[1] < a[1]) ? b : a);
+          const cells = orient.map(([y, x]) => [r + y - anchor[0], c + x - anchor[1]]);
+          if (cells.every(([y, x]) => y >= 0 && y < N && x >= 0 && x < N && !filled[y * N + x])) {
+            choices.push({ shape, cells });
+          }
+        }
+      }
+      for (const choice of shuffle(choices, rand)) {
+        choice.cells.forEach(([y, x]) => { filled[y * N + x] = true; });
+        choice.shape.count++;
+        placed.push(choice);
+        if (fill()) return true;
+        placed.pop();
+        choice.shape.count--;
+        choice.cells.forEach(([y, x]) => { filled[y * N + x] = false; });
+      }
+      return false;
+    }
+    if (!fill()) throw new Error("Could not generate a solvable puzzle");
+    shuffle(placed, rand);
+    const omitted = blockedMode ? placed.splice(7) : [];
+    return { defs: placed.map((entry) => entry.shape.def), blocked: omitted.flatMap((entry) => entry.cells) };
+  }
+
+  const permutations = (a) =>
+    a.length <= 1 ? [a] : a.flatMap((x, i) => permutations([...a.slice(0, i), ...a.slice(i + 1)]).map((p) => [x, ...p]));
+
+  function makePuzzle(number, mode, version) {
+    const blockedMode = mode === "blocked";
+    let defs, blocked;
+    if (version === 2) {
+      ({ defs, blocked } = variedPieces(number, blockedMode));
+    } else {
+      defs = blockedMode ? PUZZLE.blockedMode.pieces.map((i) => PUZZLE.pieces[i]) : PUZZLE.pieces;
+      blocked = [];
+      if (blockedMode) {
+        const omitted = new Set(PUZZLE.pieces
+          .filter((_, i) => !PUZZLE.blockedMode.pieces.includes(i))
+          .map((piece) => piece.shape));
+        const patterns = new Map([[cellKey(PUZZLE.blockedMode.blocked), PUZZLE.blockedMode.blocked]]);
+        for (const solution of solve(PUZZLE.pieces, new Set())) {
+          const cells = solution.filter((piece) => omitted.has(piece.shape)).flatMap((piece) => piece.cells);
+          patterns.set(cellKey(cells), cells);
+        }
+        blocked = [...patterns.values()][(number - 1) % patterns.size];
+      }
+    }
+    const blockedKeys = new Set(blocked.map(([r, c]) => r * N + c));
+    const solutions = solve(defs, blockedKeys);
+    const byShape = {};
+    defs.forEach((p, i) => (byShape[p.shape] = byShape[p.shape] || []).push(i));
+    const owners = [];
+    for (const sol of solutions) {
+      let partial = [Array(N * N).fill(-1)];
+      for (const s in byShape) {
+        const entries = sol.filter((e) => e.shape === s);
+        partial = partial.flatMap((own) =>
+          permutations(byShape[s]).map((perm) => {
+            const o = own.slice();
+            entries.forEach((e, j) => e.cells.forEach(([r, c]) => (o[r * N + c] = perm[j])));
+            return o;
+          })
+        );
+      }
+      owners.push(...partial);
+    }
+    if (!owners.length) throw new Error("Generated puzzle has no solution");
+    const rand = mulberry32(number * 9973 + 17);
+    const owner = owners[Math.floor(rand() * owners.length)];
+    const unique = (clues) => owners.filter((o) => clues.every((i) => o[i] === owner[i])).length === 1;
+    const order = shuffle([...Array(N * N).keys()].filter((i) => owner[i] !== -1), rand);
+    let clues = order.slice();
+    for (const i of order) {
+      if (clues.length <= PUZZLE.clues) break;
+      const without = clues.filter((x) => x !== i);
+      if (unique(without)) clues = without;
+    }
+    const fingerprint = JSON.stringify([
+      defs.map((def) => def.shape), [...blockedKeys].sort((a, b) => a - b),
+      clues.slice().sort((a, b) => a - b).map((i) => [i, owner[i]]),
+    ]);
+    return { defs, blocked, blockedKeys, answer: { owner, clues, order }, fingerprint };
+  }
+
+  function findUncompleted(mode, start) {
+    const fingerprints = new Set(Object.entries(completed)
+      .filter(([key]) => key.startsWith(`${mode}:`)).map(([, fingerprint]) => fingerprint));
+    for (let number = start; number <= MAX_PUZZLE_NO; number++) {
+      if (isCompleted(mode, 2, number)) continue;
+      const puzzle = makePuzzle(number, mode, 2);
+      if (!fingerprints.has(puzzle.fingerprint)) return { number, puzzle };
+    }
+    throw new Error("No more puzzle numbers are available");
+  }
+
+  const selected = AUTO_PUZZLE
+    ? findUncompleted(MODE, 1)
+    : { number: Number(QUERY.get("p")), puzzle: makePuzzle(Number(QUERY.get("p")), MODE, VERSION) };
+  const PUZZLE_NO = selected.number;
+  const { defs: PIECE_DEFS, blocked: BLOCKED_CELLS, blockedKeys: BLOCKED_KEYS, answer: ANSWER,
+    fingerprint: PUZZLE_FINGERPRINT } = selected.puzzle;
   const PLAYABLE_CELLS = N * N - BLOCKED_CELLS.length;
+  if (AUTO_PUZZLE) {
+    const canonical = new URL(location.href);
+    canonical.searchParams.set("v", "2");
+    canonical.searchParams.set("p", String(PUZZLE_NO));
+    history.replaceState(null, "", canonical);
+  }
 
   // ---------- state ----------
   let occ; // occ[r][c] = piece index, -1 (empty), or -2 (blocked)
@@ -311,62 +461,6 @@
   }
 
   const absCells = (p) => p.cells.map(([r, c]) => [p.pos.r + r, p.pos.c + c]);
-
-  // Every full solution of the puzzle, as lists of { shape, key, cells } (absolute cells).
-  const SOLUTIONS = solve(PIECE_DEFS, BLOCKED_KEYS);
-
-  function mulberry32(a) {
-    return () => {
-      a = (a + 0x6d2b79f5) | 0;
-      let t = Math.imul(a ^ (a >>> 15), 1 | a);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-  }
-
-  const permutations = (a) =>
-    a.length <= 1 ? [a] : a.flatMap((x, i) => permutations([...a.slice(0, i), ...a.slice(i + 1)]).map((p) => [x, ...p]));
-
-  // Every solution with individual pieces (not just shapes) assigned: owner[cell] = piece index.
-  const OWNERS = (() => {
-    const byShape = {};
-    PIECE_DEFS.forEach((p, i) => (byShape[p.shape] = byShape[p.shape] || []).push(i));
-    const out = [];
-    for (const sol of SOLUTIONS) {
-      let partial = [Array(N * N).fill(-1)];
-      for (const s in byShape) {
-        const entries = sol.filter((e) => e.shape === s);
-        partial = partial.flatMap((own) =>
-          permutations(byShape[s]).map((perm) => {
-            const o = own.slice();
-            entries.forEach((e, j) => e.cells.forEach(([r, c]) => (o[r * N + c] = perm[j])));
-            return o;
-          })
-        );
-      }
-      out.push(...partial);
-    }
-    return out;
-  })();
-
-  // Pick this puzzle's answer, then strip clues (in seeded random order) while the answer stays unique.
-  const ANSWER = (() => {
-    const rand = mulberry32(PUZZLE_NO * 9973 + 17);
-    const answer = OWNERS[Math.floor(rand() * OWNERS.length)];
-    const unique = (clues) => OWNERS.filter((o) => clues.every((i) => o[i] === answer[i])).length === 1;
-    const order = [...Array(N * N).keys()].filter((i) => answer[i] !== -1);
-    for (let i = order.length - 1; i > 0; i--) {
-      const j = Math.floor(rand() * (i + 1));
-      [order[i], order[j]] = [order[j], order[i]];
-    }
-    let clues = order.slice();
-    for (const i of order) {
-      if (clues.length <= PUZZLE.clues) break;
-      const without = clues.filter((x) => x !== i);
-      if (unique(without)) clues = without;
-    }
-    return { owner: answer, clues, order };
-  })();
 
   const TARGET = PIECE_DEFS.map((_, k) =>
     [...Array(N * N).keys()].filter((i) => ANSWER.owner[i] === k).map((i) => [Math.floor(i / N), i % N])
@@ -717,6 +811,21 @@
     state = "won";
     hintBtn.hidden = true;
     finishedNewGameBtn.hidden = false;
+    const storedCompleted = loadCompleted();
+    completed[puzzleKey(MODE, VERSION, PUZZLE_NO)] = PUZZLE_FINGERPRINT;
+    if (storedCompleted) {
+      Object.assign(completed, storedCompleted);
+      completed[puzzleKey(MODE, VERSION, PUZZLE_NO)] = PUZZLE_FINGERPRINT;
+      try {
+        localStorage.setItem(COMPLETED_KEY, JSON.stringify(completed));
+      } catch (error) {
+        console.warn("Could not save completed puzzle", error);
+        toast("Completed puzzle could not be saved");
+      }
+    } else {
+      toast("Completed puzzle could not be saved");
+    }
+    $("#puzzleStatus").hidden = false;
     recordResult(true, score);
     boardEl.classList.add("won");
     confetti();
@@ -904,18 +1013,32 @@
       }
     );
   }
-  function changeGame(mode, number) {
-    if (state === "running" && !window.confirm("Leave this game? Your progress will be lost.")) return;
+  function changeGame(mode, number, version = VERSION, confirmed = false) {
+    if (!confirmed && state === "running" && !window.confirm("Leave this game? Your progress will be lost.")) return;
     const next = new URL(location.href);
     if (mode === "blocked") next.searchParams.set("mode", "blocked");
     else next.searchParams.delete("mode");
-    next.searchParams.set("p", number);
+    if (version === 2) next.searchParams.set("v", "2");
+    else next.searchParams.delete("v");
+    next.searchParams.set("p", String(number));
     location.href = next;
   }
   function switchMode() {
     changeGame(BLOCKED_MODE ? "classic" : "blocked", PUZZLE_NO);
   }
   function nextGame() {
+    function goNext(mode) {
+      if (state === "running" && !window.confirm("Leave this game? Your progress will be lost.")) return;
+      try {
+        const latest = loadCompleted();
+        if (latest) Object.assign(completed, latest);
+        const { number } = findUncompleted(mode, PUZZLE_NO + 1);
+        changeGame(mode, number, 2, true);
+      } catch (error) {
+        console.warn("Could not find another puzzle", error);
+        toast("Could not find another puzzle");
+      }
+    }
     const history = loadModeHistory();
     if (history.mode === MODE
       && Math.floor(history.count / 10) > Math.floor(history.prompted / 10)) {
@@ -927,13 +1050,13 @@
          <button class="btn" id="tryModeBtn">TRY ${BLOCKED_MODE ? "CLASSIC" : "BLACK SQUARES"}</button>
          <button class="btn ghost" id="stayModeBtn">STAY IN ${BLOCKED_MODE ? "BLACK SQUARES" : "CLASSIC"}</button>`,
         () => {
-          $("#tryModeBtn").onclick = () => changeGame(BLOCKED_MODE ? "classic" : "blocked", PUZZLE_NO + 1);
-          $("#stayModeBtn").onclick = () => changeGame(MODE, PUZZLE_NO + 1);
+          $("#tryModeBtn").onclick = () => goNext(BLOCKED_MODE ? "classic" : "blocked");
+          $("#stayModeBtn").onclick = () => goNext(MODE);
         }
       );
       return;
     }
-    changeGame(BLOCKED_MODE ? "blocked" : "classic", PUZZLE_NO + 1);
+    goNext(MODE);
   }
   overlay.addEventListener("click", (e) => {
     if (e.target === overlay) closeModal();
@@ -1053,6 +1176,16 @@
   // ---------- boot ----------
   const menuBtn = $("#menuBtn");
   const gameMenu = $("#gameMenu");
+  $("#puzzleNumber").textContent = `Puzzle #${PUZZLE_NO}${VERSION === 1 ? " · Original" : ""}`;
+  $("#puzzleStatus").hidden = !isCompleted(MODE, VERSION, PUZZLE_NO)
+    && !Object.entries(completed).some(([key, fingerprint]) =>
+      key.startsWith(`${MODE}:`) && fingerprint === PUZZLE_FINGERPRINT);
+  $("#prevPuzzleBtn").disabled = PUZZLE_NO <= 1;
+  $("#nextPuzzleBtn").disabled = VERSION === 2 && PUZZLE_NO >= MAX_PUZZLE_NO;
+  $("#prevPuzzleBtn").onclick = () => { if (PUZZLE_NO > 1) changeGame(MODE, PUZZLE_NO - 1); };
+  $("#nextPuzzleBtn").onclick = () => {
+    if (VERSION === 1 || PUZZLE_NO < MAX_PUZZLE_NO) changeGame(MODE, PUZZLE_NO + 1);
+  };
   function setMenuOpen(open) {
     gameMenu.hidden = !open;
     menuBtn.setAttribute("aria-expanded", String(open));
