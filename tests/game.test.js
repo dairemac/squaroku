@@ -30,6 +30,7 @@ function startGame(search, store = new Map()) {
     appendChild(child) { this.children.push(child); }
     remove() {}
     setAttribute(name, value) { this.attributes[name] = String(value); }
+    removeAttribute(name) { delete this.attributes[name]; }
     addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); }
     removeEventListener(type, fn) {
       this.listeners[type] = (this.listeners[type] || []).filter((listener) => listener !== fn);
@@ -68,7 +69,7 @@ function startGame(search, store = new Map()) {
     window, document, location, localStorage, URL, URLSearchParams,
     navigator: { clipboard: { writeText: async (text) => { shared = text; } } },
     performance: { now: () => now },
-    requestAnimationFrame: (fn) => { frame = fn; return 1; }, cancelAnimationFrame() {},
+    requestAnimationFrame: (fn) => { frame = fn; return 1; }, cancelAnimationFrame() { frame = null; },
     setTimeout: (fn, delay) => { timeouts.push({ fn, delay }); return timeouts.length; },
     clearTimeout() {}, console,
   });
@@ -98,7 +99,7 @@ function startGame(search, store = new Map()) {
   };
   return {
     game: window.__squzzler, window, document, location, click, move, tap,
-    advanceTime: (ms) => { now += ms; frame(); },
+    advanceTime: (ms) => { now += ms; if (frame) { const fn = frame; frame = null; fn(); } },
     runTimeout: (delay) => timeouts.find((timer) => timer.delay === delay).fn(),
     getShared: () => shared,
   };
@@ -193,26 +194,51 @@ test("clues show a cross for wrong pieces and restore their marker when uncovere
   }
 });
 
-test("rotation reminder appears after five distinct pieces and fades on rotation", () => {
-  for (const [search, doubleTap] of [["?p=1", false], ["?mode=blocked&p=1", true]]) {
-    const { game, document, tap, move, runTimeout } = startGame(search);
-    const tip = document.querySelector("#rotationTip");
-    const piece = game.pieces[0];
-    assert.equal(tip.classList.contains("dismissed"), true);
+test("rotation reminder pauses the game after five different pieces", () => {
+  for (const search of ["?p=1", "?mode=blocked&p=1"]) {
+    const { game, document, click, move, advanceTime } = startGame(search);
+    const overlay = document.querySelector("#overlay");
+    const score = document.querySelector("#timerText");
+    const bar = document.querySelector("#timerFill");
     for (let i = 0; i < 4; i++) move(game.pieces[i], 0, 0);
     move(game.pieces[0], 0, 0);
-    assert.equal(tip.classList.contains("dismissed"), true);
+    assert.equal(overlay.classList.contains("show"), false);
+    advanceTime(60000);
     move(game.pieces[4], 0, 0);
-    assert.equal(tip.classList.contains("dismissed"), false);
-    const before = JSON.stringify(piece.cells);
-    tap(piece);
-    assert.equal(tip.classList.contains("dismissed"), false);
-    if (doubleTap) tap(piece); else runTimeout(280);
-    assert.notEqual(JSON.stringify(piece.cells), before);
-    assert.equal(tip.classList.contains("dismissed"), true);
+    assert.equal(overlay.classList.contains("show"), true);
+    assert.match(document.querySelector("#modal").innerHTML, /Rotate pieces/);
+    assert.equal(document.querySelector("#app").inert, true);
+    const scoreAtPause = score.textContent, barAtPause = bar.style.width;
+    const clueCount = game.CLUES.length;
+    click("#hintBtn");
     move(game.pieces[5], 0, 0);
-    assert.equal(tip.classList.contains("dismissed"), true);
+    assert.equal(game.CLUES.length, clueCount);
+    assert.equal(game.pieces[5].pos, null);
+    advanceTime(240000);
+    assert.equal(score.textContent, scoreAtPause);
+    assert.equal(bar.style.width, barAtPause);
+    assert.equal(game.state, "running");
+    click("#rotationTipOk");
+    assert.equal(document.querySelector("#app").inert, false);
+    assert.equal(overlay.classList.contains("show"), false);
+    assert.equal(score.textContent, scoreAtPause);
+    advanceTime(1600);
+    assert.ok(Number(score.textContent) < Number(scoreAtPause));
+    move(game.pieces[5], 0, 0);
+    assert.equal(overlay.classList.contains("show"), false);
   }
+});
+
+test("dismissing the reminder via its backdrop resumes the timer", () => {
+  const { game, document, move, advanceTime } = startGame("?p=1");
+  for (let i = 0; i < 5; i++) move(game.pieces[i], 0, 0);
+  const overlay = document.querySelector("#overlay");
+  advanceTime(240000);
+  overlay.dispatch("click", { target: overlay });
+  assert.equal(overlay.classList.contains("show"), false);
+  assert.equal(document.querySelector("#app").inert, false);
+  advanceTime(180000);
+  assert.equal(game.state, "over");
 });
 
 test("rotating before five pieces prevents the reminder appearing", () => {
@@ -220,7 +246,27 @@ test("rotating before five pieces prevents the reminder appearing", () => {
   tap(game.pieces[0]);
   runTimeout(280);
   for (let i = 1; i < 6; i++) move(game.pieces[i], 0, 0);
-  assert.equal(document.querySelector("#rotationTip").classList.contains("dismissed"), true);
+  assert.equal(document.querySelector("#overlay").classList.contains("show"), false);
+});
+
+test("don't show again persists across games and modes", () => {
+  const store = new Map();
+  const first = startGame("?p=1", store);
+  for (let i = 0; i < 5; i++) first.move(first.game.pieces[i], 0, 0);
+  first.click("#rotationTipNever");
+  assert.equal(store.get("squzzler-hide-rotation-tip"), "1");
+  const next = startGame("?mode=blocked&p=2", store);
+  for (let i = 0; i < 6; i++) next.move(next.game.pieces[i], 0, 0);
+  assert.equal(next.document.querySelector("#overlay").classList.contains("show"), false);
+});
+
+test("a fifth tap rotates instead of interrupting the gesture with a reminder", () => {
+  const { game, document, move, tap, runTimeout } = startGame("?p=1");
+  for (let i = 0; i < 4; i++) move(game.pieces[i], 0, 0);
+  tap(game.pieces[4]);
+  assert.equal(document.querySelector("#overlay").classList.contains("show"), false);
+  runTimeout(280);
+  assert.equal(document.querySelector("#overlay").classList.contains("show"), false);
 });
 
 test("matching clue circle does not imply the piece is in its final position", () => {
@@ -281,12 +327,12 @@ test("solving Black Squares keeps all blocked cells and wins", () => {
     const col = Math.min(...cells.map(([, c]) => c));
     piece.cells = cells.map(([r, c]) => [r - row, c - col]);
     move(piece, row, col);
+    if (document.querySelector("#overlay").classList.contains("show")) click("#rotationTipOk");
   });
   assert.equal(game.state, "won");
   assert.equal(game.occ.flat().filter((v) => v === -2).length, 8);
   assert.equal(document.querySelector("#finishedNewGameBtn").hidden, false);
   assert.equal(document.querySelector("#hintBtn").hidden, true);
-  assert.equal(document.querySelector("#rotationTip").classList.contains("dismissed"), true);
   runTimeout(900);
   assert.match(document.querySelector("#modal").innerHTML, /VIEW PUZZLE/);
   click("#viewBoardBtn");
@@ -311,11 +357,10 @@ test("after time runs out the finished board offers a new game and replay resets
   assert.equal(game.state, "ready");
   assert.equal(document.querySelector("#finishedNewGameBtn").hidden, true);
   assert.equal(document.querySelector("#hintBtn").hidden, false);
-  assert.equal(document.querySelector("#rotationTip").classList.contains("dismissed"), true);
   for (const i of [0, 2, 3, 4]) move(game.pieces[i], 0, 0);
-  assert.equal(document.querySelector("#rotationTip").classList.contains("dismissed"), true);
+  assert.equal(document.querySelector("#overlay").classList.contains("show"), false);
   move(game.pieces[5], 0, 0);
-  assert.equal(document.querySelector("#rotationTip").classList.contains("dismissed"), false);
+  assert.equal(document.querySelector("#overlay").classList.contains("show"), true);
 });
 
 test("games open ready without a splash and instructions remain in the menu", () => {
@@ -427,7 +472,7 @@ test("each additional dot costs 100 points and can end the game", () => {
 });
 
 test("solving during the hold preserves 1000 points", () => {
-  const { game, document, move, advanceTime } = startGame("?mode=blocked&p=3");
+  const { game, document, click, move, advanceTime } = startGame("?mode=blocked&p=3");
   move(game.pieces[1], 0, 0);
   advanceTime(19000);
   game.pieces.forEach((piece, i) => {
@@ -436,6 +481,7 @@ test("solving during the hold preserves 1000 points", () => {
     const col = Math.min(...cells.map(([, c]) => c));
     piece.cells = cells.map(([r, c]) => [r - row, c - col]);
     move(piece, row, col);
+    if (document.querySelector("#overlay").classList.contains("show")) click("#rotationTipOk");
   });
   assert.equal(game.state, "won");
   assert.equal(document.querySelector("#timerText").textContent, "1000");
@@ -454,6 +500,7 @@ test("winning displays, stores and shares points without overwriting legacy best
     const col = Math.min(...cells.map(([, c]) => c));
     piece.cells = cells.map(([r, c]) => [r - row, c - col]);
     move(piece, row, col);
+    if (document.querySelector("#overlay").classList.contains("show")) click("#rotationTipOk");
   });
   assert.equal(game.state, "won");
   assert.equal(document.querySelector("#timerText").textContent, "462");
