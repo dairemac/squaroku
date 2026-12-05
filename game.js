@@ -17,9 +17,6 @@
   const BLOCKED_MODE = QUERY.get("mode") === "blocked";
   const MODE = BLOCKED_MODE ? "blocked" : "classic";
   const PIECE_DEFS = BLOCKED_MODE ? PUZZLE.blockedMode.pieces.map((i) => PUZZLE.pieces[i]) : PUZZLE.pieces;
-  const BLOCKED_CELLS = BLOCKED_MODE ? PUZZLE.blockedMode.blocked : [];
-  const BLOCKED_KEYS = new Set(BLOCKED_CELLS.map(([r, c]) => r * N + c));
-  const PLAYABLE_CELLS = N * N - BLOCKED_CELLS.length;
   let colorblind = localStorage.getItem(CB_KEY) === "1";
   const pal = (i) => PUZZLE.palettes[colorblind ? "colorblind" : "normal"][i];
 
@@ -48,6 +45,65 @@
     h: Math.max(...cells.map((p) => p[0])) + 1,
     w: Math.max(...cells.map((p) => p[1])) + 1,
   });
+  const cellKey = (cells) => cells.map(([r, c]) => r * N + c).sort((a, b) => a - b).join(",");
+
+  function orientations(cells) {
+    const out = [], seen = new Set();
+    let c = normalize(cells);
+    for (let k = 0; k < 4; k++) {
+      const key = cellKey(c);
+      if (!seen.has(key)) { seen.add(key); out.push(c); }
+      c = rotateCells(c, 1);
+    }
+    return out;
+  }
+
+  function solve(defs, blocked) {
+    const shapes = {};
+    defs.forEach((p) => {
+      shapes[p.shape] = shapes[p.shape] || { n: 0, orients: orientations(p.cells) };
+      shapes[p.shape].n++;
+    });
+    const g = Array(N * N).fill(false), cur = [], out = [];
+    blocked.forEach((i) => (g[i] = true));
+    (function go() {
+      const i = g.indexOf(false);
+      if (i < 0) return out.push(cur.slice());
+      const r = Math.floor(i / N), c = i % N;
+      for (const s in shapes) {
+        const sh = shapes[s];
+        if (!sh.n) continue;
+        for (const o of sh.orients) {
+          const a = o.reduce((m, x) => (x[0] < m[0] || (x[0] === m[0] && x[1] < m[1]) ? x : m));
+          const cells = o.map(([y, x]) => [r + y - a[0], c + x - a[1]]);
+          if (!cells.every(([y, x]) => y >= 0 && y < N && x >= 0 && x < N && !g[y * N + x])) continue;
+          cells.forEach(([y, x]) => (g[y * N + x] = true));
+          sh.n--;
+          cur.push({ shape: s, key: cellKey(cells), cells });
+          go();
+          cur.pop();
+          sh.n++;
+          cells.forEach(([y, x]) => (g[y * N + x] = false));
+        }
+      }
+    })();
+    return out;
+  }
+
+  const BLOCKED_CELLS = (() => {
+    if (!BLOCKED_MODE) return [];
+    const omitted = new Set(PUZZLE.pieces
+      .filter((_, i) => !PUZZLE.blockedMode.pieces.includes(i))
+      .map((piece) => piece.shape));
+    const patterns = new Map([[cellKey(PUZZLE.blockedMode.blocked), PUZZLE.blockedMode.blocked]]);
+    for (const solution of solve(PUZZLE.pieces, new Set())) {
+      const cells = solution.filter((piece) => omitted.has(piece.shape)).flatMap((piece) => piece.cells);
+      patterns.set(cellKey(cells), cells);
+    }
+    return [...patterns.values()][(PUZZLE_NO - 1) % patterns.size];
+  })();
+  const BLOCKED_KEYS = new Set(BLOCKED_CELLS.map(([r, c]) => r * N + c));
+  const PLAYABLE_CELLS = N * N - BLOCKED_CELLS.length;
 
   // ---------- state ----------
   let occ; // occ[r][c] = piece index, -1 (empty), or -2 (blocked)
@@ -248,52 +304,10 @@
     return occ.flat().filter((v) => v >= 0).length;
   }
 
-  const cellKey = (cells) => cells.map(([r, c]) => r * N + c).sort((a, b) => a - b).join(",");
   const absCells = (p) => p.cells.map(([r, c]) => [p.pos.r + r, p.pos.c + c]);
 
-  function orientations(cells) {
-    const out = [], seen = new Set();
-    let c = normalize(cells);
-    for (let k = 0; k < 4; k++) {
-      const key = cellKey(c);
-      if (!seen.has(key)) { seen.add(key); out.push(c); }
-      c = rotateCells(c, 1);
-    }
-    return out;
-  }
-
   // Every full solution of the puzzle, as lists of { shape, key, cells } (absolute cells).
-  const SOLUTIONS = (() => {
-    const shapes = {};
-    PIECE_DEFS.forEach((p) => {
-      shapes[p.shape] = shapes[p.shape] || { n: 0, orients: orientations(p.cells) };
-      shapes[p.shape].n++;
-    });
-    const g = Array(N * N).fill(false), cur = [], out = [];
-    BLOCKED_KEYS.forEach((i) => (g[i] = true));
-    (function go() {
-      const i = g.indexOf(false);
-      if (i < 0) return out.push(cur.slice());
-      const r = Math.floor(i / N), c = i % N;
-      for (const s in shapes) {
-        const sh = shapes[s];
-        if (!sh.n) continue;
-        for (const o of sh.orients) {
-          const a = o.reduce((m, x) => (x[0] < m[0] || (x[0] === m[0] && x[1] < m[1]) ? x : m));
-          const cells = o.map(([y, x]) => [r + y - a[0], c + x - a[1]]);
-          if (!cells.every(([y, x]) => y >= 0 && y < N && x >= 0 && x < N && !g[y * N + x])) continue;
-          cells.forEach(([y, x]) => (g[y * N + x] = true));
-          sh.n--;
-          cur.push({ shape: s, key: cellKey(cells), cells });
-          go();
-          cur.pop();
-          sh.n++;
-          cells.forEach(([y, x]) => (g[y * N + x] = false));
-        }
-      }
-    })();
-    return out;
-  })();
+  const SOLUTIONS = solve(PIECE_DEFS, BLOCKED_KEYS);
 
   function mulberry32(a) {
     return () => {
