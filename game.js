@@ -1101,11 +1101,36 @@
     });
   }
 
-  function miniBoardHTML() {
-    const cells = occ.flat().map((v) => v === -2
+  function miniBoardHTML(values = occ.flat()) {
+    const cells = values.map((v) => v === -2
       ? `<i class="blocked"></i>`
       : `<i style="${v === -1 ? "" : "background:" + pal(v).bg}"></i>`);
     return `<div class="mini">${cells.join("")}</div>`;
+  }
+
+  function showAnswerComparison() {
+    const answer = ANSWER.owner.map((owner, i) => BLOCKED_KEYS.has(i) ? -2 : owner);
+    openModal(
+      `<h2>Correct answer</h2>
+       <div class="comparison">
+         <div class="comparison-board"><b>Your attempt</b>${miniBoardHTML()}</div>
+         <div class="comparison-board"><b>Correct answer</b>${miniBoardHTML(answer)}</div>
+       </div>
+       <button class="btn ghost" id="backToResultBtn">BACK TO RESULTS</button>
+       <button class="btn alt" id="nextBtn">NEW GAME ▶</button>
+       <button class="btn ghost" id="againBtn">PLAY AGAIN</button>
+       <button class="btn ghost" id="viewBoardBtn">VIEW PUZZLE</button>`,
+      () => {
+        $("#backToResultBtn").onclick = () => showResult(false);
+        $("#nextBtn").onclick = nextGame;
+        $("#viewBoardBtn").onclick = closeModal;
+        $("#againBtn").onclick = () => {
+          reset();
+          state = "ready";
+          closeModal();
+        };
+      }
+    );
   }
 
   function showResult(won) {
@@ -1117,11 +1142,13 @@
          <p class="sub">${filled}/${PLAYABLE_CELLS} squares filled</p>${miniBoardHTML()}`;
     openModal(
       `${head}${statsHTML()}
+       ${won ? "" : '<button class="btn" id="answerBtn">SHOW ANSWER</button>'}
        <button class="btn" id="shareBtn">SHARE 📤</button>
        <button class="btn alt" id="nextBtn">NEW GAME ▶</button>
        <button class="btn ghost" id="againBtn">PLAY AGAIN</button>
        <button class="btn ghost" id="viewBoardBtn">VIEW PUZZLE</button>`,
       () => {
+        if (!won) $("#answerBtn").onclick = showAnswerComparison;
         $("#shareBtn").onclick = () => share(won);
         $("#nextBtn").onclick = nextGame;
         $("#viewBoardBtn").onclick = closeModal;

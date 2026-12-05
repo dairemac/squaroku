@@ -600,7 +600,7 @@ test("solving Black Squares keeps all blocked cells and wins", () => {
   assert.equal(String(location.href), "https://example.test/?mode=blocked&p=4&v=3");
 });
 
-test("after time runs out the finished board offers a new game and replay resets it", () => {
+test("after time runs out the finished board can compare the attempt with the answer", () => {
   const { game, click, move, document, runTimeout, advanceTime, location } = startGame("?p=2");
   move(game.pieces[1], 0, 0);
   advanceTime(180000);
@@ -608,6 +608,14 @@ test("after time runs out the finished board offers a new game and replay resets
   assert.equal(document.querySelector("#finishedNewGameBtn").hidden, false);
   assert.equal(document.querySelector("#hintBtn").hidden, true);
   runTimeout(400);
+  assert.match(document.querySelector("#modal").innerHTML, /SHOW ANSWER/);
+  click("#answerBtn");
+  const comparison = document.querySelector("#modal").innerHTML;
+  assert.match(comparison, /Your attempt/);
+  assert.match(comparison, /Correct answer/);
+  assert.equal((comparison.match(/class="mini"/g) || []).length, 2);
+  click("#backToResultBtn");
+  assert.match(document.querySelector("#modal").innerHTML, /SHOW ANSWER/);
   click("#viewBoardBtn");
   assert.equal(document.querySelector("#overlay").classList.contains("show"), false);
   click("#finishedNewGameBtn");

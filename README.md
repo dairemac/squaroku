@@ -16,6 +16,8 @@ On touch devices, pinch to zoom and drag an empty area to pan; drag a piece with
 
 The board opens immediately; the time bar starts on your first interaction with a piece or a clue hint and shows remaining time, independent of dot penalties. New Game keeps the current mode. After every 10 consecutive completed games in one mode, it offers an optional switch before the next game. Playing the other mode resets this count; reminders are stored in this browser. Best scores are recorded separately from legacy best times.
 
+When time runs out, choose Show Answer to compare your attempt with the correct layout side by side.
+
 Play: https://dairemac.github.io/squzzler/
 
 Run locally: `python3 -m http.server` then open http://localhost:8000
