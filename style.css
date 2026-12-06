@@ -175,6 +175,8 @@ h1 {
   gap: 6px;
   height: 44px;
   flex-shrink: 0;
+  position: relative;
+  z-index: 10;
 }
 #timerBar {
   flex: 1;
@@ -255,16 +257,59 @@ h1 {
   white-space: nowrap;
 }
 .hint-btn:active { background: var(--empty); }
-#hintBtn {
-  width: 44px;
-  height: 44px;
-  flex-shrink: 0;
+#tools { display: flex; gap: 8px; flex-shrink: 0; padding-right: 6px; }
+#tools[hidden] { display: none; }
+.tool-btn {
+  position: relative;
+  width: 38px;
+  height: 38px;
   padding: 0;
+  border: 2px solid var(--line);
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 0 var(--line);
+  color: var(--ink);
+  cursor: pointer;
+  transition: transform 0.08s, box-shadow 0.08s, opacity 0.2s;
 }
-#hintBtn:active, #hintBtn:focus-visible { background: var(--empty); }
-#hintBtn span { display: block; }
-#hintBtn .hint-symbol { font-size: 16px; line-height: 18px; }
-#hintBtn .hint-cost { color: #595d5f; font-size: 10px; line-height: 12px; }
+.tool-btn:active:not(:disabled) { transform: translateY(2px); box-shadow: none; }
+.tool-btn:disabled { opacity: 0.4; cursor: default; }
+.tool-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.tool-icon { display: flex; align-items: center; justify-content: center; font-size: 18px; font-weight: 700; line-height: 1; }
+.tool-btn.dot { background: var(--green); border-color: #5a9455; box-shadow: 0 2px 0 #4c7f48; }
+.tool-btn.dot i { width: 12px; height: 12px; border-radius: 50%; background: #fff; }
+.tool-cost {
+  position: absolute;
+  right: -10px;
+  bottom: -6px;
+  padding: 2px 5px;
+  border-radius: 8px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+}
+/* Labels overlay the board briefly so they cost no grid space. */
+.tool-label {
+  position: absolute;
+  top: 44px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 3px 7px;
+  border-radius: 8px;
+  background: rgba(26, 26, 27, 0.85);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+  transition: opacity 0.6s;
+}
+#tools.quiet .tool-label { opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .tool-label { transition: none; }
+}
 #finishedNewGameBtn {
   width: 100%;
   max-width: 420px;

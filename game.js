@@ -70,6 +70,8 @@
   const helpBtn = $("#helpBtn");
   const helpIconBtn = $("#helpIconBtn");
   const hintBtn = $("#hintBtn");
+  const clearBtn = $("#clearBtn");
+  const toolsEl = $("#tools");
   const finishedNewGameBtn = $("#finishedNewGameBtn");
 
   // ---------- geometry helpers ----------
@@ -477,6 +479,20 @@
   function refresh() {
     updateDead();
     updateClues();
+    clearBtn.disabled = state !== "running" || !pieces.some((p) => p.pos);
+  }
+
+  // Send every placed piece back to the tray; the timer and bought dots are unaffected.
+  function clearBoard() {
+    if (state !== "running" || pausedAt !== null || drag) return;
+    pieces.forEach((p) => {
+      if (!p.pos) return;
+      lift(p);
+      p.cells = normalize(p.def.cells);
+      render(p);
+    });
+    clearHints();
+    refresh();
   }
 
   // Mark empty regions that can never be filled: size not a multiple of 4,
@@ -804,7 +820,7 @@
     }
     stopTimer();
     state = "won";
-    hintBtn.hidden = true;
+    toolsEl.hidden = true;
     finishedNewGameBtn.hidden = false;
     const storedCompleted = loadCompleted();
     completed[puzzleKey(MODE, VERSION, PUZZLE_NO)] = true;
@@ -832,7 +848,7 @@
   function lose() {
     stopTimer();
     state = "over";
-    hintBtn.hidden = true;
+    toolsEl.hidden = true;
     finishedNewGameBtn.hidden = false;
     score = 0;
     showScore(score, elapsedSeconds());
@@ -848,10 +864,18 @@
     setTimeout(() => showResult(false), 400);
   }
 
+  // Labels show briefly at the start of each game, then fade to save space.
+  function showToolLabels() {
+    toolsEl.classList.remove("quiet");
+    clearTimeout(showToolLabels.timer);
+    showToolLabels.timer = setTimeout(() => toolsEl.classList.add("quiet"), 3000);
+  }
+
   function reset() {
     stopTimer();
-    hintBtn.hidden = false;
+    toolsEl.hidden = false;
     finishedNewGameBtn.hidden = true;
+    showToolLabels();
     occ = Array.from({ length: N }, () => Array(N).fill(-1));
     BLOCKED_CELLS.forEach(([r, c]) => (occ[r][c] = -2));
     pieces.forEach((p) => {
@@ -1233,6 +1257,7 @@
   helpBtn.onclick = () => { setMenuOpen(false); showHelp(); };
   helpIconBtn.onclick = showHelp;
   hintBtn.onclick = addDot;
+  clearBtn.onclick = clearBoard;
   $("#statsBtn").onclick = () => { setMenuOpen(false); showStats(); };
   $("#cbBtn").onclick = () => {
     colorblind = !colorblind;
