@@ -11,12 +11,12 @@
   </script>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#ffffff" />
-  <meta name="description" content="Squzzler – fill the square before your points run out." />
+  <meta name="description" content="Squzzler – fill the square with 9 pieces. No time limit, fewer dots, more points." />
   <meta property="og:title" content="Squzzler" />
-  <meta property="og:description" content="Fill the square with 9 pieces, or try Black Squares mode. Can you squzzle it?" />
+  <meta property="og:description" content="Fill the square with 9 pieces. Can you squzzle it?" />
   <title>Squzzler</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'><rect width='2' height='2' fill='%236aaa64'/><rect x='2' width='2' height='2' fill='%23c9b458'/><rect y='2' width='2' height='2' fill='%233d8fd6'/><rect x='2' y='2' width='2' height='2' fill='%23e4664f'/></svg>" />
-  <link rel="stylesheet" href="style.css?v=29" />
+  <link rel="stylesheet" href="style.css?v=30" />
 </head>
 <body>
   <div id="app">
@@ -46,8 +46,8 @@
       <div id="timerBar"><div id="timerFill"></div></div>
       <div id="timerText" aria-label="Points remaining">1000</div>
       <div id="tools">
-        <button class="tool-btn" id="clearBtn" aria-label="Clear board" title="Clear board" disabled><span class="tool-icon" aria-hidden="true">↺</span><span class="tool-label" aria-hidden="true">Clear</span></button>
-        <button class="tool-btn dot" id="hintBtn" aria-label="Add a clue dot for 100 points" title="Add dot (−100 points)"><span class="tool-icon" aria-hidden="true"><i></i></span><span class="tool-label" aria-hidden="true">Add dot<br />−100</span></button>
+        <button class="tool-btn" id="clearBtn" aria-label="Clear board" title="Clear board" disabled><span class="tool-icon" aria-hidden="true">↺</span></button>
+        <button class="tool-btn dot" id="hintBtn" aria-label="Add a clue dot for 150 points" title="Add dot (−150 points)"><span class="tool-icon" aria-hidden="true"><i></i><b id="dotCost">−150</b></span></button>
       </div>
     </div>
 
@@ -64,7 +64,7 @@
 
   <div id="toast"></div>
 
-  <script src="puzzle.js?v=11"></script>
-  <script src="game.js?v=30"></script>
+  <script src="puzzle.js?v=12"></script>
+  <script src="game.js?v=31"></script>
 </body>
 </html>

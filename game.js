@@ -6,9 +6,14 @@
   const SECONDS = PUZZLE.seconds;
   const MAX_SCORE = 1000;
   const SCORE_HOLD_SECONDS = 20;
+  const TIME_FLOOR = 500; // time alone never takes the score below this
+  const MIN_SCORE = 100;
+  const MAX_DOTS = 18; // including the puzzle's starting dots
+  // The first extra dot costs the most, so solving without help pays; later dots are cheap.
+  const DOT_COSTS = [150, 80, 50, 30];
+  const LATER_DOT_COST = 10;
   const DOUBLE_TAP_MS = 280;
   const DRAG_THRESHOLD = 6;
-  const HINT_PENALTY = 100;
   const CB_KEY = "squzzler-colorblind";
   const ROTATION_TIP_KEY = "squzzler-hide-rotation-tip";
   const MODE_HISTORY_KEY = "squzzler-mode-history-v1";
@@ -16,8 +21,10 @@
   const MAX_PUZZLE_NO = 0x100000000;
   const CURRENT_VERSION = 3;
   const QUERY = new URLSearchParams(location.search);
-  const STATS_KEY = QUERY.get("mode") === "blocked" ? "squzzler-blocked-stats-v1" : "squzzler-stats-v1";
-  const BLOCKED_MODE = QUERY.get("mode") === "blocked";
+  // Black Squares is hidden for now; set `blackSquares: true` in puzzle.js to bring it back.
+  const BLACK_SQUARES = PUZZLE.blackSquares === true;
+  const BLOCKED_MODE = BLACK_SQUARES && QUERY.get("mode") === "blocked";
+  const STATS_KEY = BLOCKED_MODE ? "squzzler-blocked-stats-v1" : "squzzler-stats-v1";
   const MODE = BLOCKED_MODE ? "blocked" : "classic";
   const AUTO_PUZZLE = !QUERY.has("p");
   const VERSION = CURRENT_VERSION;
@@ -245,8 +252,9 @@
   const { defs: PIECE_DEFS, blocked: BLOCKED_CELLS, blockedKeys: BLOCKED_KEYS, answer: ANSWER } =
     makePuzzle(PUZZLE_NO, MODE);
   const PLAYABLE_CELLS = N * N - BLOCKED_CELLS.length;
-  if (AUTO_PUZZLE || QUERY.get("v") !== String(CURRENT_VERSION)) {
+  if (AUTO_PUZZLE || QUERY.get("v") !== String(CURRENT_VERSION) || (QUERY.has("mode") && !BLOCKED_MODE)) {
     const canonical = new URL(location.href);
+    if (!BLOCKED_MODE) canonical.searchParams.delete("mode");
     canonical.searchParams.set("v", String(CURRENT_VERSION));
     if (AUTO_PUZZLE) canonical.searchParams.set("p", String(PUZZLE_NO));
     history.replaceState(null, "", canonical);
@@ -553,11 +561,22 @@
     render(q);
   }
 
+  const dotCost = (n) => DOT_COSTS[n] ?? LATER_DOT_COST;
+  const dotPenalty = (n) => Array.from({ length: n }, (_, i) => dotCost(i)).reduce((a, b) => a + b, 0);
+
+  function updateDotButton() {
+    const full = CLUES.length >= MAX_DOTS;
+    const cost = dotCost(hints);
+    hintBtn.disabled = full;
+    $("#dotCost").textContent = full ? "max" : `−${cost}`;
+    hintBtn.setAttribute("aria-label", full ? "No more dots available" : `Add a clue dot for ${cost} points`);
+    hintBtn.title = full ? "No more dots" : `Add dot (−${cost} points)`;
+  }
+
   // Reveal one more clue dot. Prefer a piece that has no dot yet and isn't already placed correctly.
   function addDot() {
     if (state === "ready") startTimer();
-    if (state !== "running" || pausedAt !== null) return;
-    if (currentScore() <= 0) return lose();
+    if (state !== "running" || pausedAt !== null || CLUES.length >= MAX_DOTS) return;
     const isRight = (k) => pieces[k].pos && absCells(pieces[k]).every(([r, c]) => ANSWER.owner[r * N + c] === k);
     const dotsFor = (k) => CLUES.filter((cl) => cl.k === k).length;
     const taken = new Set(CLUES.map((cl) => cl.i));
@@ -569,12 +588,13 @@
     setTimeout(() => cl.el.classList.remove("shimmer"), 500);
     CLUES.push(cl);
     positionClue(cl);
+    const cost = dotCost(hints);
     hints++;
     score = currentScore();
     showScore(score, elapsedSeconds());
-    toast(`➕ dot −${HINT_PENALTY} points`);
+    toast(`➕ dot −${cost} points`);
+    updateDotButton();
     refresh();
-    if (score <= 0) return lose();
     checkWin();
   }
 
@@ -778,18 +798,15 @@
     if (pausedAt !== null) return;
     score = currentScore();
     showScore(score, elapsedSeconds());
-    if (score <= 0) return lose();
     rafId = requestAnimationFrame(tick);
   }
 
   const elapsedSeconds = () => Math.max(0, ((pausedAt ?? performance.now()) - startTime) / 1000);
 
   function currentScore() {
-    const elapsed = elapsedSeconds();
-    if (elapsed >= SECONDS) return 0;
-    const remaining = Math.min(1, (SECONDS - elapsed) / (SECONDS - SCORE_HOLD_SECONDS));
-    const timeScore = Math.max(1, Math.floor(MAX_SCORE * remaining));
-    return Math.max(0, timeScore - hints * HINT_PENALTY);
+    const drained = Math.min(1, Math.max(0, (elapsedSeconds() - SCORE_HOLD_SECONDS) / (SECONDS - SCORE_HOLD_SECONDS)));
+    const timeScore = Math.floor(MAX_SCORE - drained * (MAX_SCORE - TIME_FLOOR));
+    return Math.max(MIN_SCORE, timeScore - dotPenalty(hints));
   }
 
   function showScore(points, elapsed) {
@@ -813,7 +830,6 @@
     if (state !== "running" || filledCount() !== PLAYABLE_CELLS) return;
     score = currentScore();
     showScore(score, elapsedSeconds());
-    if (score <= 0) return lose();
     if (!updateClues()) {
       toast("Full, but some clues don't match");
       return;
@@ -842,40 +858,13 @@
     boardEl.classList.add("won");
     confetti();
     if (navigator.vibrate) navigator.vibrate([40, 40, 80]);
-    setTimeout(() => showResult(true), 900);
-  }
-
-  function lose() {
-    stopTimer();
-    state = "over";
-    toolsEl.hidden = true;
-    finishedNewGameBtn.hidden = false;
-    score = 0;
-    showScore(score, elapsedSeconds());
-    if (drag) {
-      const { from } = drag;
-      const p = endDrag();
-      if (from && fits(p.cells, from.r, from.c)) place(p, from);
-      render(p);
-    }
-    refresh();
-    recordResult(false, score);
-    if (navigator.vibrate) navigator.vibrate(200);
-    setTimeout(() => showResult(false), 400);
-  }
-
-  // Labels show briefly at the start of each game, then fade to save space.
-  function showToolLabels() {
-    toolsEl.classList.remove("quiet");
-    clearTimeout(showToolLabels.timer);
-    showToolLabels.timer = setTimeout(() => toolsEl.classList.add("quiet"), 3000);
+    setTimeout(showResult, 900);
   }
 
   function reset() {
     stopTimer();
     toolsEl.hidden = false;
     finishedNewGameBtn.hidden = true;
-    showToolLabels();
     occ = Array.from({ length: N }, () => Array(N).fill(-1));
     BLOCKED_CELLS.forEach(([r, c]) => (occ[r][c] = -2));
     pieces.forEach((p) => {
@@ -889,6 +878,7 @@
     rotationTipSeen = false;
     hints = 0;
     resetClues();
+    updateDotButton();
     score = MAX_SCORE;
     boardEl.classList.remove("won");
     showScore(score, 0);
@@ -1000,10 +990,6 @@
     pausedAt = performance.now();
     score = currentScore();
     showScore(score, elapsedSeconds());
-    if (score <= 0) {
-      pausedAt = null;
-      return lose();
-    }
     cancelAnimationFrame(rafId);
     rotationTipFocus = document.activeElement;
     $("#app").inert = true;
@@ -1059,7 +1045,7 @@
       }
     }
     const history = loadModeHistory();
-    if (history.mode === MODE
+    if (BLACK_SQUARES && history.mode === MODE
       && Math.floor(history.count / 10) > Math.floor(history.prompted / 10)) {
       history.prompted = history.count;
       saveModeHistory(history);
@@ -1089,9 +1075,9 @@
       <li><b>Tap</b> a piece to rotate ↻ &nbsp; <b>Double-tap</b> to rotate ↺</li>
       <li>Move placed pieces any time. Drop one on top of others to swap them back to the tray.</li>
       <li><span class="dead-swatch"></span> Light striped squares can't be filled by any piece: move something! A red ✕ means a dot is covered by the wrong piece.</li>
-      <li>Stuck? <b>Add dot</b> reveals another clue (costs ${HINT_PENALTY} points). A green ○ means the matching piece covers that dot, not necessarily that the whole piece is in its final position.</li>
+      <li>Stuck? <b>Add dot</b> reveals another clue. The first costs ${DOT_COSTS[0]} points, then ${DOT_COSTS.slice(1).join(", ")}, then ${LATER_DOT_COST} each (up to ${MAX_DOTS} dots in total). <b>↺</b> sends every piece back to the tray. A green ○ means the matching piece covers that dot, not necessarily that the whole piece is in its final position.</li>
       <li><b>👁</b> switches to colour-blind colours and symbols.</li>
-      <li>Start with <b>${MAX_SCORE} points</b>. After ${SCORE_HOLD_SECONDS} seconds, they decrease to zero at ${SECONDS / 60} minutes. Fill every ${BLOCKED_MODE ? "open " : ""}square before your score reaches zero!</li>
+      <li>Start with <b>${MAX_SCORE} points</b>. After ${SCORE_HOLD_SECONDS} seconds they slowly drop, stopping at ${TIME_FLOOR} after ${SECONDS / 60} minutes. There's no time limit, and finishing always scores at least ${MIN_SCORE}.</li>
     </ul>
     <p class="sub">The bar starts moving when you touch your first piece or add a dot. Dots cost points immediately.</p>`;
 
@@ -1107,55 +1093,17 @@
     });
   }
 
-  function miniBoardHTML(values = occ.flat()) {
-    const cells = values.map((v) => v === -2
-      ? `<i class="blocked"></i>`
-      : `<i style="${v === -1 ? "" : "background:" + pal(v).bg}"></i>`);
-    return `<div class="mini">${cells.join("")}</div>`;
-  }
-
-  function showAnswerComparison() {
-    const answer = ANSWER.owner.map((owner, i) => BLOCKED_KEYS.has(i) ? -2 : owner);
+  function showResult() {
     openModal(
-      `<h2>Correct answer</h2>
-       <div class="comparison">
-         <div class="comparison-board"><b>Your attempt</b>${miniBoardHTML()}</div>
-         <div class="comparison-board"><b>Correct answer</b>${miniBoardHTML(answer)}</div>
-       </div>
-       <button class="btn ghost" id="backToResultBtn">BACK TO RESULTS</button>
-       <button class="btn alt" id="nextBtn">NEW GAME ▶</button>
-       <button class="btn ghost" id="againBtn">PLAY AGAIN</button>
-       <button class="btn ghost" id="viewBoardBtn">VIEW PUZZLE</button>`,
-      () => {
-        $("#backToResultBtn").onclick = () => showResult(false);
-        $("#nextBtn").onclick = nextGame;
-        $("#viewBoardBtn").onclick = closeModal;
-        $("#againBtn").onclick = () => {
-          reset();
-          state = "ready";
-          closeModal();
-        };
-      }
-    );
-  }
-
-  function showResult(won) {
-    const filled = filledCount();
-    const head = won
-      ? `<h2>Squzzled! 🎉</h2><div class="big">${score}</div><p class="sub">points</p>
-         <p class="sub">${moves} moves · ${rotations} rotations · ${hints} extra dot${hints === 1 ? "" : "s"}</p>`
-      : `<h2>Out of points</h2><div class="big">0 points</div>
-         <p class="sub">${filled}/${PLAYABLE_CELLS} squares filled</p>${miniBoardHTML()}`;
-    openModal(
-      `${head}${statsHTML()}
-       ${won ? "" : '<button class="btn" id="answerBtn">SHOW ANSWER</button>'}
+      `<h2>Squzzled! 🎉</h2><div class="big">${score}</div><p class="sub">points</p>
+       <p class="sub">${moves} moves · ${rotations} rotations · ${hints} extra dot${hints === 1 ? "" : "s"}</p>
+       ${statsHTML()}
        <button class="btn" id="shareBtn">SHARE 📤</button>
        <button class="btn alt" id="nextBtn">NEW GAME ▶</button>
        <button class="btn ghost" id="againBtn">PLAY AGAIN</button>
        <button class="btn ghost" id="viewBoardBtn">VIEW PUZZLE</button>`,
       () => {
-        if (!won) $("#answerBtn").onclick = showAnswerComparison;
-        $("#shareBtn").onclick = () => share(won);
+        $("#shareBtn").onclick = share;
         $("#nextBtn").onclick = nextGame;
         $("#viewBoardBtn").onclick = closeModal;
         $("#againBtn").onclick = () => {
@@ -1167,19 +1115,15 @@
     );
   }
 
-  function shareText(won) {
+  function shareText() {
     const url = location.href.split("#")[0];
-    if (won) {
-      const leftBlocks = Math.round((score / MAX_SCORE) * 10);
-      const bar = "🟩".repeat(leftBlocks) + "⬜".repeat(10 - leftBlocks);
-      return `Squzzler${BLOCKED_MODE ? " Black Squares" : ""} #${PUZZLE_NO} ✅ ${score} points\n${bar}\n✋${moves} 🔄${rotations} ➕${hints}\n${url}`;
-    }
-    const grid = occ.map((row) => row.map((v) => (v === -2 ? "⬛" : v === -1 ? "⬜" : "🟨")).join("")).join("\n");
-    return `Squzzler${BLOCKED_MODE ? " Black Squares" : ""} #${PUZZLE_NO} ❌ 0 points · ${filledCount()}/${PLAYABLE_CELLS} ➕${hints}\n${grid}\n${url}`;
+    const leftBlocks = Math.round((score / MAX_SCORE) * 10);
+    const bar = "🟩".repeat(leftBlocks) + "⬜".repeat(10 - leftBlocks);
+    return `Squzzler${BLOCKED_MODE ? " Black Squares" : ""} #${PUZZLE_NO} ✅ ${score} points\n${bar}\n✋${moves} 🔄${rotations} ➕${hints}\n${url}`;
   }
 
-  async function share(won) {
-    const text = shareText(won);
+  async function share() {
+    const text = shareText();
     if (navigator.share && matchMedia("(pointer: coarse)").matches) {
       try {
         await navigator.share({ text });
@@ -1250,6 +1194,7 @@
       menuBtn.focus();
     }
   });
+  $("#switchModeBtn").hidden = !BLACK_SQUARES;
   $("#switchModeBtn").textContent = `Switch to ${BLOCKED_MODE ? "Classic" : "Black Squares"}`;
   $("#switchModeBtn").onclick = () => { setMenuOpen(false); switchMode(); };
   $("#newGameBtn").onclick = () => { setMenuOpen(false); nextGame(); };
