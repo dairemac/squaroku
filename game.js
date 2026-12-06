@@ -20,7 +20,7 @@
   const BLOCKED_MODE = QUERY.get("mode") === "blocked";
   const MODE = BLOCKED_MODE ? "blocked" : "classic";
   const AUTO_PUZZLE = !QUERY.has("p");
-  const VERSION = AUTO_PUZZLE ? CURRENT_VERSION : Number(QUERY.get("v") || "1");
+  const VERSION = CURRENT_VERSION;
   let colorblind = localStorage.getItem(CB_KEY) === "1";
   const pal = (i) => PUZZLE.palettes[colorblind ? "colorblind" : "normal"][i];
 
@@ -28,7 +28,7 @@
   if ((QUERY.has("v") && !["1", "2", "3"].includes(QUERY.get("v")))
       || (!AUTO_PUZZLE && (!/^[1-9]\d*$/.test(QUERY.get("p"))
         || !Number.isSafeInteger(Number(QUERY.get("p")))
-        || (VERSION >= 2 && Number(QUERY.get("p")) > MAX_PUZZLE_NO)))) {
+        || Number(QUERY.get("p")) > MAX_PUZZLE_NO))) {
     document.body.textContent = "This puzzle link is invalid or uses an unsupported version.";
     return;
   }
@@ -147,16 +147,16 @@
     return items;
   }
 
-  function variedPieces(number, blockedMode, version) {
+  function variedPieces(number, blockedMode) {
     const rand = mulberry32(number * 9973 + 193);
     // Alternate square-free and square-containing sets so adjacent puzzles visibly differ.
     const defs = [...new Map(PUZZLE.pieces.map((piece) => [piece.shape, piece])).values()]
-      .filter((def) => version !== 3 || number % 2 === 0 || def.shape !== "O");
+      .filter((def) => number % 2 === 0 || def.shape !== "O");
     const shapes = defs.map((def) => ({ def, count: 0, orients: orientations(def.cells) }));
     const filled = Array(N * N).fill(false), placed = [];
     function fill() {
       const i = filled.indexOf(false);
-      if (i < 0) return version !== 3 || number % 2 !== 0 || placed.some((entry) => entry.shape.def.shape === "O");
+      if (i < 0) return number % 2 !== 0 || placed.some((entry) => entry.shape.def.shape === "O");
       const r = Math.floor(i / N), c = i % N, choices = [];
       for (const shape of shapes) {
         if (shape.count >= 2) continue;
@@ -183,7 +183,7 @@
     shuffle(placed, rand);
     let omitted = [];
     if (blockedMode) {
-      if (version === 3 && number % 2 === 0) {
+      if (number % 2 === 0) {
         omitted = placed.filter((entry) => entry.shape.def.shape !== "O").slice(0, 2);
         for (const entry of omitted) placed.splice(placed.indexOf(entry), 1);
       } else {
@@ -196,26 +196,9 @@
   const permutations = (a) =>
     a.length <= 1 ? [a] : a.flatMap((x, i) => permutations([...a.slice(0, i), ...a.slice(i + 1)]).map((p) => [x, ...p]));
 
-  function makePuzzle(number, mode, version) {
+  function makePuzzle(number, mode) {
     const blockedMode = mode === "blocked";
-    let defs, blocked;
-    if (version >= 2) {
-      ({ defs, blocked } = variedPieces(number, blockedMode, version));
-    } else {
-      defs = blockedMode ? PUZZLE.blockedMode.pieces.map((i) => PUZZLE.pieces[i]) : PUZZLE.pieces;
-      blocked = [];
-      if (blockedMode) {
-        const omitted = new Set(PUZZLE.pieces
-          .filter((_, i) => !PUZZLE.blockedMode.pieces.includes(i))
-          .map((piece) => piece.shape));
-        const patterns = new Map([[cellKey(PUZZLE.blockedMode.blocked), PUZZLE.blockedMode.blocked]]);
-        for (const solution of solve(PUZZLE.pieces, new Set())) {
-          const cells = solution.filter((piece) => omitted.has(piece.shape)).flatMap((piece) => piece.cells);
-          patterns.set(cellKey(cells), cells);
-        }
-        blocked = [...patterns.values()][(number - 1) % patterns.size];
-      }
-    }
+    const { defs, blocked } = variedPieces(number, blockedMode);
     const blockedKeys = new Set(blocked.map(([r, c]) => r * N + c));
     const solutions = solve(defs, blockedKeys);
     const byShape = {};
@@ -258,12 +241,12 @@
 
   const PUZZLE_NO = AUTO_PUZZLE ? findUncompleted(MODE, 1) : Number(QUERY.get("p"));
   const { defs: PIECE_DEFS, blocked: BLOCKED_CELLS, blockedKeys: BLOCKED_KEYS, answer: ANSWER } =
-    makePuzzle(PUZZLE_NO, MODE, VERSION);
+    makePuzzle(PUZZLE_NO, MODE);
   const PLAYABLE_CELLS = N * N - BLOCKED_CELLS.length;
-  if (AUTO_PUZZLE) {
+  if (AUTO_PUZZLE || QUERY.get("v") !== String(CURRENT_VERSION)) {
     const canonical = new URL(location.href);
     canonical.searchParams.set("v", String(CURRENT_VERSION));
-    canonical.searchParams.set("p", String(PUZZLE_NO));
+    if (AUTO_PUZZLE) canonical.searchParams.set("p", String(PUZZLE_NO));
     history.replaceState(null, "", canonical);
   }
 
@@ -1026,13 +1009,12 @@
       }
     );
   }
-  function changeGame(mode, number, version = VERSION, confirmed = false) {
+  function changeGame(mode, number, confirmed = false) {
     if (!confirmed && state === "running" && !window.confirm("Leave this game? Your progress will be lost.")) return;
     const next = new URL(location.href);
     if (mode === "blocked") next.searchParams.set("mode", "blocked");
     else next.searchParams.delete("mode");
-    if (version >= 2) next.searchParams.set("v", String(version));
-    else next.searchParams.delete("v");
+    next.searchParams.set("v", String(CURRENT_VERSION));
     next.searchParams.set("p", String(number));
     location.href = next;
   }
@@ -1046,7 +1028,7 @@
         const latest = loadCompleted();
         if (latest) Object.assign(completed, latest);
         const number = findUncompleted(mode, PUZZLE_NO + 1);
-        changeGame(mode, number, CURRENT_VERSION, true);
+        changeGame(mode, number, true);
       } catch (error) {
         console.warn("Could not find another puzzle", error);
         toast("Could not find another puzzle");
@@ -1216,15 +1198,15 @@
   // ---------- boot ----------
   const menuBtn = $("#menuBtn");
   const gameMenu = $("#gameMenu");
-  $("#puzzleNumber").textContent = `Puzzle #${PUZZLE_NO}${VERSION === 1 ? " · Original" : ""}`;
+  $("#puzzleNumber").textContent = `Puzzle #${PUZZLE_NO}`;
   $("#puzzleStatus").hidden = !isCompleted(MODE, VERSION, PUZZLE_NO);
   $(".puzzle-label").title = $("#puzzleNumber").textContent
     + ($("#puzzleStatus").hidden ? "" : " · Completed");
   $("#prevPuzzleBtn").disabled = PUZZLE_NO <= 1;
-  $("#nextPuzzleBtn").disabled = VERSION >= 2 && PUZZLE_NO >= MAX_PUZZLE_NO;
+  $("#nextPuzzleBtn").disabled = PUZZLE_NO >= MAX_PUZZLE_NO;
   $("#prevPuzzleBtn").onclick = () => { if (PUZZLE_NO > 1) changeGame(MODE, PUZZLE_NO - 1); };
   $("#nextPuzzleBtn").onclick = () => {
-    if (VERSION === 1 || PUZZLE_NO < MAX_PUZZLE_NO) changeGame(MODE, PUZZLE_NO + 1);
+    if (PUZZLE_NO < MAX_PUZZLE_NO) changeGame(MODE, PUZZLE_NO + 1);
   };
   function setMenuOpen(open) {
     gameMenu.hidden = !open;
