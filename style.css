@@ -257,7 +257,7 @@ h1 {
   white-space: nowrap;
 }
 .hint-btn:active { background: var(--empty); }
-#tools { display: flex; gap: 8px; flex-shrink: 0; padding-right: 6px; }
+#tools { display: flex; gap: 16px; flex-shrink: 0; margin-left: 10px; padding-right: 6px; }
 #tools[hidden] { display: none; }
 .tool-btn {
   position: relative;
@@ -278,18 +278,6 @@ h1 {
 .tool-icon { display: flex; align-items: center; justify-content: center; font-size: 18px; font-weight: 700; line-height: 1; }
 .tool-btn.dot { background: var(--green); border-color: #5a9455; box-shadow: 0 2px 0 #4c7f48; }
 .tool-btn.dot i { width: 12px; height: 12px; border-radius: 50%; background: #fff; }
-.tool-cost {
-  position: absolute;
-  right: -10px;
-  bottom: -6px;
-  padding: 2px 5px;
-  border-radius: 8px;
-  background: var(--ink);
-  color: #fff;
-  font-size: 10px;
-  font-weight: 800;
-  line-height: 1;
-}
 /* Labels overlay the board briefly so they cost no grid space. */
 .tool-label {
   position: absolute;
@@ -306,6 +294,7 @@ h1 {
   pointer-events: none;
   transition: opacity 0.6s;
 }
+.tool-btn.dot .tool-label { left: auto; right: -4px; transform: none; text-align: center; line-height: 1.25; }
 #tools.quiet .tool-label { opacity: 0; }
 @media (prefers-reduced-motion: reduce) {
   .tool-label { transition: none; }
