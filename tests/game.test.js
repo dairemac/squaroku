@@ -601,7 +601,7 @@ test("solving Black Squares keeps all blocked cells and wins", () => {
   assert.equal(game.state, "won");
   assert.equal(game.occ.flat().filter((v) => v === -2).length, 8);
   assert.equal(document.querySelector("#finishedNewGameBtn").hidden, false);
-  assert.equal(document.querySelector("#hintBtn").hidden, true);
+  assert.equal(document.querySelector("#tools").hidden, true);
   runTimeout(900);
   assert.match(document.querySelector("#modal").innerHTML, /VIEW PUZZLE/);
   click("#viewBoardBtn");
@@ -616,7 +616,7 @@ test("after time runs out the finished board can compare the attempt with the an
   advanceTime(180000);
   assert.equal(game.state, "over");
   assert.equal(document.querySelector("#finishedNewGameBtn").hidden, false);
-  assert.equal(document.querySelector("#hintBtn").hidden, true);
+  assert.equal(document.querySelector("#tools").hidden, true);
   runTimeout(400);
   assert.match(document.querySelector("#modal").innerHTML, /SHOW ANSWER/);
   click("#answerBtn");
@@ -633,7 +633,7 @@ test("after time runs out the finished board can compare the attempt with the an
   click("#againBtn");
   assert.equal(game.state, "ready");
   assert.equal(document.querySelector("#finishedNewGameBtn").hidden, true);
-  assert.equal(document.querySelector("#hintBtn").hidden, false);
+  assert.equal(document.querySelector("#tools").hidden, false);
   for (const i of [0, 2, 3, 4]) move(game.pieces[i], 0, 0);
   assert.equal(document.querySelector("#overlay").classList.contains("show"), false);
   move(game.pieces[5], 0, 0);
@@ -828,4 +828,32 @@ test("average scores include zero-point losses, persist, and stay separate per m
   const classic = startGame("?p=1", store);
   classic.click("#statsBtn");
   assert.match(classic.document.querySelector("#modal").innerHTML, /<b>–<\/b><span>Average score/);
+});
+
+test("clear board returns placed pieces to the tray and keeps the timer and dots", () => {
+  const { game, document, click, move, advanceTime } = startGame("?v=3&p=10");
+  const clearBtn = document.querySelector("#clearBtn");
+  assert.equal(clearBtn.disabled, true);
+  click("#hintBtn");
+  const clues = game.CLUES.length;
+  const piece = game.pieces[0];
+  const cells = game.TARGET[0];
+  const row = Math.min(...cells.map(([r]) => r));
+  const col = Math.min(...cells.map(([, c]) => c));
+  piece.cells = cells.map(([r, c]) => [r - row, c - col]);
+  move(piece, row, col);
+  if (document.querySelector("#overlay").classList.contains("show")) click("#rotationTipOk");
+  assert.ok(piece.pos);
+  assert.equal(clearBtn.disabled, false);
+  advanceTime(5000);
+  const before = document.querySelector("#timerText").textContent;
+  click("#clearBtn");
+  assert.ok(game.pieces.every((p) => !p.pos));
+  assert.ok(game.occ.flat().every((v) => v < 0));
+  assert.equal(game.state, "running");
+  assert.equal(game.CLUES.length, clues);
+  assert.equal(document.querySelector("#timerText").textContent, before);
+  assert.equal(clearBtn.disabled, true);
+  advanceTime(30000);
+  assert.notEqual(document.querySelector("#timerText").textContent, before);
 });
