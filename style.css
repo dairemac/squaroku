@@ -403,15 +403,19 @@ h1 {
   box-shadow: none;
   padding: max(16px, env(safe-area-inset-top)) 20px max(16px, env(safe-area-inset-bottom));
 }
-.results-screen .stats { justify-content: space-around; gap: 8px; margin: 0 0 10px; }
+.results-screen .stats { justify-content: space-around; gap: 8px; margin: 0 0 clamp(10px, 2vh, 18px); }
 .results-screen .stats span { display: block; font-size: 12px; }
-.result-verdict { margin: 10px 0 12px; }
+.results-screen .stats div:nth-child(4n + 1) b { color: #275f88; }
+.results-screen .stats div:nth-child(4n + 2) b { color: #276b54; }
+.results-screen .stats div:nth-child(4n + 3) b { color: #9b345d; }
+.results-screen .stats div:nth-child(4n + 4) b { color: #74418b; }
+.result-verdict { margin: clamp(10px, 2vh, 18px) 0 clamp(12px, 2.5vh, 22px); }
 .result-verdict h2 { color: #387431; font-size: 34px; }
 .result-verdict p { margin: 4px 0; }
 .result-dot-count { font-size: 24px; font-weight: 800; }
-.results-screen h3 { margin: 10px 0 6px; }
+.results-screen h3 { margin: 10px 0 clamp(6px, 1.5vh, 12px); }
 .results-screen .btn { padding: 10px 20px; margin: 4px; }
-.distribution { margin: 8px 0; }
+.distribution { margin: 8px 0 clamp(8px, 2vh, 18px); }
 .distribution-row { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 2px 0; }
 .dot-axis { width: 22px; text-align: right; font-size: 13px; font-weight: 700; }
 .bar-track { flex: none; width: min(75vw, calc(100% - 32px)); }
@@ -425,7 +429,11 @@ h1 {
   font-size: 12px;
   font-weight: 700;
 }
-.distribution-row.current .bar { background: #387431; }
+.distribution-row:nth-child(4n + 1) .bar:not(.empty) { background: #275f88; }
+.distribution-row:nth-child(4n + 2) .bar:not(.empty) { background: #9b345d; }
+.distribution-row:nth-child(4n + 3) .bar:not(.empty) { background: #74418b; }
+.distribution-row:nth-child(4n + 4) .bar:not(.empty) { background: #755315; }
+.distribution-row.current .bar:not(.empty) { background: #387431; }
 .distribution-row .bar.empty { background: transparent; color: var(--muted); }
 .distribution-row.current .dot-axis { text-decoration: underline; }
 
