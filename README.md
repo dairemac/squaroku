@@ -2,7 +2,7 @@
 
 Fill the 6x6 square with 9 pieces. Start with 1,000 points; after 20 seconds they drain slowly, stopping at 500 after 3 minutes. There is no time limit and no losing. Extra clue dots cost points immediately, most for the first: 150, 80, 50, 30, then 10 each, up to 18 dots in total including the starting ones. Finishing always scores at least 100. Plain HTML/CSS/JS, no build step.
 
-New puzzles vary the mix of four-square pieces. Consecutive puzzles use different mixes. Each has a numbered, shareable link: the same link always opens the same pieces, board and clues. Older links remain playable unchanged; use New Game to enter the latest series.
+New puzzles vary the mix of four-square pieces. Consecutive puzzles use different mixes. Each has a numbered, shareable link: the same link always opens the same pieces, board and clues. Links use the current repository address.
 
 Use the arrows beside the puzzle number to browse and replay puzzles in the current series. A Completed label shows puzzles you have solved, and a fresh visit opens the first unsolved puzzle in the latest series for that mode. New Game skips completed puzzle numbers. Progress is kept separately for each puzzle series, so completed older puzzles are still marked on their original links. Solved history stores only puzzle identifiers locally in the current browser and is not shared across browsers or devices. Games completed before puzzle-by-puzzle tracking began cannot be marked automatically because their puzzle numbers were not saved.
 
@@ -16,7 +16,7 @@ On touch devices, pinch to zoom and drag an empty area to pan; drag a piece with
 
 The board opens immediately; the time bar starts on your first interaction with a piece or a clue hint and shows remaining time, independent of dot penalties. Best scores are recorded separately from legacy best times.
 
-Play: https://dairemac.github.io/squzzler/
+Play: https://dairemac.github.io/squaroku/
 
 Run locally: `python3 -m http.server` then open http://localhost:8000
 

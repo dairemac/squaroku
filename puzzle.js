@@ -1,6 +1,6 @@
 // Puzzle settings. Each puzzle number (?p=N) is generated from a seed, so everyone
 // playing the same number gets the same clues. Pieces may only be rotated, never mirrored.
-window.SQUZZLE_PUZZLE = {
+window.SQUAROKU_PUZZLE = {
   size: 6,
   seconds: 180,
   blackSquares: false, // set true to offer the Black Squares mode again
