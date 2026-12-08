@@ -467,7 +467,7 @@ test("dismissing the reminder via its backdrop resumes play", () => {
   assert.equal(document.querySelector("#app").inert, false);
   advanceTime(180000);
   assert.equal(game.state, "running");
-  assert.equal(document.querySelector("#dotCount").textContent, "0");
+  assert.equal(document.querySelector("#dotCount").textContent, "Add dot");
 });
 
 test("rotating before five pieces prevents the reminder appearing", () => {
@@ -539,7 +539,7 @@ test("a finished board offers a new game or a replay", () => {
   assert.equal(game.state, "ready");
   assert.equal(document.querySelector("#finishedNewGameBtn").hidden, true);
   assert.equal(document.querySelector("#tools").hidden, false);
-  assert.equal(document.querySelector("#dotCount").textContent, "0");
+  assert.equal(document.querySelector("#dotCount").textContent, "Add dot");
   assert.equal(document.querySelector("#hintBtn").attributes["aria-label"], "Add a clue dot; 0 added dots");
   for (const i of [0, 2, 3, 4]) move(game.pieces[i], 0, 0);
   assert.equal(document.querySelector("#overlay").classList.contains("show"), false);
@@ -668,7 +668,9 @@ test("dot results count every replay while retaining the best result and share a
     ["squaroku-completed-puzzles-v1", JSON.stringify({ "classic:3:9": true })],
   ]);
   const first = startGame("#1", store);
+  assert.equal(first.document.querySelector("#dotCount").textContent, "Add dot");
   first.click("#hintBtn");
+  assert.equal(first.document.querySelector("#dotCount").textContent, "1");
   assert.equal(first.document.querySelector("#dotAnnouncement").textContent, "1 added dot");
   assert.equal(first.document.querySelector("#hintBtn").attributes["aria-label"], "Add a clue dot; 1 added dot");
   first.click("#hintBtn");

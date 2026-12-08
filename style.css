@@ -249,47 +249,24 @@ h1 {
 #tools { display: flex; align-items: center; gap: 10px; flex-shrink: 0; margin-left: auto; }
 #tools[hidden] { display: none; }
 .tool-btn {
-  position: relative;
-  width: 38px;
-  height: 38px;
-  padding: 0;
+  min-width: 80px;
+  height: 44px;
+  padding: 0 12px;
   border: 2px solid var(--line);
-  border-radius: 50%;
+  border-radius: 22px;
   background: #fff;
   box-shadow: 0 2px 0 var(--line);
   color: var(--ink);
+  font-size: 13px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   cursor: pointer;
   transition: transform 0.08s, box-shadow 0.08s, opacity 0.2s;
 }
 .tool-btn:active:not(:disabled) { transform: translateY(2px); box-shadow: none; }
 .tool-btn:disabled { opacity: 0.4; cursor: default; }
 .tool-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-.tool-icon { display: flex; align-items: center; justify-content: center; font-size: 18px; font-weight: 700; line-height: 1; }
-.tool-btn.dot {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: auto;
-  height: 44px;
-  padding: 0 10px 0 14px;
-  border-radius: 22px;
-  background: #387431;
-  border-color: #30652a;
-  box-shadow: 0 2px 0 #285522;
-  color: #fff;
-  font-size: 13px;
-  font-weight: 800;
-  white-space: nowrap;
-}
-#dotCount {
-  min-width: 24px;
-  padding: 4px 5px;
-  border-radius: 12px;
-  background: #fff;
-  color: #30652a;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-}
 #finishedNewGameBtn {
   width: 100%;
   max-width: 420px;
