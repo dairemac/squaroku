@@ -14,6 +14,7 @@
   const QUERY = new URLSearchParams(location.search);
   const BLOCKED_MODE = false;
   const RESULTS_KEY = "squaroku-dot-results-v1";
+  const ATTEMPTS_KEY = "squaroku-attempts-v1";
   const HELP_SEEN_KEY = "squaroku-help-seen-v1";
   const MODE = BLOCKED_MODE ? "blocked" : "classic";
   const HASH_NUMBER = location.hash ? location.hash.slice(1) : null;
@@ -277,6 +278,7 @@
   const touchedPieces = new Set();
   let rotationTipSeen = false;
   let hints = 0;
+  let attemptId = null;
   let bestFilled = 0;
   let attemptsWithoutProgress = 0;
   let dotReminderShown = false;
@@ -798,6 +800,11 @@
 
   function startGame() {
     state = "running";
+    const history = loadAttempts();
+    if (!history) return;
+    attemptId = Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(16)).join("-");
+    history.push({ id: attemptId, puzzle: puzzleKey(MODE, VERSION, PUZZLE_NO), dots: null });
+    saveAttempts(history);
   }
 
   function stopGame() {
@@ -841,6 +848,7 @@
 
   function reset() {
     stopGame();
+    attemptId = null;
     toolsEl.hidden = false;
     finishedNewGameBtn.hidden = true;
     occ = Array.from({ length: N }, () => Array(N).fill(-1));
@@ -882,6 +890,16 @@
   }
 
   function recordResult() {
+    const history = loadAttempts();
+    if (history) {
+      const attempt = history.find((entry) => entry.id === attemptId);
+      if (attempt) {
+        attempt.dots = hints;
+        saveAttempts(history);
+      } else {
+        toast("This attempt could not be recorded");
+      }
+    }
     const results = loadResults();
     if (!results) return;
     const key = puzzleKey(MODE, VERSION, PUZZLE_NO);
@@ -894,29 +912,110 @@
     }
   }
 
-  function statsHTML() {
-    const results = loadResults();
-    if (!results) return '<p class="stats-note">Dot results are unavailable.</p>';
+  function loadAttempts() {
+    try {
+      const raw = localStorage.getItem(ATTEMPTS_KEY);
+      if (raw === null) {
+        const results = loadResults();
+        if (!results) return null;
+        return Object.entries(results).map(([puzzle, dots]) => ({
+          id: `imported:${puzzle}`, puzzle, dots,
+        }));
+      }
+      const history = JSON.parse(raw);
+      if (!Array.isArray(history) || history.some((entry) =>
+        !entry || typeof entry.id !== "string" || typeof entry.puzzle !== "string"
+          || (entry.dots !== null && (!Number.isSafeInteger(entry.dots) || entry.dots < 0 || entry.dots > MAX_DOTS)))
+          || new Set(history.map((entry) => entry.id)).size !== history.length) {
+        throw new Error("Invalid attempt history");
+      }
+      return history;
+    } catch (error) {
+      console.warn("Could not load attempt history", error);
+      toast("Attempt history could not be loaded");
+      return null;
+    }
+  }
+
+  function saveAttempts(history) {
+    try {
+      localStorage.setItem(ATTEMPTS_KEY, JSON.stringify(history));
+    } catch (error) {
+      console.warn("Could not save attempt history", error);
+      toast("Attempt history could not be saved");
+    }
+  }
+
+  function resultLabel(dots) {
+    if (dots <= 4) return ["Dotless Expert", "Puzzle Pro", "Sharp Thinker", "Clever Solver", "Nicely Done"][dots];
+    if (dots <= 6) return "Looking Good";
+    if (dots <= 9) return "Keep It Rolling";
+    if (dots <= 12) return "Way to Go";
+    return "Good Job";
+  }
+
+  function statsHTML(verdict = "") {
+    const history = loadAttempts();
+    if (!history) return `<p class="stats-note">Statistics are unavailable.</p>${verdict}`;
+    const attempts = history.filter((entry) => entry.puzzle.startsWith(`${MODE}:${VERSION}:`));
     const counts = Array(MAX_DOTS + 1).fill(0);
-    Object.entries(results).forEach(([key, n]) => {
-      if (key.startsWith(`${MODE}:${VERSION}:`)) counts[n]++;
+    let wins = 0, streak = 0, maxStreak = 0;
+    attempts.forEach((entry) => {
+      if (entry.dots === null) {
+        streak = 0;
+      } else {
+        counts[entry.dots]++;
+        wins++;
+        // Imported best results have no known attempt order or abandonment history.
+        if (!entry.id.startsWith("imported:")) {
+          streak++;
+          maxStreak = Math.max(maxStreak, streak);
+        }
+      }
     });
-    const rows = counts.map((count, n) => count
-      ? `<div><b>${count}</b><span>${n} added dot${n === 1 ? "" : "s"}</span></div>` : "").join("");
+    const peak = Math.max(1, ...counts);
+    const lastRow = Math.max(13, counts.findLastIndex((count) => count > 0));
+    const rows = counts.slice(0, lastRow + 1).map((count, n) =>
+      `<div class="distribution-row${state === "won" && n === hints ? " current" : ""}" role="listitem"
+        aria-label="${n} added dots: ${count} completions, ${resultLabel(n)}">
+        <span class="dot-axis">${n}</span>
+        <div class="bar-track"><div class="bar${count ? "" : " empty"}" style="width:${count / peak * 100}%"><span>${count}</span></div></div>
+      </div>`).join("");
     const unknown = Object.keys(completed).filter((key) =>
-      key.startsWith(`${MODE}:${VERSION}:`) && !(key in results)).length;
-    return `<div class="stats">${rows || "<p>No dot results yet.</p>"}</div>
-      <p class="stats-note">One best result per puzzle.${unknown ? ` ${unknown} earlier completed puzzle${unknown === 1 ? " has" : "s have"} no recorded dot count.` : ""}</p>`;
+      key.startsWith(`${MODE}:${VERSION}:`) && !attempts.some((entry) => entry.puzzle === key && entry.dots !== null)).length;
+    return `<div class="stats">
+        <div><b>${attempts.length}</b><span>Played</span></div>
+        <div><b>${attempts.length ? Math.round(wins / attempts.length * 100) : 0}%</b><span>Win %</span></div>
+        <div><b>${streak}</b><span>Streak</span></div>
+        <div><b>${maxStreak}</b><span>Max streak</span></div>
+      </div>
+      <p class="stats-note">One completion = one streak step, not one calendar day.</p>
+      ${verdict}
+      <h3>Added dots per solve</h3>
+      <p class="stats-note">Fewer dots is better · ${wins} completed</p>
+      <div class="distribution" role="list" aria-label="Completions by added dots">${rows}</div>
+      <p class="stats-note">Each finished attempt counts, including replays. Earlier best results are included once; their streak history is unknown.${unknown ? ` ${unknown} earlier completed puzzle${unknown === 1 ? " has" : "s have"} no recorded dot count.` : ""}</p>`;
   }
 
   // ---------- modals ----------
   function openModal(html, onBind) {
+    overlay.classList.remove("results-screen");
     modal.innerHTML = html;
     overlay.classList.add("show");
     onBind && onBind();
   }
   function closeModal() {
     overlay.classList.remove("show");
+    overlay.classList.remove("results-screen");
+    if (resultsOpen) {
+      resultsOpen = false;
+      $("#app").inert = false;
+      modal.removeAttribute("role");
+      modal.removeAttribute("aria-modal");
+      modal.removeAttribute("aria-label");
+      modal.removeAttribute("tabindex");
+      $("#menuBtn").focus();
+    }
     if (helpOpen) {
       helpOpen = false;
       $("#app").inert = false;
@@ -1027,6 +1126,7 @@
   let showingFirstHelp = false;
   let helpOpen = false;
   let helpFocus = null;
+  let resultsOpen = false;
   function showHelp() {
     helpOpen = true;
     helpFocus = document.activeElement;
@@ -1044,13 +1144,26 @@
     openModal(`<h2>Statistics</h2>${statsHTML()}<button class="btn alt" id="okBtn">CLOSE</button>`, () => {
       $("#okBtn").onclick = closeModal;
     });
+    showFullScreen("Statistics");
+  }
+
+  function showFullScreen(label) {
+    resultsOpen = true;
+    overlay.classList.add("results-screen");
+    $("#app").inert = true;
+    modal.setAttribute("role", "dialog");
+    modal.setAttribute("aria-modal", "true");
+    modal.setAttribute("aria-label", label);
+    modal.setAttribute("tabindex", "-1");
+    modal.scrollTop = 0;
+    modal.focus();
   }
 
   function showResult() {
     openModal(
-      `<h2>Solved! 🎉</h2><div class="big">${hints}</div><p class="sub">added dot${hints === 1 ? "" : "s"}</p>
-       <h3>Squarokus completed by added dots</h3>
-       ${statsHTML()}
+      `${statsHTML(`<div class="result-verdict"><h2>${resultLabel(hints)}!</h2>
+       <p>Squaroku #${PUZZLE_NO} solved</p>
+       <div class="big">${hints}</div><p class="sub">added dot${hints === 1 ? "" : "s"}</p></div>`)}
        <button class="btn" id="shareBtn">SHARE 📤</button>
        <button class="btn alt" id="nextBtn">NEW GAME ▶</button>
        <button class="btn ghost" id="againBtn">PLAY AGAIN</button>
@@ -1066,10 +1179,11 @@
         };
       }
     );
+    showFullScreen("Puzzle results");
   }
 
   function shareText() {
-    return `Squaroku #${PUZZLE_NO} ✅ ${hints} added dot${hints === 1 ? "" : "s"}\n${location.href}`;
+    return `Squaroku #${PUZZLE_NO} ✅ ${hints} added dot${hints === 1 ? "" : "s"}\n${resultLabel(hints)}!\n${location.href}`;
   }
 
   async function share() {
@@ -1138,7 +1252,7 @@
     if (!e.target.closest(".menu-wrap")) setMenuOpen(false);
   });
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && (pausedAt !== null || helpOpen)) {
+    if (e.key === "Escape" && (pausedAt !== null || helpOpen || resultsOpen)) {
       closeModal();
       return;
     }

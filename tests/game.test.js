@@ -73,7 +73,7 @@ function startGame(search, store = new Map(), { blackSquares = false, firstVisit
   let now = 1000, frame;
   const timeouts = [];
   const context = vm.createContext({
-    window, document, location, history, localStorage, URL, URLSearchParams,
+    window, document, location, history, localStorage, URL, URLSearchParams, crypto: require("node:crypto").webcrypto,
     navigator: { clipboard: { writeText: async (text) => { shared = text; } } },
     performance: { now: () => now },
     requestAnimationFrame: (fn) => { frame = fn; return 1; }, cancelAnimationFrame() { frame = null; },
@@ -656,7 +656,7 @@ test("the puzzle can be shared from the menu before it is solved", async () => {
   assert.equal(session.game.state, "ready");
 });
 
-test("dot results show best result per puzzle and share a link without query parameters", async () => {
+test("dot results count every replay while retaining the best result and share a fragment link", async () => {
   const key = "squaroku-dot-results-v1";
   const store = new Map([
     ["squaroku-hide-rotation-tip", "1"],
@@ -669,10 +669,10 @@ test("dot results show best result per puzzle and share a link without query par
   solveGame(first);
   first.runTimeout(900);
   assert.match(first.document.querySelector("#modal").innerHTML, /2<\/div><p class="sub">added dots/);
-  assert.match(first.document.querySelector("#modal").innerHTML, /<b>1<\/b><span>2 added dots/);
+  assert.match(first.document.querySelector("#modal").innerHTML, /2 added dots: 1 completions/);
   assert.match(first.document.querySelector("#modal").innerHTML, /1 earlier completed puzzle has no recorded dot count/);
   await first.click("#shareBtn");
-  assert.match(first.getShared(), /Squaroku #1 ✅ 2 added dots\nhttps:\/\/example\.test\/#1/);
+  assert.match(first.getShared(), /Squaroku #1 ✅ 2 added dots\nSharp Thinker!\nhttps:\/\/example\.test\/#1/);
 
   const replay = startGame("#1", store);
   replay.click("#hintBtn");
@@ -686,8 +686,98 @@ test("dot results show best result per puzzle and share a link without query par
   solveGame(second);
   second.runTimeout(900);
   const html = second.document.querySelector("#modal").innerHTML;
-  assert.match(html, /<b>1<\/b><span>0 added dots/);
-  assert.match(html, /<b>1<\/b><span>1 added dot/);
+  assert.match(html, /0 added dots: 1 completions/);
+  assert.match(html, /1 added dots: 1 completions/);
+  assert.match(html, /2 added dots: 2 completions/);
+  assert.match(html, /<b>4<\/b><span>Played/);
+  assert.match(html, /<b>4<\/b><span>Max streak/);
+  assert.match(html, /style="width:50%"/);
+  assert.match(html, /style="width:100%"/);
+  second.runTimeout(900);
+  assert.equal(JSON.parse(store.get("squaroku-attempts-v1")).length, 4);
+});
+
+test("result titles have individual levels through four dots and grouped levels after that", () => {
+  for (const [dots, title] of [
+    [0, "Dotless Expert"], [1, "Puzzle Pro"], [2, "Sharp Thinker"], [3, "Clever Solver"],
+    [4, "Nicely Done"], [5, "Looking Good"], [6, "Looking Good"], [7, "Keep It Rolling"],
+    [9, "Keep It Rolling"], [10, "Way to Go"], [12, "Way to Go"], [13, "Good Job"],
+  ]) {
+    const session = startGame("#1", new Map([["squaroku-hide-rotation-tip", "1"]]));
+    for (let i = 0; i < dots; i++) session.click("#hintBtn");
+    solveGame(session);
+    session.runTimeout(900);
+    assert.match(session.document.querySelector("#modal").innerHTML, new RegExp(`<h2>${title}!</h2>`));
+    assert.equal(session.document.querySelector("#overlay").classList.contains("results-screen"), true);
+    assert.equal(session.document.querySelector("#app").inert, true);
+    session.click("#viewBoardBtn");
+    assert.equal(session.document.querySelector("#overlay").classList.contains("results-screen"), false);
+    assert.equal(session.document.querySelector("#app").inert, false);
+  }
+});
+
+test("abandoned attempts affect win rate and break streak without erasing max streak", () => {
+  const store = new Map([["squaroku-hide-rotation-tip", "1"]]);
+  solveGame(startGame("#1", store));
+  solveGame(startGame("#2", store));
+  const abandoned = startGame("#3", store);
+  abandoned.click("#hintBtn");
+  abandoned.click("#clearBtn");
+  const next = startGame("#4", store);
+  solveGame(next);
+  next.runTimeout(900);
+  const html = next.document.querySelector("#modal").innerHTML;
+  assert.match(html, /<b>4<\/b><span>Played/);
+  assert.match(html, /<b>75%<\/b><span>Win %/);
+  assert.match(html, /<b>1<\/b><span>Streak/);
+  assert.match(html, /<b>2<\/b><span>Max streak/);
+  assert.match(html, /0 added dots: 3 completions/);
+});
+
+test("older best results import once without inventing streak history", () => {
+  const store = new Map([["squaroku-dot-results-v1", JSON.stringify({ "classic:3:1": 2, "classic:3:2": 1 })]]);
+  const first = startGame("#1", store);
+  first.click("#statsBtn");
+  let html = first.document.querySelector("#modal").innerHTML;
+  assert.match(html, /<b>2<\/b><span>Played/);
+  assert.match(html, /<b>0<\/b><span>Max streak/);
+  first.click("#okBtn");
+  first.click("#hintBtn");
+  solveGame(first);
+  const second = startGame("#2", store);
+  second.click("#statsBtn");
+  html = second.document.querySelector("#modal").innerHTML;
+  assert.match(html, /<b>3<\/b><span>Played/);
+  assert.match(html, /1 added dots: 2 completions/);
+  assert.match(html, /<b>1<\/b><span>Max streak/);
+});
+
+test("invalid attempt history is reported and never overwritten", () => {
+  const key = "squaroku-attempts-v1";
+  const store = new Map([[key, "{invalid"]]);
+  const session = startGame("#1", store);
+  session.click("#hintBtn");
+  session.click("#statsBtn");
+  assert.match(session.document.querySelector("#modal").innerHTML, /Statistics are unavailable/);
+  assert.match(session.document.querySelector("#toast").textContent, /Attempt history could not be loaded/);
+  assert.equal(store.get(key), "{invalid");
+});
+
+test("statistics start at zero and storage write failures are reported", () => {
+  const key = "squaroku-attempts-v1";
+  const store = new Map();
+  const session = startGame("#1", store);
+  session.click("#statsBtn");
+  assert.match(session.document.querySelector("#modal").innerHTML, /<b>0<\/b><span>Played/);
+  assert.match(session.document.querySelector("#modal").innerHTML, /<b>0%<\/b><span>Win %/);
+  session.click("#okBtn");
+  store.set = (name, value) => {
+    if (name === key) throw new Error("Storage unavailable");
+    return Map.prototype.set.call(store, name, value);
+  };
+  session.move(session.game.pieces[0], 0, 0);
+  assert.match(session.document.querySelector("#toast").textContent, /Attempt history could not be saved/);
+  assert.equal(store.has(key), false);
 });
 
 test("extra dots are capped at 18 including original clues", () => {
