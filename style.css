@@ -410,30 +410,31 @@ h1 {
 .results-screen .stats div:nth-child(4n + 3) b { color: #9b345d; }
 .results-screen .stats div:nth-child(4n + 4) b { color: #74418b; }
 .result-verdict { margin: clamp(10px, 2vh, 18px) 0 clamp(12px, 2.5vh, 22px); }
-.result-verdict h2 { color: #387431; font-size: 34px; }
+.result-verdict h2 { color: #387431; font-size: clamp(35px, 9.5vw, 40px); line-height: 1.1; }
 .result-verdict p { margin: 4px 0; }
 .result-dot-count { font-size: 24px; font-weight: 800; }
 .results-screen h3 { margin: 10px 0 clamp(6px, 1.5vh, 12px); }
-.results-screen .btn { padding: 10px 20px; margin: 4px; }
+.result-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; max-width: 430px; margin: 0 auto; }
+.result-actions .btn { width: 100%; min-height: 46px; padding: 11px 6px; margin: 0; font-size: clamp(13px, 4vw, 17px); }
 .distribution { margin: 8px 0 clamp(8px, 2vh, 18px); }
 .distribution-row { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 2px 0; }
 .dot-axis { width: 22px; text-align: right; font-size: 13px; font-weight: 700; }
 .bar-track { flex: none; width: min(75vw, calc(100% - 32px)); }
 .bar {
   min-width: 24px;
-  background: #787c7e;
-  color: #fff;
+  background: #c4d2df;
+  color: #1a1a1b;
   border-radius: 3px;
   text-align: right;
   padding: 2px 7px;
   font-size: 12px;
   font-weight: 700;
 }
-.distribution-row:nth-child(4n + 1) .bar:not(.empty) { background: #275f88; }
-.distribution-row:nth-child(4n + 2) .bar:not(.empty) { background: #9b345d; }
-.distribution-row:nth-child(4n + 3) .bar:not(.empty) { background: #74418b; }
-.distribution-row:nth-child(4n + 4) .bar:not(.empty) { background: #755315; }
-.distribution-row.current .bar:not(.empty) { background: #387431; }
+.distribution-row:nth-child(4n + 1) .bar:not(.empty) { background: #bfd9e9; }
+.distribution-row:nth-child(4n + 2) .bar:not(.empty) { background: #efc8d6; }
+.distribution-row:nth-child(4n + 3) .bar:not(.empty) { background: #ddcae9; }
+.distribution-row:nth-child(4n + 4) .bar:not(.empty) { background: #ecd9b1; }
+.distribution-row.current .bar:not(.empty) { background: #acd0a6; box-shadow: inset 0 0 0 2px #387431; }
 .distribution-row .bar.empty { background: transparent; color: var(--muted); }
 .distribution-row.current .dot-axis { text-decoration: underline; }
 

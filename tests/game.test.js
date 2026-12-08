@@ -5,7 +5,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 // Black Squares is hidden in production but its code is kept, so tests enable it unless told otherwise.
-function startGame(search, store = new Map(), { blackSquares = false, firstVisit = false } = {}) {
+function startGame(search, store = new Map(), { blackSquares = false, firstVisit = false, clock = null } = {}) {
   if (!firstVisit && !store.has("squaroku-help-seen-v1")) store.set("squaroku-help-seen-v1", "1");
   class Element {
     constructor() {
@@ -74,6 +74,10 @@ function startGame(search, store = new Map(), { blackSquares = false, firstVisit
   const timeouts = [];
   const context = vm.createContext({
     window, document, location, history, localStorage, URL, URLSearchParams, crypto: require("node:crypto").webcrypto,
+    Date: clock ? class extends Date {
+      constructor(...args) { super(...(args.length ? args : [clock.now])); }
+      static now() { return clock.now; }
+    } : Date,
     navigator: { clipboard: { writeText: async (text) => { shared = text; } } },
     performance: { now: () => now },
     requestAnimationFrame: (fn) => { frame = fn; return 1; }, cancelAnimationFrame() { frame = null; },
@@ -690,7 +694,7 @@ test("dot results count every replay while retaining the best result and share a
   assert.match(html, /1 added dots: 1 completions/);
   assert.match(html, /2 added dots: 2 completions/);
   assert.match(html, /<b>4<\/b><span>Played/);
-  assert.match(html, /<b>4<\/b><span>Max streak/);
+  assert.match(html, /<b>1<\/b><span>Max streak/);
   assert.match(html, /style="width:50%"/);
   assert.match(html, /style="width:100%"/);
   second.runTimeout(900);
@@ -716,7 +720,7 @@ test("result titles have individual levels through four dots and grouped levels 
   }
 });
 
-test("abandoned attempts affect win rate and break streak without erasing max streak", () => {
+test("abandoned attempts affect win rate but not daily streak", () => {
   const store = new Map([["squaroku-hide-rotation-tip", "1"]]);
   solveGame(startGame("#1", store));
   solveGame(startGame("#2", store));
@@ -729,9 +733,57 @@ test("abandoned attempts affect win rate and break streak without erasing max st
   const html = next.document.querySelector("#modal").innerHTML;
   assert.match(html, /<b>4<\/b><span>Played/);
   assert.match(html, /<b>75%<\/b><span>Win %/);
-  assert.match(html, /<b>1<\/b><span>Streak/);
-  assert.match(html, /<b>2<\/b><span>Max streak/);
+  assert.match(html, /<b>1<\/b><span>Daily streak/);
+  assert.match(html, /<b>1<\/b><span>Max streak/);
   assert.match(html, /0 added dots: 3 completions/);
+});
+
+test("daily streak counts local solve days, expires after a missed day, and keeps its maximum", () => {
+  const store = new Map([["squaroku-hide-rotation-tip", "1"]]);
+  const clock = { now: new Date(2026, 11, 30, 12).getTime() };
+  const setDay = (day) => { clock.now = new Date(2026, 11, day, 12).getTime(); };
+  const session = (number) => startGame(`#${number}`, store, { clock });
+  const stats = () => {
+    const current = session(20);
+    current.click("#statsBtn");
+    return current.document.querySelector("#modal").innerHTML;
+  };
+  solveGame(session(1));
+  solveGame(session(2));
+  assert.match(stats(), /<b>1<\/b><span>Daily streak/);
+  setDay(31);
+  assert.match(stats(), /<b>1<\/b><span>Daily streak/);
+  solveGame(session(3));
+  setDay(32);
+  solveGame(session(4));
+  assert.match(stats(), /<b>3<\/b><span>Daily streak/);
+  assert.match(stats(), /<b>3<\/b><span>Max streak/);
+  setDay(34);
+  assert.match(stats(), /<b>0<\/b><span>Daily streak/);
+  solveGame(session(5));
+  assert.match(stats(), /<b>1<\/b><span>Daily streak/);
+  assert.match(stats(), /<b>3<\/b><span>Max streak/);
+});
+
+test("a solve counts on its completion day and undated legacy attempts do not create streaks", () => {
+  const store = new Map([
+    ["squaroku-hide-rotation-tip", "1"],
+    ["squaroku-attempts-v1", JSON.stringify([
+      { id: "old", puzzle: "classic:3:8", dots: 0 },
+    ])],
+  ]);
+  const clock = { now: new Date(2026, 2, 7, 23, 50).getTime() };
+  const active = startGame("#1", store, { clock });
+  active.click("#hintBtn");
+  clock.now = new Date(2026, 2, 8, 0, 10).getTime();
+  solveGame(active);
+  active.runTimeout(900);
+  assert.match(active.document.querySelector("#modal").innerHTML, /<b>1<\/b><span>Daily streak/);
+  clock.now = new Date(2026, 2, 10, 0, 10).getTime();
+  const later = startGame("#2", store, { clock });
+  later.click("#statsBtn");
+  assert.match(later.document.querySelector("#modal").innerHTML, /<b>0<\/b><span>Daily streak/);
+  assert.match(later.document.querySelector("#modal").innerHTML, /<b>1<\/b><span>Max streak/);
 });
 
 test("older best results import once without inventing streak history", () => {
