@@ -16,7 +16,7 @@ On touch devices, pinch to zoom and drag an empty area to pan; drag a piece with
 
 The board opens immediately; the time bar starts on your first interaction with a piece or a clue hint and shows remaining time, independent of dot penalties. Best scores are recorded separately from legacy best times.
 
-Play: https://dairemac.github.io/squzzler/
+Play: https://dairemac.github.io/squaroku/
 
 Run locally: `python3 -m http.server` then open http://localhost:8000
 
