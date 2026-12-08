@@ -5,7 +5,8 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 // Black Squares is hidden in production but its code is kept, so tests enable it unless told otherwise.
-function startGame(search, store = new Map(), { blackSquares = true } = {}) {
+function startGame(search, store = new Map(), { blackSquares = false, firstVisit = false } = {}) {
+  if (!firstVisit && !store.has("squaroku-help-seen-v1")) store.set("squaroku-help-seen-v1", "1");
   class Element {
     constructor() {
       this.style = { setProperty() {} };
@@ -58,11 +59,10 @@ function startGame(search, store = new Map(), { blackSquares = true } = {}) {
   document.querySelector("#gameMenu").hidden = true;
   const window = new Element();
   window.confirm = () => true;
-  const location = { search, href: `https://example.test/${search}` };
+  const location = new URL(`https://example.test/${search}`);
   const history = {
     replaceState(_state, _title, url) {
       location.href = String(url);
-      location.search = new URL(location.href).search;
     },
   };
   const localStorage = {
@@ -113,39 +113,6 @@ function startGame(search, store = new Map(), { blackSquares = true } = {}) {
   };
 }
 
-test("blocked drops do not overwrite black cells or displace pieces", () => {
-  const { game, click, move } = startGame("?mode=blocked&p=1");
-  const first = game.pieces[0], firstCells = game.TARGET[0];
-  const firstRow = Math.min(...firstCells.map(([r]) => r));
-  const firstCol = Math.min(...firstCells.map(([, c]) => c));
-  first.cells = firstCells.map(([r, c]) => [r - firstRow, c - firstCol]);
-  move(first, firstRow, firstCol);
-
-  const occupied = new Set(firstCells.map(([r, c]) => `${r},${c}`));
-  const blocked = game.occ.flatMap((row, r) =>
-    row.map((cell, c) => cell === -2 ? [r, c] : null).filter(Boolean));
-  let blockedDrop;
-  for (const piece of game.pieces.slice(1)) {
-    for (const [pieceRow, pieceCol] of piece.cells) {
-      for (const [row, col] of blocked) {
-        const top = row - pieceRow, left = col - pieceCol;
-        const cells = piece.cells.map(([r, c]) => [top + r, left + c]);
-        if (cells.every(([r, c]) => r >= 0 && r < game.occ.length
-          && c >= 0 && c < game.occ.length && !occupied.has(`${r},${c}`))) {
-          blockedDrop = { piece, top, left, row, col };
-          break;
-        }
-      }
-      if (blockedDrop) break;
-    }
-    if (blockedDrop) break;
-  }
-  assert.ok(blockedDrop);
-  move(blockedDrop.piece, blockedDrop.top, blockedDrop.left);
-  assert.equal(blockedDrop.piece.pos, null);
-  assert.equal(game.occ[blockedDrop.row][blockedDrop.col], -2);
-  for (const [r, c] of firstCells) assert.notEqual(game.occ[r][c], -1);
-});
 
 test("cancelling a touch drag restores the piece without rotating it", () => {
   const { game, window, move } = startGame("?v=3&p=1");
@@ -163,48 +130,6 @@ test("cancelling a touch drag restores the piece without rotating it", () => {
   assert.equal(piece.el.classList.contains("dragging"), false);
 });
 
-test("Black Squares layouts vary by puzzle and remain reproducible and solvable", () => {
-  const normalize = (cells) => {
-    const minRow = Math.min(...cells.map(([r]) => r));
-    const minCol = Math.min(...cells.map(([, c]) => c));
-    return cells.map(([r, c]) => `${r - minRow},${c - minCol}`).sort().join(";");
-  };
-  const layouts = new Set();
-  for (const number of [...Array.from({ length: 20 }, (_, i) => i + 1), 1234]) {
-    const search = `?mode=blocked&p=${number}`;
-    const { game } = startGame(search);
-    const blocked = game.occ.flat().map((v, i) => v === -2 ? i : -1).filter((i) => i >= 0);
-    assert.equal(blocked.length, 8);
-    assert.equal(game.pieces.length, 7);
-    const filled = new Set(blocked);
-    game.pieces.forEach((piece, i) => {
-      const target = game.TARGET[i];
-      assert.equal(target.length, 4);
-      let orientation = piece.def.cells;
-      const shapes = new Set();
-      for (let turn = 0; turn < 4; turn++) {
-        shapes.add(normalize(orientation));
-        orientation = orientation.map(([r, c]) => [c, -r]);
-      }
-      assert.ok(shapes.has(normalize(target)));
-      target.forEach(([r, c]) => {
-        const index = r * 6 + c;
-        assert.ok(!filled.has(index));
-        filled.add(index);
-        assert.equal(game.ANSWER.owner[index], i);
-      });
-    });
-    assert.equal(filled.size, 36);
-    game.CLUES.forEach((clue) => assert.ok(!blocked.includes(clue.i)));
-    if (number <= 20) layouts.add(blocked.join(","));
-    if (number === 1234) {
-      const repeat = startGame(search).game;
-      assert.equal(JSON.stringify(repeat.occ), JSON.stringify(game.occ));
-      assert.equal(JSON.stringify(repeat.ANSWER), JSON.stringify(game.ANSWER));
-    }
-  }
-  assert.equal(layouts.size, 20);
-});
 
 function countClueSolutions(game) {
   const N = 6;
@@ -263,7 +188,7 @@ test("previously saved data migrates without overwriting newer data", () => {
     ["squzzler-blocked-stats-v1", JSON.stringify({ played: 1, wins: 1 })],
   ]);
   const first = startGame("", store);
-  assert.equal(first.location.href, "https://example.test/?v=3&p=2");
+  assert.equal(first.location.href, "https://example.test/#2");
   for (const suffix of suffixes) {
     assert.equal(store.get(`squaroku-${suffix}`), store.get(`squzzler-${suffix}`));
   }
@@ -302,13 +227,14 @@ test("legacy puzzle links are normalized to the current generation rules", () =>
       shapes: game.pieces.map((p) => p.def.shape), occ: game.occ, answer: game.ANSWER,
     });
     assert.equal(snapshot(legacy.game), snapshot(current.game));
-    assert.equal(new URL(legacy.location.href).searchParams.get("v"), "3");
+    assert.equal(new URL(legacy.location.href).hash, "#1");
+    assert.equal(new URL(legacy.location.href).search, "");
     assert.doesNotMatch(legacy.document.querySelector("#puzzleNumber").textContent, /Original/);
   }
 });
 
 test("varied puzzles have reproducible piece sets and a unique clue solution", () => {
-  for (const mode of ["classic", "blocked"]) {
+  for (const mode of ["classic"]) {
     const sets = new Set(), layouts = new Set();
     let previousSet;
     for (let number = 1; number <= 12; number++) {
@@ -341,12 +267,12 @@ test("legacy completion records do not count as completed current-version puzzle
     ["squaroku-completed-puzzles-v1", JSON.stringify({ "classic:2:1": true })],
   ]);
   const old = startGame("?v=2&p=1", store);
-  assert.equal(new URL(old.location.href).searchParams.get("v"), "3");
+  assert.equal(new URL(old.location.href).hash, "#1");
   assert.equal(old.document.querySelector("#puzzleStatus").hidden, true);
   old.click("#newGameBtn");
-  assert.equal(String(old.location.href), "https://example.test/?v=3&p=2");
+  assert.equal(String(old.location.href), "https://example.test/#2");
   const home = startGame("", store);
-  assert.equal(home.location.href, "https://example.test/?v=3&p=1");
+  assert.equal(home.location.href, "https://example.test/#1");
   assert.equal(home.document.querySelector("#puzzleStatus").hidden, true);
   assert.deepEqual(JSON.parse(store.get("squaroku-completed-puzzles-v1")), { "classic:2:1": true });
 });
@@ -374,15 +300,15 @@ test("solved puzzle history resumes at an unsolved puzzle and supports replay an
   assert.deepEqual(JSON.parse(store.get("squaroku-completed-puzzles-v1")), { "classic:3:1": true });
 
   const home = startGame("", store);
-  assert.equal(home.location.href, "https://example.test/?v=3&p=2");
+  assert.equal(home.location.href, "https://example.test/#2");
   assert.equal(home.document.querySelector("#puzzleStatus").hidden, true);
   home.click("#prevPuzzleBtn");
-  assert.equal(String(home.location.href), "https://example.test/?v=3&p=1");
+  assert.equal(String(home.location.href), "https://example.test/#1");
   const replay = startGame("?v=3&p=1", store);
   assert.equal(replay.document.querySelector("#puzzleStatus").hidden, false);
   assert.equal(replay.game.state, "ready");
   replay.click("#nextPuzzleBtn");
-  assert.equal(String(replay.location.href), "https://example.test/?v=3&p=2");
+  assert.equal(String(replay.location.href), "https://example.test/#2");
 
   solveGame(startGame("?v=3&p=2", store));
   const unfinished = startGame("?v=3&p=3", store);
@@ -390,8 +316,8 @@ test("solved puzzle history resumes at an unsolved puzzle and supports replay an
   unfinished.advanceTime(600000);
   assert.equal(unfinished.game.state, "running");
   assert.equal(unfinished.document.querySelector("#puzzleStatus").hidden, true);
-  assert.equal(startGame("", store).location.href, "https://example.test/?v=3&p=3");
-  assert.equal(startGame("?mode=blocked", store).location.href, "https://example.test/?mode=blocked&v=3&p=1");
+  assert.equal(startGame("", store).location.href, "https://example.test/#3");
+  assert.equal(startGame("?mode=blocked", store).location.href, "https://example.test/#3");
 });
 
 test("browsing confirms before abandoning an active puzzle", () => {
@@ -399,13 +325,13 @@ test("browsing confirms before abandoning an active puzzle", () => {
   session.move(session.game.pieces[0], 0, 0);
   session.window.confirm = () => false;
   session.click("#prevPuzzleBtn");
-  assert.equal(session.location.href, "https://example.test/?v=3&p=2");
+  assert.equal(session.location.href, "https://example.test/#2");
   session.window.confirm = () => true;
   session.click("#prevPuzzleBtn");
-  assert.equal(String(session.location.href), "https://example.test/?v=3&p=1");
+  assert.equal(String(session.location.href), "https://example.test/#1");
 });
 
-test("solves in another open tab are retained and shared links include the puzzle version", async () => {
+test("solves in another open tab are retained and shared links use the puzzle fragment", async () => {
   const store = new Map([["squaroku-hide-rotation-tip", "1"]]);
   const first = startGame("?v=3&p=1", store);
   const second = startGame("?v=3&p=2", store);
@@ -416,7 +342,7 @@ test("solves in another open tab are retained and shared links include the puzzl
   assert.ok(progress["classic:3:2"]);
   second.runTimeout(900);
   await second.click("#shareBtn");
-  assert.match(second.getShared(), /https:\/\/example\.test\/\?v=3&p=2/);
+  assert.match(second.getShared(), /https:\/\/example\.test\/#2/);
 });
 
 test("legacy fingerprints migrate to identifiers and only matching numbers are marked completed", () => {
@@ -433,17 +359,17 @@ test("legacy fingerprints migrate to identifiers and only matching numbers are m
     "classic:3:3": true,
   });
   first.click("#newGameBtn");
-  assert.equal(String(first.location.href), "https://example.test/?v=3&p=2");
+  assert.equal(String(first.location.href), "https://example.test/#2");
   const home = startGame("", store);
-  assert.equal(home.location.href, "https://example.test/?v=3&p=1");
+  assert.equal(home.location.href, "https://example.test/#1");
   solveGame(home);
-  assert.equal(startGame("", store).location.href, "https://example.test/?v=3&p=2");
+  assert.equal(startGame("", store).location.href, "https://example.test/#2");
   assert.equal(startGame("?v=3&p=2", store).document.querySelector("#puzzleStatus").hidden, true);
   assert.equal(startGame("?v=3&p=99", store).document.querySelector("#puzzleStatus").hidden, false);
   assert.equal(startGame("?mode=blocked&p=2", store).document.querySelector("#puzzleStatus").hidden, true);
   const second = startGame("?v=3&p=2", store);
   second.click("#newGameBtn");
-  assert.equal(String(second.location.href), "https://example.test/?v=3&p=4");
+  assert.equal(String(second.location.href), "https://example.test/#4");
 });
 
 test("failed migration keeps old history and reports the storage error", () => {
@@ -455,7 +381,7 @@ test("failed migration keeps old history and reports the storage error", () => {
     return Map.prototype.set.call(store, name, value);
   };
   const session = startGame("", store);
-  assert.equal(session.location.href, "https://example.test/?v=3&p=2");
+  assert.equal(session.location.href, "https://example.test/#2");
   assert.equal(store.get(key), original);
   assert.match(session.document.querySelector("#toast").textContent, /could not be updated/);
 });
@@ -503,8 +429,6 @@ test("rotation reminder pauses the game after five different pieces", () => {
   for (const search of ["?p=1", "?mode=blocked&p=1"]) {
     const { game, document, click, move, advanceTime } = startGame(search);
     const overlay = document.querySelector("#overlay");
-    const score = document.querySelector("#timerText");
-    const bar = document.querySelector("#timerFill");
     for (let i = 0; i < 4; i++) move(game.pieces[i], 0, 0);
     move(game.pieces[0], 0, 0);
     assert.equal(overlay.classList.contains("show"), false);
@@ -513,28 +437,23 @@ test("rotation reminder pauses the game after five different pieces", () => {
     assert.equal(overlay.classList.contains("show"), true);
     assert.match(document.querySelector("#modal").innerHTML, /Rotate pieces/);
     assert.equal(document.querySelector("#app").inert, true);
-    const scoreAtPause = score.textContent, barAtPause = bar.style.width;
     const clueCount = game.CLUES.length;
     click("#hintBtn");
     move(game.pieces[5], 0, 0);
     assert.equal(game.CLUES.length, clueCount);
     assert.equal(game.pieces[5].pos, null);
     advanceTime(240000);
-    assert.equal(score.textContent, scoreAtPause);
-    assert.equal(bar.style.width, barAtPause);
     assert.equal(game.state, "running");
     click("#rotationTipOk");
     assert.equal(document.querySelector("#app").inert, false);
     assert.equal(overlay.classList.contains("show"), false);
-    assert.equal(score.textContent, scoreAtPause);
     advanceTime(1600);
-    assert.ok(Number(score.textContent) < Number(scoreAtPause));
     move(game.pieces[5], 0, 0);
     assert.equal(overlay.classList.contains("show"), false);
   }
 });
 
-test("dismissing the reminder via its backdrop resumes the timer", () => {
+test("dismissing the reminder via its backdrop resumes play", () => {
   const { game, document, move, advanceTime } = startGame("?p=1");
   for (let i = 0; i < 5; i++) move(game.pieces[i], 0, 0);
   const overlay = document.querySelector("#overlay");
@@ -544,7 +463,7 @@ test("dismissing the reminder via its backdrop resumes the timer", () => {
   assert.equal(document.querySelector("#app").inert, false);
   advanceTime(180000);
   assert.equal(game.state, "running");
-  assert.equal(document.querySelector("#timerText").textContent, "500");
+  assert.equal(document.querySelector("#dotCount").textContent, "0 added dots");
 });
 
 test("rotating before five pieces prevents the reminder appearing", () => {
@@ -599,53 +518,7 @@ test("matching clue circle does not imply the piece is in its final position", (
   }
 });
 
-test("menu opens statistics and navigates to the next puzzle or other mode", () => {
-  const blocked = startGame("?mode=blocked&p=5");
-  blocked.click("#menuBtn");
-  assert.equal(blocked.document.querySelector("#gameMenu").hidden, false);
-  assert.equal(blocked.document.querySelector("#menuBtn").attributes["aria-expanded"], "true");
-  blocked.click("#statsBtn");
-  assert.match(blocked.document.querySelector("#modal").innerHTML, /Statistics/);
-  assert.equal(blocked.document.querySelector("#gameMenu").hidden, true);
-  blocked.click("#okBtn");
-  blocked.move(blocked.game.pieces[1], 0, 0);
-  blocked.window.confirm = () => false;
-  blocked.click("#switchModeBtn");
-  assert.equal(blocked.location.href, "https://example.test/?mode=blocked&p=5&v=3");
-  blocked.window.confirm = () => true;
-  blocked.click("#newGameBtn");
-  assert.equal(String(blocked.location.href), "https://example.test/?mode=blocked&p=6&v=3");
-  blocked.click("#switchModeBtn");
-  assert.equal(String(blocked.location.href), "https://example.test/?p=5&v=3");
 
-  const classic = startGame("?p=2");
-  classic.click("#switchModeBtn");
-  assert.equal(String(classic.location.href), "https://example.test/?p=2&v=3&mode=blocked");
-  assert.equal(classic.game.pieces.length, 9);
-});
-
-test("solving Black Squares keeps all blocked cells and wins", () => {
-  const { game, click, move, document, location, runTimeout } = startGame("?mode=blocked&p=3");
-  assert.equal(document.querySelector("#finishedNewGameBtn").hidden, true);
-  game.pieces.forEach((piece, i) => {
-    const cells = game.TARGET[i];
-    const row = Math.min(...cells.map(([r]) => r));
-    const col = Math.min(...cells.map(([, c]) => c));
-    piece.cells = cells.map(([r, c]) => [r - row, c - col]);
-    move(piece, row, col);
-    if (document.querySelector("#overlay").classList.contains("show")) click("#rotationTipOk");
-  });
-  assert.equal(game.state, "won");
-  assert.equal(game.occ.flat().filter((v) => v === -2).length, 8);
-  assert.equal(document.querySelector("#finishedNewGameBtn").hidden, false);
-  assert.equal(document.querySelector("#tools").hidden, true);
-  runTimeout(900);
-  assert.match(document.querySelector("#modal").innerHTML, /VIEW PUZZLE/);
-  click("#viewBoardBtn");
-  assert.equal(document.querySelector("#overlay").classList.contains("show"), false);
-  click("#finishedNewGameBtn");
-  assert.equal(String(location.href), "https://example.test/?mode=blocked&p=4&v=3");
-});
 
 test("a finished board offers a new game or a replay", () => {
   const session = startGame("?p=2");
@@ -657,12 +530,12 @@ test("a finished board offers a new game or a replay", () => {
   click("#viewBoardBtn");
   assert.equal(document.querySelector("#overlay").classList.contains("show"), false);
   click("#finishedNewGameBtn");
-  assert.equal(String(location.href), "https://example.test/?p=3&v=3");
+  assert.equal(String(location.href), "https://example.test/#3");
   click("#againBtn");
   assert.equal(game.state, "ready");
   assert.equal(document.querySelector("#finishedNewGameBtn").hidden, true);
   assert.equal(document.querySelector("#tools").hidden, false);
-  assert.equal(document.querySelector("#dotCost").textContent, "−150");
+  assert.equal(document.querySelector("#dotCount").textContent, "0 added dots");
   for (const i of [0, 2, 3, 4]) move(game.pieces[i], 0, 0);
   assert.equal(document.querySelector("#overlay").classList.contains("show"), false);
   move(game.pieces[5], 0, 0);
@@ -699,90 +572,8 @@ test("header help button opens instructions before and during play", () => {
   }
 });
 
-test("mode reminders recur every ten completed games and keep the mode when declined", () => {
-  const key = "squaroku-mode-history-v1";
-  const store = new Map();
-  for (let count = 1; count <= 20; count++) {
-    const session = startGame(`?mode=blocked&p=${count}`, store);
-    solveGame(session);
-    session.runTimeout(900);
-    session.click("#nextBtn");
-    if (count === 10 || count === 20) {
-      assert.match(session.document.querySelector("#modal").innerHTML, /Try a different mode/);
-      assert.equal(session.location.href, `https://example.test/?mode=blocked&p=${count}&v=3`);
-      session.click("#stayModeBtn");
-    }
-    assert.equal(String(session.location.href), `https://example.test/?mode=blocked&p=${count + 1}&v=3`);
-    assert.equal(JSON.parse(store.get(key)).count, count);
-  }
-});
 
-test("trying the other mode resets reminders only when play starts", () => {
-  const key = "squaroku-mode-history-v1";
-  const store = new Map([[key, JSON.stringify({ mode: "blocked", count: 10, prompted: 0 })]]);
-  const reminder = startGame("?mode=blocked&p=11", store);
-  reminder.click("#newGameBtn");
-  reminder.click("#tryModeBtn");
-  assert.equal(String(reminder.location.href), "https://example.test/?p=12&v=3");
-  const classic = startGame("?p=12", store);
-  assert.equal(JSON.parse(store.get(key)).count, 10);
-  classic.move(classic.game.pieces[1], 0, 0);
-  assert.deepEqual(JSON.parse(store.get(key)), { mode: "classic", count: 0, prompted: 0 });
-  solveGame(classic);
-  assert.deepEqual(JSON.parse(store.get(key)), { mode: "classic", count: 1, prompted: 0 });
-  solveGame(startGame("?mode=blocked&p=12", store));
-  assert.deepEqual(JSON.parse(store.get(key)), { mode: "blocked", count: 1, prompted: 0 });
-});
 
-test("points hold for 20 seconds, then drain to 500 with no time limit, in both modes", () => {
-  for (const search of ["?p=1", "?mode=blocked&p=1"]) {
-    const { game, document, move, advanceTime } = startGame(search);
-    const score = document.querySelector("#timerText");
-    assert.equal(score.textContent, "1000");
-    move(game.pieces[1], 0, 0);
-    advanceTime(10000);
-    assert.equal(score.textContent, "1000");
-    assert.ok(parseFloat(document.querySelector("#timerFill").style.width) < 100);
-    advanceTime(10000);
-    assert.equal(score.textContent, "1000");
-    advanceTime(1);
-    assert.equal(score.textContent, "999");
-    advanceTime(79999);
-    assert.equal(score.textContent, "750");
-    advanceTime(80000);
-    assert.equal(score.textContent, "500");
-    advanceTime(3600000);
-    assert.equal(score.textContent, "500");
-    assert.equal(game.state, "running");
-  }
-});
-test("extra dots cost less each time, stop at 18 in total and never drop the score below 100", () => {
-  const { game, document, click, advanceTime } = startGame("?p=1");
-  const score = document.querySelector("#timerText");
-  const cost = document.querySelector("#dotCost");
-  const initial = game.CLUES.length;
-  assert.equal(cost.textContent, "−150");
-  click("#hintBtn");
-  assert.equal(score.textContent, "850");
-  assert.equal(cost.textContent, "−80");
-  assert.equal(document.querySelector("#hintBtn").attributes["aria-label"], "Add a clue dot for 80 points");
-  assert.equal(document.querySelector("#timerFill").style.width, "100%");
-  for (const [expected, next] of [["770", "−50"], ["720", "−30"], ["690", "−10"], ["680", "−10"]]) {
-    click("#hintBtn");
-    assert.equal(score.textContent, expected);
-    assert.equal(cost.textContent, next);
-  }
-  while (game.CLUES.length < 18) click("#hintBtn");
-  assert.equal(document.querySelector("#hintBtn").disabled, true);
-  assert.equal(cost.textContent, "max");
-  click("#hintBtn");
-  assert.equal(game.CLUES.length, 18);
-  const penalty = [150, 80, 50, 30].concat(Array(14).fill(10)).slice(0, 18 - initial).reduce((a, b) => a + b);
-  assert.equal(score.textContent, String(1000 - penalty));
-  advanceTime(3600000);
-  assert.equal(score.textContent, String(Math.max(100, 500 - penalty)));
-  assert.equal(game.state, "running");
-});
 test("only newly added dots shimmer briefly", () => {
   const { game, click, runTimeout } = startGame("?v=3&p=1");
   assert.ok(game.CLUES.every((cl) => !cl.el.classList.contains("shimmer")));
@@ -796,74 +587,9 @@ test("only newly added dots shimmer briefly", () => {
   assert.equal(added.el.classList.contains("shimmer"), false);
 });
 
-test("solving during the hold preserves 1000 points", () => {
-  const { game, document, click, move, advanceTime } = startGame("?mode=blocked&p=3");
-  move(game.pieces[1], 0, 0);
-  advanceTime(19000);
-  game.pieces.forEach((piece, i) => {
-    const cells = game.TARGET[i];
-    const row = Math.min(...cells.map(([r]) => r));
-    const col = Math.min(...cells.map(([, c]) => c));
-    piece.cells = cells.map(([r, c]) => [r - row, c - col]);
-    move(piece, row, col);
-    if (document.querySelector("#overlay").classList.contains("show")) click("#rotationTipOk");
-  });
-  assert.equal(game.state, "won");
-  assert.equal(document.querySelector("#timerText").textContent, "1000");
-  assert.ok(parseFloat(document.querySelector("#timerFill").style.width) < 100);
-});
 
-test("winning displays, stores and shares points without overwriting legacy best time", async () => {
-  const key = "squaroku-blocked-stats-v1";
-  const store = new Map([[key, JSON.stringify({ played: 4, wins: 3, best: 25 })]]);
-  const { game, document, click, move, advanceTime, runTimeout, getShared } = startGame("?mode=blocked&p=3", store);
-  click("#hintBtn");
-  advanceTime(90000);
-  game.pieces.forEach((piece, i) => {
-    const cells = game.TARGET[i];
-    const row = Math.min(...cells.map(([r]) => r));
-    const col = Math.min(...cells.map(([, c]) => c));
-    piece.cells = cells.map(([r, c]) => [r - row, c - col]);
-    move(piece, row, col);
-    if (document.querySelector("#overlay").classList.contains("show")) click("#rotationTipOk");
-  });
-  assert.equal(game.state, "won");
-  assert.equal(document.querySelector("#timerText").textContent, "631");
-  const stats = JSON.parse(store.get(key));
-  assert.equal(stats.best, 25);
-  assert.equal(stats.bestScore, 631);
-  assert.equal(stats.played, 5);
-  assert.equal(stats.scoredGames, 1);
-  assert.equal(stats.totalScore, 631);
-  runTimeout(900);
-  assert.match(document.querySelector("#modal").innerHTML, /631<\/div><p class="sub">points/);
-  assert.match(document.querySelector("#modal").innerHTML, /Best score/);
-  assert.match(document.querySelector("#modal").innerHTML, /<b>631<\/b><span>Average score/);
-  await click("#shareBtn");
-  assert.match(getShared(), /Black Squares #3 ✅ 631 points/);
-});
 
-test("average scores include legacy zero-point losses, persist, and stay separate per mode", () => {
-  const key = "squaroku-blocked-stats-v1";
-  const store = new Map([[key, JSON.stringify({
-    played: 8, wins: 4, scoredGames: 2, totalScore: 1001,
-  })]]);
-  const session = startGame("?mode=blocked&p=1", store);
-  session.click("#statsBtn");
-  assert.match(session.document.querySelector("#modal").innerHTML, /<b>501<\/b><span>Average score/);
-  session.click("#okBtn");
-  solveGame(session);
-  const stats = JSON.parse(store.get(key));
-  assert.equal(stats.scoredGames, 3);
-  assert.equal(stats.totalScore, 2001);
-  const reloaded = startGame("?mode=blocked&p=2", store);
-  reloaded.click("#statsBtn");
-  assert.match(reloaded.document.querySelector("#modal").innerHTML, /<b>667<\/b><span>Average score/);
-  const classic = startGame("?p=1", store);
-  classic.click("#statsBtn");
-  assert.match(classic.document.querySelector("#modal").innerHTML, /<b>–<\/b><span>Average score/);
-});
-test("clear board returns placed pieces to the tray and keeps the timer and dots", () => {
+test("clear board returns placed pieces to the tray and keeps dots", () => {
   const { game, document, click, move, advanceTime } = startGame("?v=3&p=10");
   const clearBtn = document.querySelector("#clearBtn");
   assert.equal(clearBtn.disabled, true);
@@ -879,22 +605,109 @@ test("clear board returns placed pieces to the tray and keeps the timer and dots
   assert.ok(piece.pos);
   assert.equal(clearBtn.disabled, false);
   advanceTime(5000);
-  const before = document.querySelector("#timerText").textContent;
+  const before = document.querySelector("#dotCount").textContent;
   click("#clearBtn");
   assert.ok(game.pieces.every((p) => !p.pos));
   assert.ok(game.occ.flat().every((v) => v < 0));
   assert.equal(game.state, "running");
   assert.equal(game.CLUES.length, clues);
-  assert.equal(document.querySelector("#timerText").textContent, before);
+  assert.equal(document.querySelector("#dotCount").textContent, before);
   assert.equal(clearBtn.disabled, true);
   advanceTime(30000);
-  assert.notEqual(document.querySelector("#timerText").textContent, before);
+  assert.equal(document.querySelector("#dotCount").textContent, before);
 });
 
-test("Black Squares is hidden unless enabled and its links open the normal puzzle", () => {
-  const { game, document, location } = startGame("?mode=blocked&p=4", new Map(), { blackSquares: false });
-  assert.equal(String(location.href), "https://example.test/?p=4&v=3");
-  assert.equal(document.querySelector("#switchModeBtn").hidden, true);
-  assert.equal(game.pieces.length, 9);
-  assert.ok(game.occ.flat().every((v) => v === -1));
+test("first visit shows instructions once and colour-blind mode remains available", () => {
+  const store = new Map();
+  const first = startGame("", store, { firstVisit: true });
+  assert.equal(first.document.querySelector("#overlay").classList.contains("show"), true);
+  const help = first.document.querySelector("#modal").innerHTML;
+  assert.match(help, /9 pieces/);
+  assert.match(help, /rotate/);
+  assert.match(help, /add a clue dot/);
+  assert.match(help, /example-board/);
+  first.click("#okBtn");
+  assert.equal(store.get("squaroku-help-seen-v1"), "1");
+  const later = startGame("", store, { firstVisit: true });
+  assert.equal(later.document.querySelector("#overlay").classList.contains("show"), false);
+  later.click("#cbBtn");
+  assert.equal(later.document.querySelector("#cbBtn").attributes["aria-pressed"], "true");
+  assert.equal(store.get("squaroku-colorblind"), "1");
+});
+
+test("fragment links reproduce a puzzle and old links lose version and mode parameters", () => {
+  const old = startGame("?v=2&mode=blocked&p=10");
+  const linked = startGame("#10");
+  assert.equal(old.location.href, "https://example.test/#10");
+  assert.equal(linked.location.href, old.location.href);
+  assert.equal(JSON.stringify(linked.game.ANSWER), JSON.stringify(old.game.ANSWER));
+  assert.equal(JSON.stringify(linked.game.pieces.map((p) => p.def)), JSON.stringify(old.game.pieces.map((p) => p.def)));
+  linked.click("#nextPuzzleBtn");
+  assert.equal(linked.location.href, "https://example.test/#11");
+  const invalid = startGame("#9999999999999999999999");
+  assert.match(invalid.document.body.textContent, /invalid/);
+});
+
+test("the puzzle can be shared from the menu before it is solved", async () => {
+  const session = startGame("?v=3&p=10");
+  session.click("#menuBtn");
+  await session.click("#sharePuzzleBtn");
+  assert.equal(session.getShared(), "Squaroku #10\nhttps://example.test/#10");
+  assert.equal(session.game.state, "ready");
+});
+
+test("dot results show best result per puzzle and share a link without query parameters", async () => {
+  const key = "squaroku-dot-results-v1";
+  const store = new Map([
+    ["squaroku-hide-rotation-tip", "1"],
+    ["squaroku-completed-puzzles-v1", JSON.stringify({ "classic:3:9": true })],
+  ]);
+  const first = startGame("#1", store);
+  first.click("#hintBtn");
+  first.click("#hintBtn");
+  assert.equal(first.document.querySelector("#dotCount").textContent, "2 added dots");
+  solveGame(first);
+  first.runTimeout(900);
+  assert.match(first.document.querySelector("#modal").innerHTML, /2<\/div><p class="sub">added dots/);
+  assert.match(first.document.querySelector("#modal").innerHTML, /<b>1<\/b><span>2 added dots/);
+  assert.match(first.document.querySelector("#modal").innerHTML, /1 earlier completed puzzle has no recorded dot count/);
+  await first.click("#shareBtn");
+  assert.match(first.getShared(), /Squaroku #1 ✅ 2 added dots\nhttps:\/\/example\.test\/#1/);
+
+  const replay = startGame("#1", store);
+  replay.click("#hintBtn");
+  solveGame(replay);
+  assert.equal(JSON.parse(store.get(key))["classic:3:1"], 1);
+  const worse = startGame("#1", store);
+  worse.click("#hintBtn"); worse.click("#hintBtn");
+  solveGame(worse);
+  assert.equal(JSON.parse(store.get(key))["classic:3:1"], 1);
+  const second = startGame("#2", store);
+  solveGame(second);
+  second.runTimeout(900);
+  const html = second.document.querySelector("#modal").innerHTML;
+  assert.match(html, /<b>1<\/b><span>0 added dots/);
+  assert.match(html, /<b>1<\/b><span>1 added dot/);
+});
+
+test("extra dots are capped at 18 including original clues", () => {
+  const session = startGame("#1");
+  const initial = session.game.CLUES.length;
+  for (let i = initial; i < 18; i++) session.click("#hintBtn");
+  assert.equal(session.game.CLUES.length, 18);
+  assert.equal(session.document.querySelector("#dotCount").textContent, `${18 - initial} added dots`);
+  assert.equal(session.document.querySelector("#hintBtn").disabled, true);
+  session.click("#hintBtn");
+  assert.equal(session.game.CLUES.length, 18);
+});
+
+test("stuck reminder appears after repeated non-progress moves only before adding a dot", () => {
+  const store = new Map([["squaroku-hide-rotation-tip", "1"]]);
+  const stuck = startGame("#1", store);
+  for (let i = 0; i < 8; i++) stuck.move(stuck.game.pieces[0], 0, i % 2);
+  assert.match(stuck.document.querySelector("#toast").textContent, /Stuck\? Use \+ to add a clue dot/);
+  const helped = startGame("#2", store);
+  helped.click("#hintBtn");
+  for (let i = 0; i < 8; i++) helped.move(helped.game.pieces[0], 0, i % 2);
+  assert.doesNotMatch(helped.document.querySelector("#toast").textContent, /Stuck/);
 });

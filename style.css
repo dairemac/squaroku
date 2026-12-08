@@ -175,38 +175,20 @@ h1 {
   gap: 6px;
   height: 44px;
   flex-shrink: 0;
+  justify-content: space-between;
 }
-#timerBar {
-  flex: 1;
-  min-width: 24px;
-  height: 12px;
-  background: var(--empty);
-  border-radius: 6px;
-  overflow: hidden;
-  position: relative;
-  contain: paint;
-}
-#timerFill {
-  height: 100%;
-  width: 100%;
-  background: var(--green);
-  border-radius: 6px;
-}
-#timerFill.warn { background: var(--yellow); }
-#timerFill.danger { background: var(--red); }
-#timerText {
+#dotCount {
   font-variant-numeric: tabular-nums;
-  font-weight: 800;
-  font-size: 20px;
-  min-width: 52px;
-  text-align: right;
+  font-weight: 700;
+  font-size: 13px;
+  white-space: nowrap;
+  margin-left: auto;
 }
-#timerText.danger { color: var(--red); }
 @media (max-width: 420px) {
   #timerWrap { gap: 3px; }
   #puzzleNav { gap: 0; font-size: 11px; }
   #puzzleNav button { width: 28px; }
-  #timerText { min-width: 40px; font-size: 16px; }
+  #dotCount { font-size: 12px; }
 }
 
 #play {
@@ -403,6 +385,15 @@ h1 {
 .stats div { min-width: 54px; }
 .stats b { display: block; font-size: 28px; }
 .stats span { font-size: 11px; color: var(--muted); }
+.example-board {
+  display: grid;
+  grid-template-columns: repeat(6, 12px);
+  gap: 2px;
+  justify-content: center;
+  margin: 12px auto;
+}
+.example-board i { width: 12px; height: 12px; border-radius: 2px; }
+.stats-note { font-size: 13px; color: var(--muted); }
 
 #toast {
   position: fixed;

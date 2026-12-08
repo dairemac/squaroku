@@ -2,8 +2,6 @@
 // playing the same number gets the same clues. Pieces may only be rotated, never mirrored.
 window.SQUAROKU_PUZZLE = {
   size: 6,
-  seconds: 180,
-  blackSquares: false, // set true to offer the Black Squares mode again
   clues: 5, // target clue count; fewer = harder (the generator adds more if needed for one answer)
   pieces: [
     { shape: "I", cells: [[0, 0], [0, 1], [0, 2], [0, 3]] },
