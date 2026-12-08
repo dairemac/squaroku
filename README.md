@@ -1,6 +1,6 @@
-# Squzzler
+# Squaroku
 
-Fill the 6x6 squzzle with 9 pieces. Start with 1,000 points; after 20 seconds they drain slowly, stopping at 500 after 3 minutes. There is no time limit and no losing. Extra clue dots cost points immediately, most for the first: 150, 80, 50, 30, then 10 each, up to 18 dots in total including the starting ones. Finishing always scores at least 100. Plain HTML/CSS/JS, no build step.
+Fill the 6x6 square with 9 pieces. Start with 1,000 points; after 20 seconds they drain slowly, stopping at 500 after 3 minutes. There is no time limit and no losing. Extra clue dots cost points immediately, most for the first: 150, 80, 50, 30, then 10 each, up to 18 dots in total including the starting ones. Finishing always scores at least 100. Plain HTML/CSS/JS, no build step.
 
 New puzzles vary the mix of four-square pieces. Consecutive puzzles use different mixes. Each has a numbered, shareable link: the same link always opens the same pieces, board and clues. Older links remain playable unchanged; use New Game to enter the latest series.
 

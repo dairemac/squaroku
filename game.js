@@ -1069,7 +1069,7 @@
 
   const rulesHTML = `
     <ul>
-      <li><b>Drag</b> ${BLOCKED_MODE ? "all 7 pieces onto the open squares" : "all 9 pieces onto the 6×6 squzzle"}.</li>
+      <li><b>Drag</b> ${BLOCKED_MODE ? "all 7 pieces onto the open squares" : "all 9 pieces onto the 6×6 square"}.</li>
       ${BLOCKED_MODE ? "<li><span class=\"blocked-swatch\"></span> The 8 dark striped squares are blocked and cannot be covered.</li>" : ""}
       <li><b>Clues:</b> a dot <span class="clue-swatch"></span> must be covered by the piece of the same colour. There's only one answer: work it out!</li>
       <li><b>Tap</b> a piece to rotate ↻ &nbsp; <b>Double-tap</b> to rotate ↺</li>
@@ -1095,7 +1095,7 @@
 
   function showResult() {
     openModal(
-      `<h2>Squzzled! 🎉</h2><div class="big">${score}</div><p class="sub">points</p>
+      `<h2>Solved! 🎉</h2><div class="big">${score}</div><p class="sub">points</p>
        <p class="sub">${moves} moves · ${rotations} rotations · ${hints} extra dot${hints === 1 ? "" : "s"}</p>
        ${statsHTML()}
        <button class="btn" id="shareBtn">SHARE 📤</button>
@@ -1119,7 +1119,7 @@
     const url = location.href.split("#")[0];
     const leftBlocks = Math.round((score / MAX_SCORE) * 10);
     const bar = "🟩".repeat(leftBlocks) + "⬜".repeat(10 - leftBlocks);
-    return `Squzzler${BLOCKED_MODE ? " Black Squares" : ""} #${PUZZLE_NO} ✅ ${score} points\n${bar}\n✋${moves} 🔄${rotations} ➕${hints}\n${url}`;
+    return `Squaroku${BLOCKED_MODE ? " Black Squares" : ""} #${PUZZLE_NO} ✅ ${score} points\n${bar}\n✋${moves} 🔄${rotations} ➕${hints}\n${url}`;
   }
 
   async function share() {
