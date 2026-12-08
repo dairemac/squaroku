@@ -16,7 +16,7 @@
   <meta property="og:description" content="Fill the square with 9 pieces. Can you solve it?" />
   <title>Squaroku</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'><rect width='2' height='2' fill='%236aaa64'/><rect x='2' width='2' height='2' fill='%23c9b458'/><rect y='2' width='2' height='2' fill='%233d8fd6'/><rect x='2' y='2' width='2' height='2' fill='%23e4664f'/></svg>" />
-  <link rel="stylesheet" href="style.css?v=35" />
+  <link rel="stylesheet" href="style.css?v=36" />
 </head>
 <body>
   <div id="app">
@@ -43,11 +43,11 @@
         <div class="puzzle-label"><span id="puzzleNumber"></span> <span id="puzzleStatus" hidden>Completed</span></div>
         <button id="nextPuzzleBtn" aria-label="Next puzzle">›</button>
       </nav>
-      <div id="dotCount" aria-live="polite">0 added dots</div>
       <div id="tools">
         <button class="tool-btn" id="clearBtn" aria-label="Clear board" title="Clear board" disabled><span class="tool-icon" aria-hidden="true">↺</span></button>
-        <button class="tool-btn dot" id="hintBtn" aria-label="Add a clue dot" title="Add dot"><span class="tool-icon" aria-hidden="true"><i></i><b>+</b></span></button>
+        <button class="tool-btn dot" id="hintBtn" aria-label="Add a clue dot; 0 added dots" title="Add dot"><span aria-hidden="true">+ Add dot</span><span id="dotCount" aria-hidden="true">0</span></button>
       </div>
+      <span class="visually-hidden" id="dotAnnouncement" aria-live="polite"></span>
     </div>
 
     <button class="hint-btn" id="finishedNewGameBtn" hidden>New game</button>
@@ -64,6 +64,6 @@
   <div id="toast"></div>
 
   <script src="puzzle.js?v=14"></script>
-  <script src="game.js?v=37"></script>
+  <script src="game.js?v=38"></script>
 </body>
 </html>

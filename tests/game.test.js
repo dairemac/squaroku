@@ -467,7 +467,7 @@ test("dismissing the reminder via its backdrop resumes play", () => {
   assert.equal(document.querySelector("#app").inert, false);
   advanceTime(180000);
   assert.equal(game.state, "running");
-  assert.equal(document.querySelector("#dotCount").textContent, "0 added dots");
+  assert.equal(document.querySelector("#dotCount").textContent, "0");
 });
 
 test("rotating before five pieces prevents the reminder appearing", () => {
@@ -539,7 +539,8 @@ test("a finished board offers a new game or a replay", () => {
   assert.equal(game.state, "ready");
   assert.equal(document.querySelector("#finishedNewGameBtn").hidden, true);
   assert.equal(document.querySelector("#tools").hidden, false);
-  assert.equal(document.querySelector("#dotCount").textContent, "0 added dots");
+  assert.equal(document.querySelector("#dotCount").textContent, "0");
+  assert.equal(document.querySelector("#hintBtn").attributes["aria-label"], "Add a clue dot; 0 added dots");
   for (const i of [0, 2, 3, 4]) move(game.pieces[i], 0, 0);
   assert.equal(document.querySelector("#overlay").classList.contains("show"), false);
   move(game.pieces[5], 0, 0);
@@ -668,8 +669,11 @@ test("dot results count every replay while retaining the best result and share a
   ]);
   const first = startGame("#1", store);
   first.click("#hintBtn");
+  assert.equal(first.document.querySelector("#dotAnnouncement").textContent, "1 added dot");
+  assert.equal(first.document.querySelector("#hintBtn").attributes["aria-label"], "Add a clue dot; 1 added dot");
   first.click("#hintBtn");
-  assert.equal(first.document.querySelector("#dotCount").textContent, "2 added dots");
+  assert.equal(first.document.querySelector("#dotCount").textContent, "2");
+  assert.equal(first.document.querySelector("#dotAnnouncement").textContent, "2 added dots");
   solveGame(first);
   first.runTimeout(900);
   assert.match(first.document.querySelector("#modal").innerHTML, /You used <strong class="result-dot-count">2<\/strong> added dots/);
@@ -837,8 +841,10 @@ test("extra dots are capped at 18 including original clues", () => {
   const initial = session.game.CLUES.length;
   for (let i = initial; i < 18; i++) session.click("#hintBtn");
   assert.equal(session.game.CLUES.length, 18);
-  assert.equal(session.document.querySelector("#dotCount").textContent, `${18 - initial} added dots`);
+  assert.equal(session.document.querySelector("#dotCount").textContent, String(18 - initial));
   assert.equal(session.document.querySelector("#hintBtn").disabled, true);
+  assert.match(session.document.querySelector("#hintBtn").attributes["aria-label"], /^Maximum dots reached; /);
+  assert.match(session.document.querySelector("#dotAnnouncement").textContent, /maximum dots reached$/);
   session.click("#hintBtn");
   assert.equal(session.game.CLUES.length, 18);
 });
@@ -847,7 +853,7 @@ test("stuck reminder appears after repeated non-progress moves only before addin
   const store = new Map([["squaroku-hide-rotation-tip", "1"]]);
   const stuck = startGame("#1", store);
   for (let i = 0; i < 8; i++) stuck.move(stuck.game.pieces[0], 0, i % 2);
-  assert.match(stuck.document.querySelector("#toast").textContent, /Stuck\? Use \+ to add a clue dot/);
+  assert.match(stuck.document.querySelector("#toast").textContent, /Stuck\? Use Add dot to reveal a clue/);
   const helped = startGame("#2", store);
   helped.click("#hintBtn");
   for (let i = 0; i < 8; i++) helped.move(helped.game.pieces[0], 0, i % 2);
