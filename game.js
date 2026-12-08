@@ -895,6 +895,7 @@
       const attempt = history.find((entry) => entry.id === attemptId);
       if (attempt) {
         attempt.dots = hints;
+        attempt.completedDay = localDay();
         saveAttempts(history);
       } else {
         toast("This attempt could not be recorded");
@@ -925,7 +926,8 @@
       const history = JSON.parse(raw);
       if (!Array.isArray(history) || history.some((entry) =>
         !entry || typeof entry.id !== "string" || typeof entry.puzzle !== "string"
-          || (entry.dots !== null && (!Number.isSafeInteger(entry.dots) || entry.dots < 0 || entry.dots > MAX_DOTS)))
+          || (entry.dots !== null && (!Number.isSafeInteger(entry.dots) || entry.dots < 0 || entry.dots > MAX_DOTS))
+          || (entry.completedDay !== undefined && !Number.isSafeInteger(entry.completedDay)))
           || new Set(history.map((entry) => entry.id)).size !== history.length) {
         throw new Error("Invalid attempt history");
       }
@@ -954,25 +956,33 @@
     return "Good Job";
   }
 
+  function localDay() {
+    const now = new Date();
+    return Math.floor(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86400000);
+  }
+
   function statsHTML(verdict = "") {
     const history = loadAttempts();
     if (!history) return `<p class="stats-note">Statistics are unavailable.</p>${verdict}`;
     const attempts = history.filter((entry) => entry.puzzle.startsWith(`${MODE}:${VERSION}:`));
     const counts = Array(MAX_DOTS + 1).fill(0);
-    let wins = 0, streak = 0, maxStreak = 0;
+    let wins = 0;
+    const solvedDays = new Set();
     attempts.forEach((entry) => {
-      if (entry.dots === null) {
-        streak = 0;
-      } else {
+      if (entry.dots !== null) {
         counts[entry.dots]++;
         wins++;
-        // Imported best results have no known attempt order or abandonment history.
-        if (!entry.id.startsWith("imported:")) {
-          streak++;
-          maxStreak = Math.max(maxStreak, streak);
-        }
+        if (entry.completedDay !== undefined) solvedDays.add(entry.completedDay);
       }
     });
+    const today = localDay();
+    const days = [...solvedDays].filter((day) => day <= today).sort((a, b) => a - b);
+    let run = 0, maxStreak = 0;
+    days.forEach((day, i) => {
+      run = i && day === days[i - 1] + 1 ? run + 1 : 1;
+      maxStreak = Math.max(maxStreak, run);
+    });
+    const streak = days.length && days[days.length - 1] >= today - 1 ? run : 0;
     const peak = Math.max(1, ...counts);
     const lastRow = Math.max(13, counts.findLastIndex((count) => count > 0));
     const rows = counts.slice(0, lastRow + 1).map((count, n) =>
@@ -984,8 +994,8 @@
     return `<div class="stats">
         <div><b>${attempts.length}</b><span>Played</span></div>
         <div><b>${attempts.length ? Math.round(wins / attempts.length * 100) : 0}%</b><span>Win %</span></div>
-        <div title="Consecutive completed attempts"><b>${streak}</b><span>Streak</span></div>
-        <div title="Most consecutive completed attempts"><b>${maxStreak}</b><span>Max streak</span></div>
+        <div title="Consecutive days with a solve"><b>${streak}</b><span>Daily streak</span></div>
+        <div title="Most consecutive days with a solve"><b>${maxStreak}</b><span>Max streak</span></div>
       </div>
       ${verdict}
       <h3>Added dots per solve</h3>
@@ -1158,10 +1168,10 @@
     openModal(
       `${statsHTML(`<div class="result-verdict"><h2>${resultLabel(hints)}!</h2>
        <p>You used <strong class="result-dot-count">${hints}</strong> added dot${hints === 1 ? "" : "s"}</p></div>`)}
-       <button class="btn" id="shareBtn">SHARE 📤</button>
+       <div class="result-actions"><button class="btn" id="shareBtn">SHARE 📤</button>
        <button class="btn alt" id="nextBtn">NEW GAME ▶</button>
        <button class="btn ghost" id="againBtn">PLAY AGAIN</button>
-       <button class="btn ghost" id="viewBoardBtn">VIEW PUZZLE</button>`,
+       <button class="btn ghost" id="viewBoardBtn">VIEW PUZZLE</button></div>`,
       () => {
         $("#shareBtn").onclick = share;
         $("#nextBtn").onclick = nextGame;
