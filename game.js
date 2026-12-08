@@ -571,9 +571,11 @@
 
   function updateDotButton() {
     const full = CLUES.length >= MAX_DOTS;
+    const count = `${hints} added dot${hints === 1 ? "" : "s"}`;
     hintBtn.disabled = full;
-    $("#dotCount").textContent = `${hints} added dot${hints === 1 ? "" : "s"}`;
-    hintBtn.setAttribute("aria-label", full ? "Maximum dots reached" : "Add a clue dot");
+    $("#dotCount").textContent = String(hints);
+    $("#dotAnnouncement").textContent = `${count}${full ? "; maximum dots reached" : ""}`;
+    hintBtn.setAttribute("aria-label", `${full ? "Maximum dots reached" : "Add a clue dot"}; ${count}`);
     hintBtn.title = full ? "Maximum dots reached" : "Add dot";
   }
 
@@ -756,7 +758,7 @@
       }
       if (attemptsWithoutProgress >= 6 && !overlay.classList.contains("show")) {
         dotReminderShown = true;
-        toast("Stuck? Use + to add a clue dot.");
+        toast("Stuck? Use Add dot to reveal a clue.");
       }
     }
   }
@@ -1123,7 +1125,7 @@
     <ul>
       <li><b>Drag</b> pieces onto the board. <b>Tap</b> to rotate ↻ or <b>double-tap</b> to rotate ↺.</li>
       <li>Cover each clue dot <span class="clue-swatch"></span> with the matching coloured piece. A red ✕ means the colour is wrong.</li>
-      <li>Stuck? Use <b>+</b> to add a clue dot. You can have up to ${MAX_DOTS} dots in total.</li>
+      <li>Stuck? Use <b>Add dot</b> to add a clue dot. You can have up to ${MAX_DOTS} dots in total.</li>
       <li><span class="dead-swatch"></span> Stripes mark gaps that can't be filled. Move pieces or use <b>↺</b> to clear the board.</li>
       <li>Colour-blind colours and symbols are available in the menu.</li>
     </ul>`;
