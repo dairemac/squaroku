@@ -668,9 +668,9 @@ test("dot results count every replay while retaining the best result and share a
   assert.equal(first.document.querySelector("#dotCount").textContent, "2 added dots");
   solveGame(first);
   first.runTimeout(900);
-  assert.match(first.document.querySelector("#modal").innerHTML, /2<\/div><p class="sub">added dots/);
+  assert.match(first.document.querySelector("#modal").innerHTML, /You used <strong class="result-dot-count">2<\/strong> added dots/);
   assert.match(first.document.querySelector("#modal").innerHTML, /2 added dots: 1 completions/);
-  assert.match(first.document.querySelector("#modal").innerHTML, /1 earlier completed puzzle has no recorded dot count/);
+  assert.doesNotMatch(first.document.querySelector("#modal").innerHTML, /Each finished attempt|Fewer dots is better|Squaroku #1 solved/);
   await first.click("#shareBtn");
   assert.match(first.getShared(), /Squaroku #1 ✅ 2 added dots\nSharp Thinker!\nhttps:\/\/example\.test\/#1/);
 
