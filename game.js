@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const PUZZLE = window.SQUZZLE_PUZZLE;
+  const PUZZLE = window.SQUAROKU_PUZZLE;
   const N = PUZZLE.size;
   const SECONDS = PUZZLE.seconds;
   const MAX_SCORE = 1000;
@@ -14,20 +14,37 @@
   const LATER_DOT_COST = 10;
   const DOUBLE_TAP_MS = 280;
   const DRAG_THRESHOLD = 6;
-  const CB_KEY = "squzzler-colorblind";
-  const ROTATION_TIP_KEY = "squzzler-hide-rotation-tip";
-  const MODE_HISTORY_KEY = "squzzler-mode-history-v1";
-  const COMPLETED_KEY = "squzzler-completed-puzzles-v1";
+  const CB_KEY = "squaroku-colorblind";
+  const ROTATION_TIP_KEY = "squaroku-hide-rotation-tip";
+  const MODE_HISTORY_KEY = "squaroku-mode-history-v1";
+  const COMPLETED_KEY = "squaroku-completed-puzzles-v1";
   const MAX_PUZZLE_NO = 0x100000000;
   const CURRENT_VERSION = 3;
   const QUERY = new URLSearchParams(location.search);
   // Black Squares is hidden for now; set `blackSquares: true` in puzzle.js to bring it back.
   const BLACK_SQUARES = PUZZLE.blackSquares === true;
   const BLOCKED_MODE = BLACK_SQUARES && QUERY.get("mode") === "blocked";
-  const STATS_KEY = BLOCKED_MODE ? "squzzler-blocked-stats-v1" : "squzzler-stats-v1";
+  const STATS_KEY = BLOCKED_MODE ? "squaroku-blocked-stats-v1" : "squaroku-stats-v1";
   const MODE = BLOCKED_MODE ? "blocked" : "classic";
   const AUTO_PUZZLE = !QUERY.has("p");
   const VERSION = CURRENT_VERSION;
+
+  // Keep old keys for existing tabs; copy only when the new key does not exist.
+  try {
+    for (const suffix of ["colorblind", "hide-rotation-tip", "mode-history-v1",
+      "completed-puzzles-v1", "stats-v1", "blocked-stats-v1"]) {
+      const newKey = `squaroku-${suffix}`;
+      const oldValue = localStorage.getItem(`squzzler-${suffix}`);
+      if (oldValue !== null && localStorage.getItem(newKey) === null) {
+        localStorage.setItem(newKey, oldValue);
+      }
+    }
+  } catch (error) {
+    console.warn("Could not migrate saved game data", error);
+    document.body.textContent = "Saved game data could not be migrated. Please check your browser's storage settings and reload.";
+    return;
+  }
+
   let colorblind = localStorage.getItem(CB_KEY) === "1";
   const pal = (i) => PUZZLE.palettes[colorblind ? "colorblind" : "normal"][i];
 
@@ -1219,5 +1236,5 @@
   reset();
 
   // Test hook (used by automated tests; harmless in production).
-  window.__squzzler = { get state() { return state; }, pieces, get occ() { return occ; }, get layout() { return L; }, ANSWER, CLUES, TARGET, refresh, boardCells };
+  window.__squaroku = { get state() { return state; }, pieces, get occ() { return occ; }, get layout() { return L; }, ANSWER, CLUES, TARGET, refresh, boardCells };
 })();

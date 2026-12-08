@@ -66,7 +66,7 @@ function startGame(search, store = new Map(), { blackSquares = true } = {}) {
     },
   };
   const localStorage = {
-    getItem: (key) => store.get(key) || null,
+    getItem: (key) => store.has(key) ? store.get(key) : null,
     setItem: (key, value) => store.set(key, value),
   };
   let shared;
@@ -81,12 +81,12 @@ function startGame(search, store = new Map(), { blackSquares = true } = {}) {
     clearTimeout() {}, console,
   });
   for (const file of ["puzzle.js", "game.js"]) {
-    if (file === "game.js") window.SQUZZLE_PUZZLE.blackSquares = blackSquares;
+    if (file === "game.js") window.SQUAROKU_PUZZLE.blackSquares = blackSquares;
     vm.runInContext(fs.readFileSync(path.join(__dirname, "..", file), "utf8"), context, { filename: file });
   }
   const click = (id) => document.querySelector(id).onclick();
   const move = (piece, row, col) => {
-    const game = window.__squzzler;
+    const game = window.__squaroku;
     const rect = piece.el.getBoundingClientRect();
     const cs = piece.pos ? game.layout.cell : game.layout.tcell;
     const event = (clientX, clientY) => ({
@@ -106,7 +106,7 @@ function startGame(search, store = new Map(), { blackSquares = true } = {}) {
     window.dispatch("pointerup", event);
   };
   return {
-    game: window.__squzzler, window, document, location, click, move, tap,
+    game: window.__squaroku, window, document, location, click, move, tap,
     advanceTime: (ms) => { now += ms; if (frame) { const fn = frame; frame = null; fn(); } },
     runTimeout: (delay) => timeouts.find((timer) => timer.delay === delay).fn(),
     getShared: () => shared,
@@ -251,6 +251,40 @@ function countClueSolutions(game) {
   return count;
 }
 
+test("previously saved data migrates without overwriting newer data", () => {
+  const suffixes = ["colorblind", "hide-rotation-tip", "mode-history-v1",
+    "completed-puzzles-v1", "stats-v1", "blocked-stats-v1"];
+  const store = new Map([
+    ["squzzler-colorblind", "1"],
+    ["squzzler-hide-rotation-tip", "1"],
+    ["squzzler-mode-history-v1", JSON.stringify({ mode: "classic", count: 2, prompted: 0 })],
+    ["squzzler-completed-puzzles-v1", JSON.stringify({ "classic:3:1": true })],
+    ["squzzler-stats-v1", JSON.stringify({ played: 2, wins: 2 })],
+    ["squzzler-blocked-stats-v1", JSON.stringify({ played: 1, wins: 1 })],
+  ]);
+  const first = startGame("", store);
+  assert.equal(first.location.href, "https://example.test/?v=3&p=2");
+  for (const suffix of suffixes) {
+    assert.equal(store.get(`squaroku-${suffix}`), store.get(`squzzler-${suffix}`));
+  }
+  store.set("squaroku-colorblind", "0");
+  startGame("?p=2", store);
+  assert.equal(store.get("squaroku-colorblind"), "0");
+  assert.equal(store.get("squzzler-colorblind"), "1");
+});
+
+test("storage migration failure is reported without deleting previous data", () => {
+  const store = new Map([["squzzler-colorblind", "1"]]);
+  store.set = (key, value) => {
+    if (key === "squaroku-colorblind") throw new Error("Storage unavailable");
+    return Map.prototype.set.call(store, key, value);
+  };
+  const session = startGame("?p=1", store);
+  assert.match(session.document.body.textContent, /could not be migrated/);
+  assert.equal(store.get("squzzler-colorblind"), "1");
+  assert.equal(store.has("squaroku-colorblind"), false);
+});
+
 test("legacy puzzle links are normalized to the current generation rules", () => {
   const examples = [
     "?p=1",
@@ -304,7 +338,7 @@ test("varied puzzles have reproducible piece sets and a unique clue solution", (
 
 test("legacy completion records do not count as completed current-version puzzles", () => {
   const store = new Map([
-    ["squzzler-completed-puzzles-v1", JSON.stringify({ "classic:2:1": true })],
+    ["squaroku-completed-puzzles-v1", JSON.stringify({ "classic:2:1": true })],
   ]);
   const old = startGame("?v=2&p=1", store);
   assert.equal(new URL(old.location.href).searchParams.get("v"), "3");
@@ -314,7 +348,7 @@ test("legacy completion records do not count as completed current-version puzzle
   const home = startGame("", store);
   assert.equal(home.location.href, "https://example.test/?v=3&p=1");
   assert.equal(home.document.querySelector("#puzzleStatus").hidden, true);
-  assert.deepEqual(JSON.parse(store.get("squzzler-completed-puzzles-v1")), { "classic:2:1": true });
+  assert.deepEqual(JSON.parse(store.get("squaroku-completed-puzzles-v1")), { "classic:2:1": true });
 });
 
 function solveGame(session) {
@@ -330,14 +364,14 @@ function solveGame(session) {
 }
 
 test("solved puzzle history resumes at an unsolved puzzle and supports replay and browsing", () => {
-  const store = new Map([["squzzler-hide-rotation-tip", "1"]]);
+  const store = new Map([["squaroku-hide-rotation-tip", "1"]]);
   const first = startGame("?v=3&p=1", store);
   assert.equal(first.document.querySelector("#puzzleNumber").textContent, "Puzzle #1");
   assert.equal(first.document.querySelector("#puzzleStatus").hidden, true);
   assert.equal(first.document.querySelector("#prevPuzzleBtn").disabled, true);
   solveGame(first);
   assert.equal(first.document.querySelector("#puzzleStatus").hidden, false);
-  assert.deepEqual(JSON.parse(store.get("squzzler-completed-puzzles-v1")), { "classic:3:1": true });
+  assert.deepEqual(JSON.parse(store.get("squaroku-completed-puzzles-v1")), { "classic:3:1": true });
 
   const home = startGame("", store);
   assert.equal(home.location.href, "https://example.test/?v=3&p=2");
@@ -372,12 +406,12 @@ test("browsing confirms before abandoning an active puzzle", () => {
 });
 
 test("solves in another open tab are retained and shared links include the puzzle version", async () => {
-  const store = new Map([["squzzler-hide-rotation-tip", "1"]]);
+  const store = new Map([["squaroku-hide-rotation-tip", "1"]]);
   const first = startGame("?v=3&p=1", store);
   const second = startGame("?v=3&p=2", store);
   solveGame(first);
   solveGame(second);
-  const progress = JSON.parse(store.get("squzzler-completed-puzzles-v1"));
+  const progress = JSON.parse(store.get("squaroku-completed-puzzles-v1"));
   assert.ok(progress["classic:3:1"]);
   assert.ok(progress["classic:3:2"]);
   second.runTimeout(900);
@@ -386,14 +420,14 @@ test("solves in another open tab are retained and shared links include the puzzl
 });
 
 test("legacy fingerprints migrate to identifiers and only matching numbers are marked completed", () => {
-  const store = new Map([["squzzler-hide-rotation-tip", "1"]]);
-  store.set("squzzler-completed-puzzles-v1", JSON.stringify({
+  const store = new Map([["squaroku-hide-rotation-tip", "1"]]);
+  store.set("squaroku-completed-puzzles-v1", JSON.stringify({
     "classic:3:99": "same old fingerprint",
     "blocked:1:2": "another old fingerprint",
     "classic:3:3": true,
   }));
   const first = startGame("?v=3&p=1", store);
-  assert.deepEqual(JSON.parse(store.get("squzzler-completed-puzzles-v1")), {
+  assert.deepEqual(JSON.parse(store.get("squaroku-completed-puzzles-v1")), {
     "classic:3:99": true,
     "blocked:1:2": true,
     "classic:3:3": true,
@@ -413,7 +447,7 @@ test("legacy fingerprints migrate to identifiers and only matching numbers are m
 });
 
 test("failed migration keeps old history and reports the storage error", () => {
-  const key = "squzzler-completed-puzzles-v1";
+  const key = "squaroku-completed-puzzles-v1";
   const original = JSON.stringify({ "classic:3:1": "old fingerprint" });
   const store = new Map([[key, original]]);
   store.set = (name, value) => {
@@ -428,12 +462,12 @@ test("failed migration keeps old history and reports the storage error", () => {
 
 test("invalid saved puzzle history is reported and not overwritten", () => {
   const store = new Map([
-    ["squzzler-hide-rotation-tip", "1"],
-    ["squzzler-completed-puzzles-v1", "{invalid"],
+    ["squaroku-hide-rotation-tip", "1"],
+    ["squaroku-completed-puzzles-v1", "{invalid"],
   ]);
   const session = startGame("?v=3&p=1", store);
   solveGame(session);
-  assert.equal(store.get("squzzler-completed-puzzles-v1"), "{invalid");
+  assert.equal(store.get("squaroku-completed-puzzles-v1"), "{invalid");
   assert.match(session.document.querySelector("#toast").textContent, /could not be saved/);
 });
 
@@ -526,7 +560,7 @@ test("don't show again persists across games and modes", () => {
   const first = startGame("?p=1", store);
   for (let i = 0; i < 5; i++) first.move(first.game.pieces[i], 0, 0);
   first.click("#rotationTipNever");
-  assert.equal(store.get("squzzler-hide-rotation-tip"), "1");
+  assert.equal(store.get("squaroku-hide-rotation-tip"), "1");
   const next = startGame("?mode=blocked&p=2", store);
   for (let i = 0; i < 6; i++) next.move(next.game.pieces[i], 0, 0);
   assert.equal(next.document.querySelector("#overlay").classList.contains("show"), false);
@@ -666,7 +700,7 @@ test("header help button opens instructions before and during play", () => {
 });
 
 test("mode reminders recur every ten completed games and keep the mode when declined", () => {
-  const key = "squzzler-mode-history-v1";
+  const key = "squaroku-mode-history-v1";
   const store = new Map();
   for (let count = 1; count <= 20; count++) {
     const session = startGame(`?mode=blocked&p=${count}`, store);
@@ -684,7 +718,7 @@ test("mode reminders recur every ten completed games and keep the mode when decl
 });
 
 test("trying the other mode resets reminders only when play starts", () => {
-  const key = "squzzler-mode-history-v1";
+  const key = "squaroku-mode-history-v1";
   const store = new Map([[key, JSON.stringify({ mode: "blocked", count: 10, prompted: 0 })]]);
   const reminder = startGame("?mode=blocked&p=11", store);
   reminder.click("#newGameBtn");
@@ -780,7 +814,7 @@ test("solving during the hold preserves 1000 points", () => {
 });
 
 test("winning displays, stores and shares points without overwriting legacy best time", async () => {
-  const key = "squzzler-blocked-stats-v1";
+  const key = "squaroku-blocked-stats-v1";
   const store = new Map([[key, JSON.stringify({ played: 4, wins: 3, best: 25 })]]);
   const { game, document, click, move, advanceTime, runTimeout, getShared } = startGame("?mode=blocked&p=3", store);
   click("#hintBtn");
@@ -810,7 +844,7 @@ test("winning displays, stores and shares points without overwriting legacy best
 });
 
 test("average scores include legacy zero-point losses, persist, and stay separate per mode", () => {
-  const key = "squzzler-blocked-stats-v1";
+  const key = "squaroku-blocked-stats-v1";
   const store = new Map([[key, JSON.stringify({
     played: 8, wins: 4, scoredGames: 2, totalScore: 1001,
   })]]);
