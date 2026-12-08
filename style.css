@@ -405,20 +405,23 @@ h1 {
 }
 .results-screen .stats { justify-content: space-around; gap: 8px; margin: 0 0 10px; }
 .results-screen .stats span { display: block; font-size: 12px; }
-.result-verdict { margin: 20px 0; }
-.result-verdict h2 { color: #387431; }
-.result-verdict .big { margin-bottom: 0; }
-.distribution { margin: 16px 0; }
-.distribution-row { display: flex; align-items: center; gap: 10px; margin: 5px 0; }
+.result-verdict { margin: 10px 0 12px; }
+.result-verdict h2 { color: #387431; font-size: 34px; }
+.result-verdict p { margin: 4px 0; }
+.result-dot-count { font-size: 24px; font-weight: 800; }
+.results-screen h3 { margin: 10px 0 6px; }
+.results-screen .btn { padding: 10px 20px; margin: 4px; }
+.distribution { margin: 8px 0; }
+.distribution-row { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 2px 0; }
 .dot-axis { width: 22px; text-align: right; font-size: 13px; font-weight: 700; }
-.bar-track { flex: 1; background: var(--empty); border-radius: 3px; }
+.bar-track { flex: none; width: min(75vw, calc(100% - 32px)); }
 .bar {
   min-width: 24px;
   background: #787c7e;
   color: #fff;
   border-radius: 3px;
   text-align: right;
-  padding: 3px 7px;
+  padding: 2px 7px;
   font-size: 12px;
   font-weight: 700;
 }

@@ -981,20 +981,15 @@
         <span class="dot-axis">${n}</span>
         <div class="bar-track"><div class="bar${count ? "" : " empty"}" style="width:${count / peak * 100}%"><span>${count}</span></div></div>
       </div>`).join("");
-    const unknown = Object.keys(completed).filter((key) =>
-      key.startsWith(`${MODE}:${VERSION}:`) && !attempts.some((entry) => entry.puzzle === key && entry.dots !== null)).length;
     return `<div class="stats">
         <div><b>${attempts.length}</b><span>Played</span></div>
         <div><b>${attempts.length ? Math.round(wins / attempts.length * 100) : 0}%</b><span>Win %</span></div>
-        <div><b>${streak}</b><span>Streak</span></div>
-        <div><b>${maxStreak}</b><span>Max streak</span></div>
+        <div title="Consecutive completed attempts"><b>${streak}</b><span>Streak</span></div>
+        <div title="Most consecutive completed attempts"><b>${maxStreak}</b><span>Max streak</span></div>
       </div>
-      <p class="stats-note">One completion = one streak step, not one calendar day.</p>
       ${verdict}
       <h3>Added dots per solve</h3>
-      <p class="stats-note">Fewer dots is better · ${wins} completed</p>
-      <div class="distribution" role="list" aria-label="Completions by added dots">${rows}</div>
-      <p class="stats-note">Each finished attempt counts, including replays. Earlier best results are included once; their streak history is unknown.${unknown ? ` ${unknown} earlier completed puzzle${unknown === 1 ? " has" : "s have"} no recorded dot count.` : ""}</p>`;
+      <div class="distribution" role="list" aria-label="Completions by added dots">${rows}</div>`;
   }
 
   // ---------- modals ----------
@@ -1162,8 +1157,7 @@
   function showResult() {
     openModal(
       `${statsHTML(`<div class="result-verdict"><h2>${resultLabel(hints)}!</h2>
-       <p>Squaroku #${PUZZLE_NO} solved</p>
-       <div class="big">${hints}</div><p class="sub">added dot${hints === 1 ? "" : "s"}</p></div>`)}
+       <p>You used <strong class="result-dot-count">${hints}</strong> added dot${hints === 1 ? "" : "s"}</p></div>`)}
        <button class="btn" id="shareBtn">SHARE 📤</button>
        <button class="btn alt" id="nextBtn">NEW GAME ▶</button>
        <button class="btn ghost" id="againBtn">PLAY AGAIN</button>
