@@ -6,7 +6,9 @@ Drag pieces onto the board; tap to rotate clockwise or double-tap to rotate coun
 
 How to play opens on a player's first visit and remains available from the menu and the ? button. Colour-blind mode is in the menu.
 
-The result shows how many dots were added and a breakdown of completed puzzles by added-dot count. Each puzzle appears once at its best result, so replaying can improve it. Earlier completions remain marked, but their dot counts were not recorded and cannot be reconstructed. Results and preferences are stored locally in the browser, not shared between devices.
+The full-screen results show a playful title, added dots, Played, Win %, Streak, Max streak, and a horizontal chart of completions at each dot count. Titles are Dotless Expert (0), Puzzle Pro (1), Sharp Thinker (2), Clever Solver (3), Nicely Done (4), Looking Good (5–6), Keep It Rolling (7–9), Way to Go (10–12), and Good Job (13+).
+
+Played counts attempts from the first piece interaction or added dot. Every completed attempt counts in the chart, including replays. An unfinished attempt counts as a non-win and breaks the streak. One completion is one streak step, not a calendar day. Previously stored best results are included once, but are not used to invent a streak; earlier completions with no recorded dot count remain marked separately. Results and preferences are stored locally in the browser, not shared between devices.
 
 Puzzle links use a fragment, for example `https://squaroku.com/#10`, rather than query parameters. The fragment identifies the puzzle; a link without any identifier cannot identify a particular puzzle. Old `?p=`, `?v=` and `?mode=` links are converted to the current normal puzzle. Black Squares remains hidden.
 
