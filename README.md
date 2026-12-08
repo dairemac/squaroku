@@ -2,7 +2,7 @@
 
 Fit nine pieces into the 6×6 board using as few added clue dots as possible. There is no timer or points score.
 
-Drag pieces onto the board; tap to rotate clockwise or double-tap to rotate counter-clockwise. A dot must be covered by the matching coloured piece; a red cross marks a wrong colour. Use the green Add dot button when stuck; its number shows how many dots you have added. The limit is 18 dots including the starting clues. Clear returns placed pieces to the tray without removing added dots. A reminder can appear after repeated moves without progress.
+Drag pieces onto the board; tap to rotate clockwise or double-tap to rotate counter-clockwise. A dot must be covered by the matching coloured piece; a red cross marks a wrong colour. Use Add dot when stuck; after the first dot, the button shows how many you have added and can still be tapped to add another. The limit is 18 dots including the starting clues. Clear returns placed pieces to the tray without removing added dots. A reminder can appear after repeated moves without progress.
 
 How to play opens on a player's first visit and remains available from the menu and the ? button. Colour-blind mode is in the menu.
 
