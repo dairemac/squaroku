@@ -9,7 +9,7 @@ function startGame(search, store = new Map(), { blackSquares = false, firstVisit
   if (!firstVisit && !store.has("squaroku-help-seen-v1")) store.set("squaroku-help-seen-v1", "1");
   class Element {
     constructor() {
-      this.style = { setProperty() {} };
+      this.style = { setProperty(name, value) { this[name] = String(value); } };
       this.dataset = {};
       this.children = [];
       this.listeners = {};
@@ -460,11 +460,36 @@ test("clues show a cross for wrong pieces and restore their marker when uncovere
     click("#cbBtn");
     assert.equal(clue.el.textContent, "");
     setOwner(clue.k);
-    assert.equal(clue.el.textContent, "○");
+    assert.equal(clue.el.textContent, "");
     assert.equal(clue.el.classList.contains("ok"), true);
     assert.equal(clue.el.classList.contains("bad"), false);
     click("#cbBtn");
-    assert.equal(clue.el.textContent, "○");
+    assert.equal(clue.el.textContent, "");
+  }
+});
+
+test("correct clues use the piece colour and a contrasting outline in both palettes", () => {
+  const { game, window, click } = startGame("#1");
+  const clue = game.CLUES[0];
+  for (const palette of [window.SQUAROKU_PUZZLE.palettes.normal, window.SQUAROKU_PUZZLE.palettes.colorblind]) {
+    for (let i = 0; i < palette.length; i++) {
+      clue.k = i;
+      game.occ[clue.r][clue.c] = i;
+      game.refresh();
+      assert.equal(clue.el.classList.contains("ok"), true);
+      assert.equal(clue.el.textContent, "");
+      assert.equal(clue.el.style.background, palette[i].bg);
+      const channels = palette[i].bg.slice(1).match(/../g).map((hex) => {
+        const c = parseInt(hex, 16) / 255;
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      const luminance = channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
+      const outline = clue.el.style["--clue-outline"];
+      assert.ok(outline === "#000" || outline === "#fff");
+      const contrast = outline === "#000" ? (luminance + 0.05) / 0.05 : 1.05 / (luminance + 0.05);
+      assert.ok(contrast >= 4.5, `${palette[i].bg} against ${outline}: ${contrast}`);
+    }
+    click("#cbBtn");
   }
 });
 
@@ -556,7 +581,8 @@ test("matching clue circle does not imply the piece is in its final position", (
     }
     assert.ok(placement);
     move(placement.piece, placement.row, placement.col);
-    assert.equal(placement.clue.el.textContent, "○");
+    assert.equal(placement.clue.el.textContent, "");
+    assert.equal(placement.clue.el.classList.contains("ok"), true);
     assert.equal(game.state, "running");
   }
 });

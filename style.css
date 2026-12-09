@@ -141,7 +141,7 @@ h1 {
   box-shadow: 0 0 0 2px #fff, 0 1px 3px rgba(0, 0, 0, 0.3);
   transition: transform 0.15s;
 }
-.clue.ok { background: var(--green) !important; color: #fff !important; box-shadow: 0 0 0 2px #fff, 0 1px 3px rgba(0, 0, 0, 0.3); }
+.clue.ok { box-shadow: 0 0 0 2px var(--clue-outline); }
 .clue.bad {
   background: #ad202d !important;
   color: #fff !important;
