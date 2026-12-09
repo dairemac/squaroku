@@ -694,6 +694,7 @@ test("first visit shows instructions once and colour-blind mode remains availabl
   assert.equal(first.document.querySelector("#overlay").classList.contains("show"), true);
   const help = first.document.querySelector("#modal").innerHTML;
   assert.match(help, /9 pieces/);
+  assert.doesNotMatch(help, /using as few extra dots as possible/);
   assert.match(help, /exactly one correct answer/);
   assert.match(help, /<b>Clear<\/b> to clear the board/);
   assert.match(help, /rotate/);

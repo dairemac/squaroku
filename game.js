@@ -1130,7 +1130,7 @@
     3,8,4,4,1,7, 3,4,4,1,1,1, 3,3,0,0,0,0]
     .map((i) => `<i style="background:${exampleColors[i]}"></i>`).join("");
   const rulesHTML = `
-    <p>Fit all <b>9 pieces</b> into the square, using as few extra dots as possible. Every Squaroku has <b>exactly one correct answer</b>.</p>
+    <p>Fit all <b>9 pieces</b> into the square. Every Squaroku has <b>exactly one correct answer</b>.</p>
     <div class="example-board" role="img" aria-label="Illustration of a filled six by six board">${exampleBoard}</div>
     <ul>
       <li><b>Drag</b> pieces onto the board. <b>Tap</b> to rotate ↻ or <b>double-tap</b> to rotate ↺.</li>
