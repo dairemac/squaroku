@@ -6,7 +6,7 @@ Drag pieces onto the board; tap to rotate clockwise or double-tap to rotate coun
 
 How to play opens on a player's first visit and remains available from the menu and the ? button. Colour-blind mode is in the menu.
 
-The full-screen results show a playful title, added dots, Played, Win %, Daily streak, Max streak, and a horizontal chart of completions at each dot count. Titles are Dotless Expert (0), Puzzle Pro (1), Sharp Thinker (2), Clever Solver (3), Nicely Done (4), Looking Good (5–6), Keep It Rolling (7–9), Way to Go (10–12), and Good Job (13+).
+The full-screen results show a playful title, added dots, Played, Win %, Daily streak, Max streak, and a horizontal chart of completions at each dot count. The longest bar spans 75% of the screen width. Titles are Dotless Expert (0), Puzzle Pro (1), Sharp Thinker (2), Clever Solver (3), Nicely Done (4), Looking Good (5–6), Keep It Rolling (7–9), Way to Go (10–12), and Good Job (13+).
 
 Played counts attempts from the first piece interaction or added dot. Every completed attempt counts in the chart, including replays; unfinished attempts count as non-wins. Daily streak counts consecutive local calendar days with at least one completed puzzle, and Max streak is the longest such run. Multiple solves in one day count once; the current streak expires after a missed day. Earlier completions lack dates, so daily streaks start when dated results are recorded. Previously stored best results are included once in the chart; earlier completions with no recorded dot count remain marked separately. Results and preferences are stored locally in the browser, not shared between devices.
 
