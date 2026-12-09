@@ -416,14 +416,17 @@ h1 {
 .stats-note { font-size: 13px; color: var(--muted); }
 .results-screen { padding: 0; background: #fff; }
 .results-screen .modal {
-  max-width: 580px;
+  max-width: max(580px, calc(75vw + 88px));
   min-height: 100%;
   max-height: 100%;
   border-radius: 0;
   box-shadow: none;
   padding: max(16px, env(safe-area-inset-top)) 20px max(16px, env(safe-area-inset-bottom));
 }
-.results-screen .stats { justify-content: space-around; gap: 8px; margin: 0 0 clamp(10px, 2vh, 18px); }
+@media (max-width: 360px) {
+  .results-screen .modal { padding-left: 12px; padding-right: 12px; }
+}
+.results-screen .stats { max-width: 540px; justify-content: space-around; gap: 8px; margin: 0 auto clamp(10px, 2vh, 18px); }
 .results-screen .stats span { display: block; font-size: 12px; }
 .results-screen .stats div:nth-child(4n + 1) b { color: #275f88; }
 .results-screen .stats div:nth-child(4n + 2) b { color: #276b54; }
