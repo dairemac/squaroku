@@ -110,7 +110,7 @@ function startGame(search, store = new Map(), { blackSquares = false, firstVisit
     window.dispatch("pointerup", event);
   };
   return {
-    game: window.__squaroku, window, document, location, click, move, tap,
+    game: window.__squaroku, window, document, location, localStorage, click, move, tap,
     advanceTime: (ms) => { now += ms; if (frame) { const fn = frame; frame = null; fn(); } },
     runTimeout: (delay) => timeouts.find((timer) => timer.delay === delay).fn(),
     getShared: () => shared,
@@ -347,6 +347,45 @@ test("solves in another open tab are retained and shared links use the puzzle fr
   second.runTimeout(900);
   await second.click("#shareBtn");
   assert.match(second.getShared(), /https:\/\/example\.test\/#2/);
+});
+
+test("completion changes in another tab update the badge without interrupting play", () => {
+  const store = new Map([["squaroku-hide-rotation-tip", "1"]]);
+  const active = startGame("#1", store);
+  const other = startGame("#1", store);
+  active.click("#hintBtn");
+  solveGame(other);
+  active.window.dispatch("storage", { key: "squaroku-completed-puzzles-v1", storageArea: active.localStorage });
+  assert.equal(active.document.querySelector("#puzzleStatus").hidden, false);
+  assert.equal(active.document.querySelector(".puzzle-label").title, "Puzzle #1 · Completed");
+  assert.equal(active.game.state, "running");
+  assert.equal(active.document.querySelector("#dotCount").textContent, "1");
+  store.delete("squaroku-completed-puzzles-v1");
+  active.window.dispatch("storage", { key: null, storageArea: active.localStorage });
+  assert.equal(active.document.querySelector("#puzzleStatus").hidden, true);
+  assert.equal(active.game.state, "running");
+});
+
+test("open statistics and result screens update when another tab records an attempt", () => {
+  const store = new Map([["squaroku-hide-rotation-tip", "1"]]);
+  const stats = startGame("#1", store);
+  stats.click("#statsBtn");
+  const result = startGame("#2", store);
+  solveGame(result);
+  result.runTimeout(900);
+  solveGame(startGame("#3", store));
+  for (const session of [stats, result]) {
+    session.window.dispatch("storage", { key: "squaroku-attempts-v1", storageArea: session.localStorage });
+    const updated = session.document.querySelector("#statisticsContent").innerHTML;
+    assert.match(updated, /<b>2<\/b><span>Played/);
+    assert.match(updated, /0 added dots: 2 completions/);
+  }
+  assert.match(result.document.querySelector("#statisticsContent").innerHTML, /You used/);
+  assert.equal(typeof result.document.querySelector("#againBtn").onclick, "function");
+  stats.click("#okBtn");
+  stats.document.querySelector("#statisticsContent").innerHTML = "closed";
+  stats.window.dispatch("storage", { key: "squaroku-attempts-v1", storageArea: stats.localStorage });
+  assert.equal(stats.document.querySelector("#statisticsContent").innerHTML, "closed");
 });
 
 test("legacy fingerprints migrate to identifiers and only matching numbers are marked completed", () => {
