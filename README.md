@@ -10,6 +10,8 @@ The full-screen results show a playful title, added dots, Played, Win %, Daily s
 
 Played counts attempts from the first piece interaction or added dot. Every completed attempt counts in the chart, including replays; unfinished attempts count as non-wins. Daily streak counts consecutive local calendar days with at least one completed puzzle, and Max streak is the longest such run. Multiple solves in one day count once; the current streak expires after a missed day. Earlier completions lack dates, so daily streaks start when dated results are recorded. Previously stored best results are included once in the chart; earlier completions with no recorded dot count remain marked separately. Results and preferences are stored locally in the browser, not shared between devices.
 
+Completed puzzle IDs and attempt statistics are stored in the browser's local storage for this site. Tabs on the same origin and browser profile update each other; different browsers, private sessions, devices, or site origins do not share that data.
+
 Puzzle links use a fragment, for example `https://squaroku.com/#10`, rather than query parameters. The fragment identifies the puzzle; a link without any identifier cannot identify a particular puzzle. Old `?p=`, `?v=` and `?mode=` links are converted to the current normal puzzle. Black Squares remains hidden.
 
 Browse puzzles with the arrows or use New game to find the next unsolved puzzle. Use Share puzzle in the menu at any time; sharing a result also includes its puzzle link.

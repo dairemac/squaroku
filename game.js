@@ -73,7 +73,7 @@
     }
     return value;
   }
-  const completed = loadCompleted() || {};
+  let completed = loadCompleted() || {};
   const puzzleKey = (mode, version, number) => `${mode}:${version}:${number}`;
   const isCompleted = (mode, version, number) =>
     Object.prototype.hasOwnProperty.call(completed, puzzleKey(mode, version, number));
@@ -827,9 +827,8 @@
     toolsEl.hidden = true;
     finishedNewGameBtn.hidden = false;
     const storedCompleted = loadCompleted();
-    completed[puzzleKey(MODE, VERSION, PUZZLE_NO)] = true;
     if (storedCompleted) {
-      Object.assign(completed, storedCompleted);
+      completed = storedCompleted;
       completed[puzzleKey(MODE, VERSION, PUZZLE_NO)] = true;
       try {
         localStorage.setItem(COMPLETED_KEY, JSON.stringify(completed));
@@ -838,10 +837,10 @@
         toast("Completed puzzle could not be saved");
       }
     } else {
+      completed[puzzleKey(MODE, VERSION, PUZZLE_NO)] = true;
       toast("Completed puzzle could not be saved");
     }
-    $("#puzzleStatus").hidden = false;
-    $(".puzzle-label").title = `${$("#puzzleNumber").textContent} · Completed`;
+    updatePuzzleStatus();
     recordResult();
     boardEl.classList.add("won");
     confetti();
@@ -1015,6 +1014,7 @@
   function closeModal() {
     overlay.classList.remove("show");
     overlay.classList.remove("results-screen");
+    statsView = null;
     if (resultsOpen) {
       resultsOpen = false;
       $("#app").inert = false;
@@ -1104,7 +1104,7 @@
     if (state === "running" && !window.confirm("Leave this game? Your progress will be lost.")) return;
     try {
       const latest = loadCompleted();
-      if (latest) Object.assign(completed, latest);
+      if (latest) completed = latest;
       const number = findUncompleted(MODE, PUZZLE_NO + 1);
       changeGame(MODE, number, true);
     } catch (error) {
@@ -1135,6 +1135,7 @@
   let helpOpen = false;
   let helpFocus = null;
   let resultsOpen = false;
+  let statsView = null;
   function showHelp() {
     helpOpen = true;
     helpFocus = document.activeElement;
@@ -1149,9 +1150,10 @@
   }
 
   function showStats() {
-    openModal(`<h2>Statistics</h2>${statsHTML()}<button class="btn alt" id="okBtn">CLOSE</button>`, () => {
+    openModal(`<h2>Statistics</h2><div id="statisticsContent">${statsHTML()}</div><button class="btn alt" id="okBtn">CLOSE</button>`, () => {
       $("#okBtn").onclick = closeModal;
     });
+    statsView = "stats";
     showFullScreen("Statistics");
   }
 
@@ -1167,10 +1169,14 @@
     modal.focus();
   }
 
+  function resultVerdict() {
+    return `<div class="result-verdict"><h2>${resultLabel(hints)}!</h2>
+       <p>You used <strong class="result-dot-count">${hints}</strong> added dot${hints === 1 ? "" : "s"}</p></div>`;
+  }
+
   function showResult() {
     openModal(
-      `${statsHTML(`<div class="result-verdict"><h2>${resultLabel(hints)}!</h2>
-       <p>You used <strong class="result-dot-count">${hints}</strong> added dot${hints === 1 ? "" : "s"}</p></div>`)}
+      `<div id="statisticsContent">${statsHTML(resultVerdict())}</div>
        <div class="result-actions"><button class="btn" id="shareBtn">SHARE 📤</button>
        <button class="btn alt" id="nextBtn">NEW GAME ▶</button>
        <button class="btn ghost" id="againBtn">PLAY AGAIN</button>
@@ -1186,6 +1192,7 @@
         };
       }
     );
+    statsView = "result";
     showFullScreen("Puzzle results");
   }
 
@@ -1241,9 +1248,12 @@
   const menuBtn = $("#menuBtn");
   const gameMenu = $("#gameMenu");
   $("#puzzleNumber").textContent = `Puzzle #${PUZZLE_NO}`;
-  $("#puzzleStatus").hidden = !isCompleted(MODE, VERSION, PUZZLE_NO);
-  $(".puzzle-label").title = $("#puzzleNumber").textContent
-    + ($("#puzzleStatus").hidden ? "" : " · Completed");
+  function updatePuzzleStatus() {
+    $("#puzzleStatus").hidden = state !== "won" && !isCompleted(MODE, VERSION, PUZZLE_NO);
+    $(".puzzle-label").title = $("#puzzleNumber").textContent
+      + ($("#puzzleStatus").hidden ? "" : " · Completed");
+  }
+  updatePuzzleStatus();
   $("#prevPuzzleBtn").disabled = PUZZLE_NO <= 1;
   $("#nextPuzzleBtn").disabled = PUZZLE_NO >= MAX_PUZZLE_NO;
   $("#prevPuzzleBtn").onclick = () => { if (PUZZLE_NO > 1) changeGame(MODE, PUZZLE_NO - 1); };
@@ -1287,6 +1297,19 @@
     }
     applyPalette();
   };
+  window.addEventListener("storage", (event) => {
+    if (event.storageArea !== localStorage) return;
+    if (event.key === COMPLETED_KEY || event.key === null) {
+      const latest = loadCompleted();
+      if (latest) {
+        completed = latest;
+        updatePuzzleStatus();
+      }
+    }
+    if (statsView && (event.key === ATTEMPTS_KEY || event.key === RESULTS_KEY || event.key === null)) {
+      $("#statisticsContent").innerHTML = statsHTML(statsView === "result" ? resultVerdict() : "");
+    }
+  });
   window.addEventListener("hashchange", () => location.reload());
   window.addEventListener("resize", layout);
   window.visualViewport && window.visualViewport.addEventListener("resize", () => {
