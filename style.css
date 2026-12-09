@@ -179,7 +179,7 @@ h1 {
   display: flex;
   align-items: center;
   gap: 6px;
-  height: 44px;
+  height: 60px;
   flex-shrink: 0;
   justify-content: space-between;
 }
@@ -249,14 +249,15 @@ h1 {
 #tools { display: flex; align-items: center; gap: 10px; flex-shrink: 0; margin-left: auto; }
 #tools[hidden] { display: none; }
 .tool-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-width: 80px;
   height: 44px;
   padding: 0 12px;
-  border: 2px solid var(--line);
+  border: 2px solid transparent;
   border-radius: 22px;
-  background: #fff;
-  box-shadow: 0 2px 0 var(--line);
-  color: var(--ink);
+  color: #fff;
   font-size: 13px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
@@ -264,7 +265,19 @@ h1 {
   cursor: pointer;
   transition: transform 0.08s, box-shadow 0.08s, opacity 0.2s;
 }
-.tool-btn:active:not(:disabled) { transform: translateY(2px); box-shadow: none; }
+#hintBtn { background: #205da8; border-color: #194d8b; box-shadow: 0 2px 0 #194d8b; }
+#clearBtn { background: #b52c35; border-color: #98232b; box-shadow: 0 2px 0 #98232b; }
+#hintBtn.has-count #dotCount {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #fff;
+  color: #205da8;
+}
+#tools .tool-btn:active:not(:disabled) { transform: translateY(2px); box-shadow: none; }
 .tool-btn:disabled { opacity: 0.4; cursor: default; }
 .tool-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 #finishedNewGameBtn {
