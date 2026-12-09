@@ -388,7 +388,16 @@
     const { bg, fg, sym } = pal(cl.k);
     cl.el.style.background = bg;
     cl.el.style.color = fg || "#fff";
-    cl.el.textContent = cl.el.classList.contains("bad") ? "✕" : cl.el.classList.contains("ok") ? "○" : sym || "";
+    const correct = cl.el.classList.contains("ok");
+    if (correct) {
+      const rgb = bg.slice(1).match(/../g).map((hex) => {
+        const channel = parseInt(hex, 16) / 255;
+        return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+      });
+      const luminance = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+      cl.el.style.setProperty("--clue-outline", luminance > 0.179 ? "#000" : "#fff");
+    }
+    cl.el.textContent = cl.el.classList.contains("bad") ? "✕" : correct ? "" : sym || "";
   }
 
   function applyPalette() {
@@ -1125,7 +1134,7 @@
     <div class="example-board" role="img" aria-label="Illustration of a filled six by six board">${exampleBoard}</div>
     <ul>
       <li><b>Drag</b> pieces onto the board. <b>Tap</b> to rotate ↻ or <b>double-tap</b> to rotate ↺.</li>
-      <li>Cover each clue dot <span class="clue-swatch"></span> with the matching coloured piece. A red ✕ means the colour is wrong.</li>
+      <li>Cover each clue dot <span class="clue-swatch"></span> with the matching coloured piece. An outlined circle means it matches; a red ✕ means the colour is wrong.</li>
       <li>Stuck? Use <b>Add dot</b> to add a clue dot. The button then shows how many you have added; tap it again to add another. You can have up to ${MAX_DOTS} dots in total.</li>
       <li><span class="dead-swatch"></span> Stripes mark gaps that can't be filled. Move pieces or use <b>Clear</b> to clear the board.</li>
       <li>Colour-blind colours and symbols are available in the menu.</li>
