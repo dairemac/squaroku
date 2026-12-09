@@ -573,6 +573,7 @@
     const full = CLUES.length >= MAX_DOTS;
     const count = `${hints} added dot${hints === 1 ? "" : "s"}`;
     hintBtn.disabled = full;
+    hintBtn.classList.toggle("has-count", hints > 0);
     $("#dotCount").textContent = hints ? String(hints) : "Add dot";
     $("#dotAnnouncement").textContent = `${count}${full ? "; maximum dots reached" : ""}`;
     hintBtn.setAttribute("aria-label", `${full ? "Maximum dots reached" : "Add a clue dot"}; ${count}`);
@@ -1120,13 +1121,13 @@
     3,8,4,4,1,7, 3,4,4,1,1,1, 3,3,0,0,0,0]
     .map((i) => `<i style="background:${exampleColors[i]}"></i>`).join("");
   const rulesHTML = `
-    <p>Fit all <b>9 pieces</b> into the square, using as few extra dots as possible.</p>
+    <p>Fit all <b>9 pieces</b> into the square, using as few extra dots as possible. Every Squaroku has <b>exactly one correct answer</b>.</p>
     <div class="example-board" role="img" aria-label="Illustration of a filled six by six board">${exampleBoard}</div>
     <ul>
       <li><b>Drag</b> pieces onto the board. <b>Tap</b> to rotate ↻ or <b>double-tap</b> to rotate ↺.</li>
       <li>Cover each clue dot <span class="clue-swatch"></span> with the matching coloured piece. A red ✕ means the colour is wrong.</li>
       <li>Stuck? Use <b>Add dot</b> to add a clue dot. The button then shows how many you have added; tap it again to add another. You can have up to ${MAX_DOTS} dots in total.</li>
-      <li><span class="dead-swatch"></span> Stripes mark gaps that can't be filled. Move pieces or use <b>↺</b> to clear the board.</li>
+      <li><span class="dead-swatch"></span> Stripes mark gaps that can't be filled. Move pieces or use <b>Clear</b> to clear the board.</li>
       <li>Colour-blind colours and symbols are available in the menu.</li>
     </ul>`;
 
