@@ -4,7 +4,7 @@ Fit nine pieces into the 6×6 board using as few added clue dots as possible. Ev
 
 Drag pieces onto the board; tap to rotate clockwise or double-tap to rotate counter-clockwise. A dot must be covered by the matching coloured piece; an outlined circle marks a match and a red cross marks a wrong colour. Use Add dot when stuck; after the first dot, the button shows how many you have added inside a circle and can still be tapped to add another. The limit is 18 dots including the starting clues. Clear returns placed pieces to the tray without removing added dots. A reminder can appear after repeated moves without progress.
 
-How to play opens on a player's first visit and remains available from the menu and the ? button. Colour-blind mode is in the menu.
+How to play opens every time a puzzle is opened until the player has solved 5 puzzles, then again on every 10th solve. It remains available from the menu and the ? button. Colour-blind mode is in the menu.
 
 The full-screen results show a playful title, added dots, Played, Win %, Daily streak, Max streak, and a horizontal chart of completions at each dot count. The longest bar spans 75% of the screen width. Titles are Dotless Expert (0), Puzzle Pro (1), Sharp Thinker (2), Clever Solver (3), Nicely Done (4), Looking Good (5–6), Keep It Rolling (7–9), Way to Go (10–12), and Good Job (13+).
 

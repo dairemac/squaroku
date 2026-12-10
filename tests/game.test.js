@@ -6,7 +6,6 @@ const vm = require("node:vm");
 
 // Black Squares is hidden in production but its code is kept, so tests enable it unless told otherwise.
 function startGame(search, store = new Map(), { blackSquares = false, firstVisit = false, clock = null } = {}) {
-  if (!firstVisit && !store.has("squaroku-help-seen-v1")) store.set("squaroku-help-seen-v1", "1");
   class Element {
     constructor() {
       this.style = { setProperty(name, value) { this[name] = String(value); } };
@@ -109,6 +108,7 @@ function startGame(search, store = new Map(), { blackSquares = false, firstVisit
     piece.el.dispatch("pointerdown", event);
     window.dispatch("pointerup", event);
   };
+  if (!firstVisit && document.querySelector("#overlay").classList.contains("show")) click("#okBtn");
   return {
     game: window.__squaroku, window, document, location, localStorage, click, move, tap,
     advanceTime: (ms) => { now += ms; if (frame) { const fn = frame; frame = null; fn(); } },
@@ -688,22 +688,25 @@ test("clear board returns placed pieces to the tray and keeps dots", () => {
   assert.equal(document.querySelector("#dotCount").textContent, before);
 });
 
-test("first visit shows instructions once and colour-blind mode remains available", () => {
+test("instructions open every time until 5 solves, then every 10th, and colour-blind mode stays available", () => {
   const store = new Map();
   const first = startGame("", store, { firstVisit: true });
   assert.equal(first.document.querySelector("#overlay").classList.contains("show"), true);
   const help = first.document.querySelector("#modal").innerHTML;
   assert.match(help, /9 pieces/);
-  assert.doesNotMatch(help, /using as few extra dots as possible/);
   assert.match(help, /exactly one correct answer/);
   assert.match(help, /<b>Clear<\/b> to clear the board/);
   assert.match(help, /rotate/);
   assert.match(help, /add a clue dot/);
   assert.match(help, /example-board/);
   first.click("#okBtn");
-  assert.equal(store.get("squaroku-help-seen-v1"), "1");
+  const shows = (n) => {
+    const s = new Map([["squaroku-completed-puzzles-v1", JSON.stringify(Object.fromEntries(Array.from({ length: n }, (_, i) => [`p${i}`, true])))]]);
+    return startGame("", s, { firstVisit: true }).document.querySelector("#overlay").classList.contains("show");
+  };
+  assert.deepEqual([0, 4, 5, 9, 10, 11, 20].map(shows), [true, true, false, false, true, false, true]);
   const later = startGame("", store, { firstVisit: true });
-  assert.equal(later.document.querySelector("#overlay").classList.contains("show"), false);
+  later.click("#okBtn");
   later.click("#cbBtn");
   assert.equal(later.document.querySelector("#cbBtn").attributes["aria-pressed"], "true");
   assert.equal(store.get("squaroku-colorblind"), "1");
