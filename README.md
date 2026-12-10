@@ -12,6 +12,8 @@ Played counts attempts from the first piece interaction or added dot. Every comp
 
 Completed puzzle IDs and attempt statistics are stored in the browser's local storage for this site. Tabs on the same origin and browser profile update each other; different browsers, private sessions, devices, or site origins do not share that data.
 
+Google Analytics records `puzzle_started` on the first piece interaction or added dot in an attempt, and `puzzle_completed` on each solve (including replays), with an `added_dots` parameter. `second_puzzle_started` records the first attempt at a second distinct puzzle, based on the browser's saved attempt and completion history. Analytics does not receive puzzle or attempt IDs through these events.
+
 Puzzle links use a fragment, for example `https://squaroku.com/#10`, rather than query parameters. The fragment identifies the puzzle; a link without any identifier cannot identify a particular puzzle. Old `?p=`, `?v=` and `?mode=` links are converted to the current normal puzzle. Black Squares remains hidden.
 
 Browse puzzles with the arrows or use New game to find the next unsolved puzzle. Use Share puzzle in the menu at any time; sharing a result also includes its puzzle link.
