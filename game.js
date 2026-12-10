@@ -809,12 +809,30 @@
     rotate(p, 1);
   }
 
+  function trackEvent(name, parameters = {}) {
+    if (typeof window.gtag !== "function") return;
+    try {
+      window.gtag("event", name, parameters);
+    } catch (error) {
+      console.warn("Could not send analytics event", error);
+    }
+  }
+
   function startGame() {
     state = "running";
+    trackEvent("puzzle_started");
     const history = loadAttempts();
     if (!history) return;
+    const storedCompleted = loadCompleted();
+    const key = puzzleKey(MODE, VERSION, PUZZLE_NO);
+    if (storedCompleted) {
+      const previousPuzzles = new Set([...history.map((entry) => entry.puzzle), ...Object.keys(storedCompleted)]);
+      if (previousPuzzles.size === 1 && !previousPuzzles.has(key)) {
+        trackEvent("second_puzzle_started");
+      }
+    }
     attemptId = Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(16)).join("-");
-    history.push({ id: attemptId, puzzle: puzzleKey(MODE, VERSION, PUZZLE_NO), dots: null });
+    history.push({ id: attemptId, puzzle: key, dots: null });
     saveAttempts(history);
   }
 
@@ -832,6 +850,7 @@
     }
     stopGame();
     state = "won";
+    trackEvent("puzzle_completed", { added_dots: hints });
     toolsEl.hidden = true;
     finishedNewGameBtn.hidden = false;
     const storedCompleted = loadCompleted();

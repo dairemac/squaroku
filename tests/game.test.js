@@ -293,6 +293,51 @@ function solveGame(session) {
   assert.equal(session.game.state, "won");
 }
 
+test("analytics records attempts, solves and the first second distinct puzzle", () => {
+  const store = new Map([["squaroku-hide-rotation-tip", "1"]]);
+  const events = [];
+  const startTracked = (number) => {
+    const session = startGame(`#${number}`, store);
+    session.window.gtag = (...args) => events.push(JSON.parse(JSON.stringify(args)));
+    return session;
+  };
+  const first = startTracked(7);
+  assert.deepEqual(events, []);
+  first.click("#hintBtn");
+  first.click("#hintBtn");
+  solveGame(first);
+  assert.deepEqual(events, [
+    ["event", "puzzle_started", {}],
+    ["event", "puzzle_completed", { added_dots: 2 }],
+  ]);
+  const replay = startTracked(7);
+  solveGame(replay);
+  assert.deepEqual(events.slice(2), [
+    ["event", "puzzle_started", {}],
+    ["event", "puzzle_completed", { added_dots: 0 }],
+  ]);
+  const second = startTracked(2);
+  second.tap(second.game.pieces[0]);
+  assert.deepEqual(events.slice(4), [
+    ["event", "puzzle_started", {}],
+    ["event", "second_puzzle_started", {}],
+  ]);
+  startTracked(3).click("#hintBtn");
+  assert.equal(events.filter((event) => event[1] === "second_puzzle_started").length, 1);
+});
+
+test("second puzzle analytics uses saved completion history and works without analytics", () => {
+  const store = new Map([["squaroku-completed-puzzles-v1", JSON.stringify({ "classic:3:8": true })]]);
+  const second = startGame("#3", store);
+  const events = [];
+  second.window.gtag = (...args) => events.push(args[1]);
+  second.click("#hintBtn");
+  assert.deepEqual(events, ["puzzle_started", "second_puzzle_started"]);
+  const next = startGame("#4", store);
+  next.click("#hintBtn");
+  assert.equal(next.game.state, "running");
+});
+
 test("solved puzzle history resumes at an unsolved puzzle and supports replay and browsing", () => {
   const store = new Map([["squaroku-hide-rotation-tip", "1"]]);
   const first = startGame("?v=3&p=1", store);
