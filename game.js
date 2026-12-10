@@ -15,7 +15,6 @@
   const BLOCKED_MODE = false;
   const RESULTS_KEY = "squaroku-dot-results-v1";
   const ATTEMPTS_KEY = "squaroku-attempts-v1";
-  const HELP_SEEN_KEY = "squaroku-help-seen-v1";
   const MODE = BLOCKED_MODE ? "blocked" : "classic";
   const HASH_NUMBER = location.hash ? location.hash.slice(1) : null;
   const REQUESTED_NUMBER = HASH_NUMBER || QUERY.get("p");
@@ -1051,15 +1050,6 @@
       rotationTipFocus?.focus();
       rotationTipFocus = null;
     }
-    if (showingFirstHelp) {
-      showingFirstHelp = false;
-      try {
-        localStorage.setItem(HELP_SEEN_KEY, "1");
-      } catch (error) {
-        console.warn("Could not save help preference", error);
-        toast("Help preference could not be saved");
-      }
-    }
   }
   function maybeShowRotationTip() {
     if (state !== "running" || pausedAt !== null || drag || tap.piece || rotations || rotationTipSeen
@@ -1140,7 +1130,6 @@
       <li>Colour-blind colours and symbols are available in the menu.</li>
     </ul>`;
 
-  let showingFirstHelp = false;
   let helpOpen = false;
   let helpFocus = null;
   let resultsOpen = false;
@@ -1327,15 +1316,9 @@
 
   applyPalette();
   reset();
-  try {
-    if (localStorage.getItem(HELP_SEEN_KEY) !== "1") {
-      showingFirstHelp = true;
-      showHelp();
-    }
-  } catch (error) {
-    console.warn("Could not load help preference", error);
-    showHelp();
-  }
+  // Teach new players on every open until 5 solves, then on every 10th solve.
+  const solvedCount = Object.keys(completed).length;
+  if (solvedCount < 5 || solvedCount % 10 === 0) showHelp();
 
   // Test hook (used by automated tests; harmless in production).
   window.__squaroku = { get state() { return state; }, pieces, get occ() { return occ; }, get layout() { return L; }, ANSWER, CLUES, TARGET, refresh, boardCells };
