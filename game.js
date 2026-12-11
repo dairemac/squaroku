@@ -4,6 +4,7 @@
   const PUZZLE = window.SQUAROKU_PUZZLE;
   const N = PUZZLE.size;
   const MAX_DOTS = 18; // including the puzzle's starting dots
+  const INTRO_CLUE_TARGETS = [14, 12, 10, 9, 8];
   const DOUBLE_TAP_MS = 280;
   const DRAG_THRESHOLD = 6;
   const CB_KEY = "squaroku-colorblind";
@@ -244,6 +245,14 @@
       if (clues.length <= PUZZLE.clues) break;
       const without = clues.filter((x) => x !== i);
       if (unique(without)) clues = without;
+    }
+    const introTarget = mode === "classic" ? INTRO_CLUE_TARGETS[number - 1] : undefined;
+    while (introTarget && clues.length < introTarget) {
+      const counts = Array(defs.length).fill(0);
+      clues.forEach((i) => counts[owner[i]]++);
+      const remaining = order.filter((i) => !clues.includes(i));
+      const fewest = Math.min(...remaining.map((i) => counts[owner[i]]));
+      clues.push(remaining.find((i) => counts[owner[i]] === fewest));
     }
     return { defs, blocked, blockedKeys, answer: { owner, clues, order } };
   }

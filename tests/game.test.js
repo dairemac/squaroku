@@ -266,6 +266,23 @@ test("varied puzzles have reproducible piece sets and a unique clue solution", (
   }
 });
 
+test("introductory puzzles have progressively more clues without changing their original solutions", () => {
+  const originalClues = [
+    [0, 34, 13, 15, 22], [7, 2, 28, 0, 17], [35, 20, 25, 3, 12],
+    [29, 33, 5, 12, 6], [19, 30, 2, 17, 10],
+  ];
+  for (let number = 1; number <= 5; number++) {
+    const game = startGame(`#${number}`).game;
+    assert.equal(game.CLUES.length, [14, 12, 10, 9, 8][number - 1]);
+    assert.ok(originalClues[number - 1].every((index) => game.CLUES.some((clue) => clue.i === index)));
+    assert.ok(game.CLUES.every((clue) => game.ANSWER.owner[clue.i] === clue.k));
+    assert.equal(countClueSolutions(game), 1);
+    if (number <= 3) assert.equal(new Set(game.CLUES.map((clue) => clue.k)).size, 9);
+    assert.equal(JSON.stringify(startGame(`#${number}`).game.ANSWER), JSON.stringify(game.ANSWER));
+  }
+  assert.deepEqual(Array.from(startGame("#6").game.ANSWER.clues), [13, 0, 24, 2, 21, 15]);
+});
+
 test("legacy completion records do not count as completed current-version puzzles", () => {
   const store = new Map([
     ["squaroku-completed-puzzles-v1", JSON.stringify({ "classic:2:1": true })],
@@ -832,7 +849,7 @@ test("result titles have individual levels through four dots and grouped levels 
     [4, "Nicely Done"], [5, "Looking Good"], [6, "Looking Good"], [7, "Keep It Rolling"],
     [9, "Keep It Rolling"], [10, "Way to Go"], [12, "Way to Go"], [13, "Good Job"],
   ]) {
-    const session = startGame("#1", new Map([["squaroku-hide-rotation-tip", "1"]]));
+    const session = startGame("#7", new Map([["squaroku-hide-rotation-tip", "1"]]));
     for (let i = 0; i < dots; i++) session.click("#hintBtn");
     solveGame(session);
     session.runTimeout(900);
