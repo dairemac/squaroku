@@ -245,6 +245,11 @@ h1 {
   cursor: pointer;
 }
 #difficultyWrap:focus-within .difficulty-display { outline: 2px solid var(--ink); outline-offset: 2px; }
+/* Locked from the first move until Start over; taps reach the wrapper, which explains why. */
+#difficultyWrap.locked { cursor: not-allowed; }
+#difficultySelect:disabled { pointer-events: none; }
+#difficultyWrap.locked .difficulty-display { background: #eceef0; border-color: #dcdfe2; color: #6b7075; }
+#difficultyWrap.locked .difficulty-display > span:last-child { visibility: hidden; }
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -271,6 +276,7 @@ h1 {
 @media (max-width: 340px) {
   #puzzleNav .puzzle-label { position: relative; }
   #puzzleStatus { position: absolute; top: -9px; right: 0; margin: 0; }
+  #tools #startOverBtn { width: 52px; white-space: normal; line-height: 1.1; }
 }
 
 #play {
@@ -347,7 +353,7 @@ h1 {
   transition: transform 0.08s, box-shadow 0.08s, opacity 0.2s;
 }
 #hintBtn { background: #205da8; border-color: #194d8b; box-shadow: 0 2px 0 #194d8b; }
-#clearBtn { background: #b52c35; border-color: #98232b; box-shadow: 0 2px 0 #98232b; }
+#startOverBtn { background: #b52c35; border-color: #98232b; box-shadow: 0 2px 0 #98232b; }
 #hintBtn.has-count #dotCount {
   display: inline-flex;
   align-items: center;

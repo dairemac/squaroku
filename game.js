@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "54";
+  const GAME_VERSION = "55";
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
   if (pageScript && new URL(pageScript.src, location.href).searchParams.get("v") !== GAME_VERSION) {
@@ -25,6 +25,10 @@
     medium: { label: "Medium", clues: 7, minimum: true },
     hard: { label: "Hard", clues: 5, minimum: true },
   };
+  // A dot total belongs to the easiest level that starts with no more dots than that.
+  function levelForDots(total) {
+    return Object.keys(DIFFICULTIES).find((level) => DIFFICULTIES[level].clues <= total) ?? Object.keys(DIFFICULTIES).at(-1);
+  }
   const DIFFICULTY_KEY = "squaroku-difficulty-v1";
   const DOUBLE_TAP_MS = 280;
   const DRAG_THRESHOLD = 6;
@@ -140,7 +144,9 @@
   const helpBtn = $("#helpBtn");
   const helpIconBtn = $("#helpIconBtn");
   const hintBtn = $("#hintBtn");
-  const clearBtn = $("#clearBtn");
+  const startOverBtn = $("#startOverBtn");
+  const difficultyWrap = $("#difficultyWrap");
+  const difficultySelect = $("#difficultySelect");
   const toolsEl = $("#tools");
   const finishedNewGameBtn = $("#finishedNewGameBtn");
 
@@ -583,21 +589,40 @@
   function refresh() {
     updateDead();
     updateClues();
-    clearBtn.disabled = state !== "running" || !pieces.some((p) => p.pos);
+    updateControls();
   }
 
-  // Send every placed piece back to the tray; added dots remain.
-  function clearBoard() {
+  // Added dots can bring a game into an easier level's range; it never shows as harder than chosen.
+  function currentLevel() {
+    if (CLUES.length === BASE_CLUES) return DIFFICULTY; // a puzzle may need extra starting dots
+    const levels = Object.keys(DIFFICULTIES);
+    const byDots = levelForDots(CLUES.length);
+    return levels.indexOf(byDots) < levels.indexOf(DIFFICULTY) ? byDots : DIFFICULTY;
+  }
+
+  // e.g. "Hard → Medium" when added dots moved the game into an easier level.
+  function levelText() {
+    const level = currentLevel();
+    return DIFFICULTIES[DIFFICULTY].label + (level === DIFFICULTY ? "" : ` → ${DIFFICULTIES[level].label}`);
+  }
+
+  // The level is locked from the first move until Start over, Play again or another puzzle.
+  function updateControls() {
+    const locked = state !== "ready";
+    const level = locked ? currentLevel() : DIFFICULTY;
+    startOverBtn.disabled = state !== "running";
+    difficultySelect.disabled = locked;
+    difficultySelect.value = level;
+    difficultyWrap.classList.toggle("locked", locked);
+    $("#difficultyLabel").textContent = DIFFICULTIES[level].label;
+  }
+
+  // Clear the board and added dots and unlock the level; the attempt continues, so it isn't counted as a loss.
+  function startOver() {
     if (state !== "running" || pausedAt !== null || drag) return;
-    clearShowMe();
-    pieces.forEach((p) => {
-      if (!p.pos) return;
-      lift(p);
-      p.cells = normalize(p.def.cells);
-      render(p);
-    });
-    clearHints();
-    refresh();
+    const attempt = attemptId;
+    reset();
+    attemptId = attempt;
   }
 
   // Mark empty regions that can never be filled: size not a multiple of 4,
@@ -717,10 +742,12 @@
     const cl = makeClue(cands.find((i) => dotsFor(ANSWER.owner[i]) === best));
     cl.el.classList.add("shimmer");
     setTimeout(() => cl.el.classList.remove("shimmer"), 500);
+    const levelBefore = currentLevel();
     CLUES.push(cl);
     positionClue(cl);
     hints++;
-    toast("Extra dot added");
+    const level = currentLevel();
+    toast(level === levelBefore ? "Extra dot added" : `Extra dot added · now ${DIFFICULTIES[level].label}`);
     updateDotButton();
     refresh();
     checkWin();
@@ -954,6 +981,8 @@
 
   function startGame() {
     state = "running";
+    updateControls();
+    if (attemptId) return; // after Start over
     trackEvent("puzzle_started", { difficulty: DIFFICULTY });
     const history = loadAttempts();
     if (!history) return;
@@ -1016,6 +1045,7 @@
 
   function reset() {
     stopGame();
+    state = "ready";
     attemptId = null;
     toolsEl.hidden = false;
     finishedNewGameBtn.hidden = true;
@@ -1141,10 +1171,6 @@
     const level = entry.puzzle.split(":")[2];
     return Object.hasOwn(DIFFICULTIES, level) ? DIFFICULTIES[level].clues : PUZZLE.clues;
   }
-
-  // A dot total belongs to the easiest level that starts with no more dots than that.
-  const levelForDots = (total) =>
-    Object.keys(DIFFICULTIES).find((level) => DIFFICULTIES[level].clues <= total) ?? Object.keys(DIFFICULTIES).at(-1);
 
   function statsHTML(verdict = "") {
     const history = loadAttempts();
@@ -1326,16 +1352,17 @@
     .map((i) => `<i style="background:${exampleColors[i]}"></i>`).join("");
   const rulesHTML = `
     <p>Fit all <b>9 pieces</b> into the square. Every Squaroku has <b>exactly one correct answer</b>.</p>
-    <p>Choose a difficulty above the puzzle. Easier levels have more starting dots.</p>
+    <p>Choose a difficulty above the puzzle before you start. Easier levels have more starting dots.</p>
     <p>Tap <b>?</b> at the top for a picture guide.</p>
     <div class="example-board" role="img" aria-label="Illustration of a filled six by six board">${exampleBoard}</div>
     <ul>
       <li><b>Drag</b> pieces onto the board. <b>Tap</b> to rotate ↻ or <b>double-tap</b> to rotate ↺.</li>
       <li>Cover each clue dot <span class="clue-swatch"></span> with the matching coloured piece. An outlined circle means it matches; a red ✕ means the colour is wrong.</li>
       <li>A piece can cover its dot and still be in the wrong place. If other pieces won't fit, move it.</li>
-      <li>Stuck? Use <b>Add dot</b> to add a clue dot. The button then shows how many you have added; tap it again to add another. You can have up to ${MAX_DOTS} dots in total.</li>
+      <li>Stuck? Use <b>Add dot</b> to add a clue dot. The button then shows how many you have added; tap it again to add another. Enough added dots move you to an easier level. You can have up to ${MAX_DOTS} dots in total.</li>
       <li>In Beginner, use <b>Show me</b> to see where a piece belongs.</li>
-      <li><span class="dead-swatch"></span> Stripes mark gaps that can't be filled. Move pieces or use <b>Clear</b> to clear the board.</li>
+      <li><span class="dead-swatch"></span> Stripes mark gaps that can't be filled. Move pieces to fix them.</li>
+      <li><b>Start over</b> clears the board and added dots, and lets you change the difficulty.</li>
       <li>Colour-blind colours and symbols are available in the menu.</li>
     </ul>`;
 
@@ -1564,7 +1591,7 @@
         <p>Beginner · ${showMeHints} Show me hint${showMeHints === 1 ? "" : "s"}</p></div>`;
     }
     return `<div class="result-verdict"><h2>${resultLabel(hints)}!</h2>
-       <p>${DIFFICULTIES[DIFFICULTY].label}</p>
+       <p>${levelText()}</p>
        <p>You used <strong class="result-dot-count">${hints}</strong> added dot${hints === 1 ? "" : "s"}</p></div>`;
   }
 
@@ -1581,7 +1608,6 @@
         $("#viewBoardBtn").onclick = closeModal;
         $("#againBtn").onclick = () => {
           reset();
-          state = "ready";
           closeModal();
         };
       }
@@ -1600,7 +1626,7 @@
     if (DIFFICULTY === "beginner") {
       return `Squaroku #${PUZZLE_NO} · Beginner ✅ ${showMeHints} Show me hint${showMeHints === 1 ? "" : "s"}\n${shareUrl()}`;
     }
-    return `Squaroku #${PUZZLE_NO} · ${DIFFICULTIES[DIFFICULTY].label} ✅ ${hints} added dot${hints === 1 ? "" : "s"}\n${resultLabel(hints)}!\n${shareUrl()}`;
+    return `Squaroku #${PUZZLE_NO} · ${levelText()} ✅ ${hints} added dot${hints === 1 ? "" : "s"}\n${resultLabel(hints)}!\n${shareUrl()}`;
   }
 
   async function share() {
@@ -1651,18 +1677,19 @@
   const menuBtn = $("#menuBtn");
   const gameMenu = $("#gameMenu");
   $("#puzzleNumber").textContent = `Puzzle #${PUZZLE_NO}`;
-  const difficultySelect = $("#difficultySelect");
   for (const [difficulty, options] of Object.entries(DIFFICULTIES)) {
     const option = document.createElement("option");
     option.value = difficulty;
     option.textContent = `${options.label} · ${options.clues}${options.minimum ? "+" : ""} starting dots`;
     difficultySelect.appendChild(option);
   }
-  difficultySelect.value = DIFFICULTY;
-  $("#difficultyLabel").textContent = DIFFICULTIES[DIFFICULTY].label;
   difficultySelect.onchange = () => {
-    if (difficultySelect.value !== DIFFICULTY) changeGame(MODE, PUZZLE_NO, false, difficultySelect.value);
-    difficultySelect.value = DIFFICULTY;
+    if (state === "ready" && difficultySelect.value !== DIFFICULTY) changeGame(MODE, PUZZLE_NO, false, difficultySelect.value);
+    updateControls();
+  };
+  // A disabled select ignores taps, so its wrapper explains how to unlock it.
+  difficultyWrap.onclick = () => {
+    if (state !== "ready") toast(state === "won" ? "Start a new game to change the level" : "Tap Start over to change the level");
   };
   function updatePuzzleStatus() {
     const current = state === "won" || isCompleted(MODE, VERSION, PUZZLE_NO);
@@ -1714,7 +1741,7 @@
     showGuide();
   };
   hintBtn.onclick = DIFFICULTY === "beginner" ? showMe : addDot;
-  clearBtn.onclick = clearBoard;
+  startOverBtn.onclick = startOver;
   $("#statsBtn").onclick = () => { setMenuOpen(false); showStats(); };
   $("#cbBtn").onclick = () => {
     colorblind = !colorblind;
