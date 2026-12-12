@@ -272,15 +272,18 @@ test("introductory puzzles have progressively more clues without changing their 
     [29, 33, 5, 12, 6], [19, 30, 2, 17, 10],
   ];
   for (let number = 1; number <= 5; number++) {
-    const game = startGame(`#${number}`).game;
-    assert.equal(game.CLUES.length, [14, 12, 10, 9, 8][number - 1]);
+    const session = startGame(`#${number}`);
+    const game = session.game;
+    assert.equal(session.document.querySelector("#introDots").hidden, false);
+    assert.equal(game.CLUES.length, [10, 9, 8, 7, 6][number - 1]);
     assert.ok(originalClues[number - 1].every((index) => game.CLUES.some((clue) => clue.i === index)));
     assert.ok(game.CLUES.every((clue) => game.ANSWER.owner[clue.i] === clue.k));
     assert.equal(countClueSolutions(game), 1);
-    if (number <= 3) assert.equal(new Set(game.CLUES.map((clue) => clue.k)).size, 9);
+    if (number <= 2) assert.equal(new Set(game.CLUES.map((clue) => clue.k)).size, 9);
     assert.equal(JSON.stringify(startGame(`#${number}`).game.ANSWER), JSON.stringify(game.ANSWER));
   }
   assert.deepEqual(Array.from(startGame("#6").game.ANSWER.clues), [13, 0, 24, 2, 21, 15]);
+  assert.equal(startGame("#6").document.querySelector("#introDots").hidden, true);
 });
 
 test("legacy completion records do not count as completed current-version puzzles", () => {
@@ -757,6 +760,7 @@ test("instructions open every time until 5 solves, then every 10th, and colour-b
   const help = first.document.querySelector("#modal").innerHTML;
   assert.match(help, /9 pieces/);
   assert.match(help, /exactly one correct answer/);
+  assert.match(help, /Puzzles 1–5 have extra starting dots/);
   assert.match(help, /<b>Clear<\/b> to clear the board/);
   assert.match(help, /rotate/);
   assert.match(help, /add a clue dot/);

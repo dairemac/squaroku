@@ -4,7 +4,7 @@
   const PUZZLE = window.SQUAROKU_PUZZLE;
   const N = PUZZLE.size;
   const MAX_DOTS = 18; // including the puzzle's starting dots
-  const INTRO_CLUE_TARGETS = [14, 12, 10, 9, 8];
+  const INTRO_CLUE_TARGETS = [10, 9, 8, 7, 6];
   const DOUBLE_TAP_MS = 280;
   const DRAG_THRESHOLD = 6;
   const CB_KEY = "squaroku-colorblind";
@@ -1149,6 +1149,7 @@
     .map((i) => `<i style="background:${exampleColors[i]}"></i>`).join("");
   const rulesHTML = `
     <p>Fit all <b>9 pieces</b> into the square. Every Squaroku has <b>exactly one correct answer</b>.</p>
+    <p>Puzzles 1–5 have extra starting dots to help you learn.</p>
     <div class="example-board" role="img" aria-label="Illustration of a filled six by six board">${exampleBoard}</div>
     <ul>
       <li><b>Drag</b> pieces onto the board. <b>Tap</b> to rotate ↻ or <b>double-tap</b> to rotate ↺.</li>
@@ -1274,6 +1275,7 @@
   const menuBtn = $("#menuBtn");
   const gameMenu = $("#gameMenu");
   $("#puzzleNumber").textContent = `Puzzle #${PUZZLE_NO}`;
+  $("#introDots").hidden = MODE !== "classic" || PUZZLE_NO > INTRO_CLUE_TARGETS.length;
   function updatePuzzleStatus() {
     $("#puzzleStatus").hidden = state !== "won" && !isCompleted(MODE, VERSION, PUZZLE_NO);
     $(".puzzle-label").title = $("#puzzleNumber").textContent

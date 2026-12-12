@@ -4,7 +4,7 @@ Fit nine pieces into the 6×6 board using as few added clue dots as possible. Ev
 
 Drag pieces onto the board; tap to rotate clockwise or double-tap to rotate counter-clockwise. A dot must be covered by the matching coloured piece; an outlined circle marks a match and a red cross marks a wrong colour. Use Add dot when stuck; after the first dot, the button shows how many you have added inside a circle and can still be tapped to add another. The limit is 18 dots including the starting clues. Clear returns placed pieces to the tray without removing added dots. A reminder can appear after repeated moves without progress.
 
-Puzzles 1–5 start with at least 14, 12, 10, 9 and 8 dots respectively, gradually introducing the usual difficulty from puzzle 6 onwards. The extra dots are deterministic and preserve the original answer. Earlier saved results are retained, including results earned before these extra starting dots were added.
+Puzzles 1–5 are labelled as having extra starting dots to help players learn. They start with at least 10, 9, 8, 7 and 6 dots respectively, gradually introducing the usual difficulty from puzzle 6 onwards. The extra dots are deterministic and preserve the original answer. Earlier saved results are retained, including results earned with different starting dots.
 
 How to play opens every time a puzzle is opened until the player has solved 5 puzzles, then again on every 10th solve. It remains available from the menu and the ? button. Colour-blind mode is in the menu.
 
