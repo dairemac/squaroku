@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "53";
+  const GAME_VERSION = "54";
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
   if (pageScript && new URL(pageScript.src, location.href).searchParams.get("v") !== GAME_VERSION) {
@@ -970,7 +970,7 @@
       }
     }
     attemptId = Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(16)).join("-");
-    history.push({ id: attemptId, puzzle: key, dots: null });
+    history.push({ id: attemptId, puzzle: key, dots: null, startDots: BASE_CLUES });
     saveAttempts(history);
   }
 
@@ -1099,6 +1099,7 @@
       if (!Array.isArray(history) || history.some((entry) =>
         !entry || typeof entry.id !== "string" || typeof entry.puzzle !== "string"
           || (entry.dots !== null && (!Number.isSafeInteger(entry.dots) || entry.dots < 0 || entry.dots > MAX_DOTS))
+          || (entry.startDots !== undefined && (!Number.isSafeInteger(entry.startDots) || entry.startDots < 0 || entry.startDots > MAX_DOTS))
           || (entry.showMeHints !== undefined && (!Number.isSafeInteger(entry.showMeHints) || entry.showMeHints < 0))
           || (entry.completedDay !== undefined && !Number.isSafeInteger(entry.completedDay)))
           || new Set(history.map((entry) => entry.id)).size !== history.length) {
@@ -1134,19 +1135,27 @@
     return Math.floor(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86400000);
   }
 
-  function statsHTML(verdict = "", legacy = false) {
+  // Attempts saved before starting dots were recorded use their level's count; before levels, puzzles started with the fewest.
+  function startingDots(entry) {
+    if (entry.startDots !== undefined) return entry.startDots;
+    const level = entry.puzzle.split(":")[2];
+    return Object.hasOwn(DIFFICULTIES, level) ? DIFFICULTIES[level].clues : PUZZLE.clues;
+  }
+
+  // A dot total belongs to the easiest level that starts with no more dots than that.
+  const levelForDots = (total) =>
+    Object.keys(DIFFICULTIES).find((level) => DIFFICULTIES[level].clues <= total) ?? Object.keys(DIFFICULTIES).at(-1);
+
+  function statsHTML(verdict = "") {
     const history = loadAttempts();
     if (!history) return `<p class="stats-note">Statistics are unavailable.</p>${verdict}`;
-    const prefix = `${MODE}:${VERSION}:`;
-    const attempts = history.filter((entry) => legacy
-      ? new RegExp(`^${prefix}\\d+$`).test(entry.puzzle)
-      : entry.puzzle.startsWith(`${prefix}${DIFFICULTY}:`));
+    const attempts = history.filter((entry) => entry.puzzle.startsWith(`${MODE}:${VERSION}:`));
     const counts = Array(MAX_DOTS + 1).fill(0);
     let wins = 0;
     const solvedDays = new Set();
     attempts.forEach((entry) => {
       if (entry.dots !== null) {
-        counts[entry.dots]++;
+        counts[Math.min(MAX_DOTS, startingDots(entry) + entry.dots)]++;
         wins++;
         if (entry.completedDay !== undefined) solvedDays.add(entry.completedDay);
       }
@@ -1160,12 +1169,22 @@
     });
     const streak = days.length && days[days.length - 1] >= today - 1 ? run : 0;
     const peak = Math.max(1, ...counts);
-    const lastRow = Math.max(13, counts.findLastIndex((count) => count > 0));
-    const rows = counts.slice(0, lastRow + 1).map((count, n) =>
-      `<div class="distribution-row${state === "won" && n === hints ? " current" : ""}" role="listitem"
-        aria-label="${n} added dots: ${count} completions, ${resultLabel(n)}">
+    const fewest = Math.min(...Object.values(DIFFICULTIES).map((level) => level.clues));
+    const firstSolved = counts.findIndex((count) => count > 0);
+    const current = state === "won" ? Math.min(MAX_DOTS, BASE_CLUES + hints) : null;
+    const bands = [];
+    for (let n = firstSolved < 0 ? fewest : Math.min(fewest, firstSolved); n <= MAX_DOTS; n++) {
+      const level = levelForDots(n), count = counts[n];
+      if (bands.at(-1)?.level !== level) bands.push({ level, rows: [] });
+      bands.at(-1).rows.push(`<div class="distribution-row${n === current ? " current" : ""}" role="listitem"
+        aria-label="${n} total dots, ${DIFFICULTIES[level].label}: ${count} solve${count === 1 ? "" : "s"}">
         <span class="dot-axis">${n}</span>
         <div class="bar-track"><div class="bar${count ? "" : " empty"}" style="width:${count / peak * 100}%"><span>${count}</span></div></div>
+      </div>`);
+    }
+    const chart = bands.map(({ level, rows }) => `<div class="dot-band band-${level}">
+        <div class="band-rows">${rows.join("")}</div>
+        <span class="band-name" aria-hidden="true">${DIFFICULTIES[level].label}</span>
       </div>`).join("");
     return `<div class="stats">
         <div><b>${attempts.length}</b><span>Played</span></div>
@@ -1174,8 +1193,8 @@
         <div title="Most consecutive days with a solve"><b>${maxStreak}</b><span>Max streak</span></div>
       </div>
       ${verdict}
-      ${DIFFICULTY === "beginner" && !legacy ? "" : `<h3>Added dots per solve</h3>
-      <div class="distribution" role="list" aria-label="Completions by added dots">${rows}</div>`}`;
+      <h3>Total dots per solve</h3>
+      <div class="distribution" role="list" aria-label="Solves by total dots, shaded by level">${chart}</div>`;
   }
 
   // ---------- modals ----------
@@ -1520,18 +1539,11 @@
   }
 
   function showStats() {
-    openModal(`<h2>Statistics</h2><div id="statisticsContent">${statisticsContent()}</div><button class="btn alt" id="okBtn">CLOSE</button>`, () => {
+    openModal(`<h2>Statistics</h2><div id="statisticsContent">${statsHTML()}</div><button class="btn alt" id="okBtn">CLOSE</button>`, () => {
       $("#okBtn").onclick = closeModal;
     });
     statsView = "stats";
     showFullScreen("Statistics");
-  }
-
-  function statisticsContent() {
-    const history = loadAttempts();
-    const hasLegacy = history && history.some((entry) => new RegExp(`^${MODE}:${VERSION}:\\d+$`).test(entry.puzzle));
-    return `<h3>${DIFFICULTIES[DIFFICULTY].label}</h3>${statsHTML()}`
-      + (hasLegacy ? `<h3>Before difficulty levels</h3>${statsHTML("", true)}` : "");
   }
 
   function showFullScreen(label) {
@@ -1722,7 +1734,7 @@
       }
     }
     if (statsView && (event.key === ATTEMPTS_KEY || event.key === RESULTS_KEY || event.key === null)) {
-      $("#statisticsContent").innerHTML = statsView === "result" ? statsHTML(resultVerdict()) : statisticsContent();
+      $("#statisticsContent").innerHTML = statsHTML(statsView === "result" ? resultVerdict() : "");
     }
   });
   window.addEventListener("hashchange", () => location.reload());
