@@ -4,8 +4,10 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
+const PAGE_GAME_VERSION = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8")
+  .match(/<script src="game\.js\?v=(\d+)"><\/script>/)[1];
 // Black Squares is hidden in production but its code is kept, so tests enable it unless told otherwise.
-function startGame(search, store = new Map(), { blackSquares = false, firstVisit = false, clock = null, previewStore = new Map() } = {}) {
+function startGame(search, store = new Map(), { blackSquares = false, firstVisit = false, clock = null, previewStore = new Map(), pageVersion = PAGE_GAME_VERSION } = {}) {
   class Element {
     constructor() {
       this.style = { setProperty(name, value) { this[name] = String(value); } };
@@ -51,6 +53,7 @@ function startGame(search, store = new Map(), { blackSquares = false, firstVisit
       return elements.get(selector);
     },
     createElement() { return new Element(); },
+    currentScript: { src: `https://example.test/game.js?v=${pageVersion}` },
     documentElement: new Element(),
     body: new Element(),
     addEventListener() {},
@@ -59,6 +62,7 @@ function startGame(search, store = new Map(), { blackSquares = false, firstVisit
   const window = new Element();
   window.confirm = () => true;
   const location = new URL(`https://example.test/${search}`);
+  location.replace = (url) => { location.href = String(url); };
   const history = {
     replaceState(_state, _title, url) {
       location.href = String(url);
@@ -327,6 +331,23 @@ test("difficulty selection is accessible, confirms abandonment, remembers the ch
   assert.equal(linked.getShared(), "Squaroku #3 · Medium\nhttps://example.test/?difficulty=medium#3");
   assert.equal(store.get("squaroku-difficulty-v1"), "hard");
   assert.match(startGame("?difficulty=invalid#3").document.body.textContent, /invalid/);
+});
+
+test("an older cached page with newer game code reloads the current page once instead of breaking the board", () => {
+  const gameVersion = fs.readFileSync(path.join(__dirname, "..", "game.js"), "utf8")
+    .match(/const GAME_VERSION = "(\d+)";/)[1];
+  assert.equal(PAGE_GAME_VERSION, gameVersion, "index.html must load the game.js version declared in game.js");
+  const stale = startGame("?difficulty=beginner&level-change=1#3", new Map(), { firstVisit: true, pageVersion: "50" });
+  assert.equal(stale.game, undefined);
+  const refreshUrl = `https://example.test/?difficulty=beginner&level-change=1&updated=${gameVersion}#3`;
+  assert.equal(stale.location.href, refreshUrl);
+  const refreshed = startGame(`?difficulty=beginner&level-change=1&updated=${gameVersion}#3`, new Map(), { firstVisit: true });
+  assert.equal(refreshed.location.href, "https://example.test/?difficulty=beginner#3");
+  assert.equal(refreshed.game.pieces.length, 9);
+  assert.equal(refreshed.document.querySelector("#overlay").classList.contains("show"), false);
+  const stillStale = startGame(`?difficulty=beginner&level-change=1&updated=${gameVersion}#3`, new Map(), { pageVersion: "50" });
+  assert.equal(stillStale.location.href, refreshUrl);
+  assert.match(stillStale.document.body.textContent, /updated\. Please refresh/);
 });
 
 test("beginner Show me highlights the answer, works during a drag, and records its use", async () => {

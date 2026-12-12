@@ -24,6 +24,8 @@ Browse puzzles with the arrows or use New game to find the next unsolved puzzle.
 
 Run locally: `python3 -m http.server` then open http://localhost:8000
 
+When `game.js` changes, update both `GAME_VERSION` in `game.js` and its `game.js?v=` cache buster in `index.html`. After an update, a cached older page that receives newer game code reloads once with the current page.
+
 To preview a fresh first visit, open `?first-run=1` on the site. Preview progress is isolated in the current tab, restarting the link resets the preview, and preview activity is excluded from analytics. Regular progress and preferences are unaffected.
 
 Run regression checks: `node --test tests/game.test.js`
