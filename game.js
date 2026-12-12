@@ -1,6 +1,20 @@
 (() => {
   "use strict";
 
+  const GAME_VERSION = "51";
+  // After an update, a cached older page can load newer game code; load the matching page once.
+  const pageScript = document.currentScript;
+  if (pageScript && new URL(pageScript.src, location.href).searchParams.get("v") !== GAME_VERSION) {
+    const fresh = new URL(location.href);
+    if (fresh.searchParams.get("updated") === GAME_VERSION) {
+      document.body.textContent = "Squaroku has been updated. Please refresh the page.";
+    } else {
+      fresh.searchParams.set("updated", GAME_VERSION);
+      location.replace(fresh);
+    }
+    return;
+  }
+
   const PUZZLE = window.SQUAROKU_PUZZLE;
   const N = PUZZLE.size;
   const MAX_DOTS = 18; // including the puzzle's starting dots
@@ -313,6 +327,7 @@
   canonical.searchParams.delete("v");
   canonical.searchParams.delete("mode");
   canonical.searchParams.delete("level-change");
+  canonical.searchParams.delete("updated");
   canonical.searchParams.set("difficulty", DIFFICULTY);
   if (PREVIEW) canonical.searchParams.set("first-run", "preview");
   canonical.hash = String(PUZZLE_NO);
