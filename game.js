@@ -4,7 +4,13 @@
   const PUZZLE = window.SQUAROKU_PUZZLE;
   const N = PUZZLE.size;
   const MAX_DOTS = 18; // including the puzzle's starting dots
-  const INTRO_CLUE_TARGETS = [10, 9, 8, 7, 6];
+  const DIFFICULTIES = {
+    beginner: { label: "Beginner", clues: 18 },
+    easy: { label: "Easy", clues: 9 },
+    medium: { label: "Medium", clues: 7 },
+    hard: { label: "Hard", clues: 5 },
+  };
+  const DIFFICULTY_KEY = "squaroku-difficulty-v1";
   const DOUBLE_TAP_MS = 280;
   const DRAG_THRESHOLD = 6;
   const CB_KEY = "squaroku-colorblind";
@@ -70,7 +76,12 @@
   const pal = (i) => PUZZLE.palettes[colorblind ? "colorblind" : "normal"][i];
 
   const $ = (s) => document.querySelector(s);
+  const requestedDifficulty = QUERY.get("difficulty");
+  const savedDifficulty = localStorage.getItem(DIFFICULTY_KEY);
+  const DIFFICULTY = START_PREVIEW ? "easy"
+    : requestedDifficulty || (Object.hasOwn(DIFFICULTIES, savedDifficulty) ? savedDifficulty : "easy");
   if ((QUERY.has("v") && !["1", "2", "3"].includes(QUERY.get("v")))
+      || (requestedDifficulty !== null && !Object.hasOwn(DIFFICULTIES, requestedDifficulty))
       || (!AUTO_PUZZLE && (!/^[1-9]\d*$/.test(REQUESTED_NUMBER)
         || !Number.isSafeInteger(Number(REQUESTED_NUMBER))
         || Number(REQUESTED_NUMBER) > MAX_PUZZLE_NO))) {
@@ -102,7 +113,8 @@
     return value;
   }
   let completed = loadCompleted() || {};
-  const puzzleKey = (mode, version, number) => `${mode}:${version}:${number}`;
+  const puzzleKey = (mode, version, number) => `${mode}:${version}:${DIFFICULTY}:${number}`;
+  const legacyPuzzleKey = (mode, version, number) => `${mode}:${version}:${number}`;
   const isCompleted = (mode, version, number) =>
     Object.prototype.hasOwnProperty.call(completed, puzzleKey(mode, version, number));
   const play = $("#play");
@@ -274,8 +286,8 @@
       const without = clues.filter((x) => x !== i);
       if (unique(without)) clues = without;
     }
-    const introTarget = mode === "classic" ? INTRO_CLUE_TARGETS[number - 1] : undefined;
-    while (introTarget && clues.length < introTarget) {
+    const target = DIFFICULTIES[DIFFICULTY].clues;
+    while (clues.length < target) {
       const counts = Array(defs.length).fill(0);
       clues.forEach((i) => counts[owner[i]]++);
       const remaining = order.filter((i) => !clues.includes(i));
@@ -300,6 +312,8 @@
   canonical.searchParams.delete("p");
   canonical.searchParams.delete("v");
   canonical.searchParams.delete("mode");
+  canonical.searchParams.delete("level-change");
+  canonical.searchParams.set("difficulty", DIFFICULTY);
   if (PREVIEW) canonical.searchParams.set("first-run", "preview");
   canonical.hash = String(PUZZLE_NO);
   history.replaceState(null, "", canonical);
@@ -315,6 +329,9 @@
   const touchedPieces = new Set();
   let rotationTipSeen = false;
   let hints = 0;
+  let showMeHints = 0;
+  let showMeMarkers = [];
+  let shownPiece = null;
   let attemptId = null;
   let bestFilled = 0;
   let attemptsWithoutProgress = 0;
@@ -410,6 +427,11 @@
     L = { cell, tcell, slot, gx: boardLeft + 6, gy: top + 6, boardLeft, boardTop: top, boardOuter, slots };
     pieces.forEach((p) => p !== drag?.piece && render(p));
     CLUES.forEach(positionClue);
+    showMeMarkers.forEach(({ el, i }) => {
+      el.style.left = L.gx + (i % N) * L.cell + "px";
+      el.style.top = L.gy + Math.floor(i / N) * L.cell + "px";
+      el.style.width = el.style.height = L.cell + "px";
+    });
   }
 
   function positionClue(cl) {
@@ -547,6 +569,7 @@
   // Send every placed piece back to the tray; added dots remain.
   function clearBoard() {
     if (state !== "running" || pausedAt !== null || drag) return;
+    clearShowMe();
     pieces.forEach((p) => {
       if (!p.pos) return;
       lift(p);
@@ -616,6 +639,15 @@
   }
 
   function updateDotButton() {
+    if (DIFFICULTY === "beginner") {
+      hintBtn.disabled = false;
+      hintBtn.classList.remove("has-count");
+      $("#dotCount").textContent = "Show me";
+      $("#dotAnnouncement").textContent = "";
+      hintBtn.setAttribute("aria-label", "Show me where a piece goes");
+      hintBtn.title = "Show me where a piece goes";
+      return;
+    }
     const full = CLUES.length >= MAX_DOTS;
     const count = `${hints} added dot${hints === 1 ? "" : "s"}`;
     hintBtn.disabled = full;
@@ -624,6 +656,32 @@
     $("#dotAnnouncement").textContent = `${count}${full ? "; maximum dots reached" : ""}`;
     hintBtn.setAttribute("aria-label", `${full ? "Maximum dots reached" : "Add a clue dot"}; ${count}`);
     hintBtn.title = full ? "Maximum dots reached" : "Add dot";
+  }
+
+  function clearShowMe() {
+    showMeMarkers.forEach(({ el }) => el.remove());
+    showMeMarkers = [];
+    if (shownPiece) shownPiece.el.classList.remove("show-me-piece");
+    shownPiece = null;
+  }
+
+  function showMe() {
+    if (pausedAt !== null || drag || state === "won") return;
+    if (state === "ready") startGame();
+    const piece = pieces.find((p) => !p.pos || absCells(p).some(([r, c]) => ANSWER.owner[r * N + c] !== p.i));
+    if (!piece) return;
+    clearShowMe();
+    shownPiece = piece;
+    piece.el.classList.add("show-me-piece");
+    TARGET[piece.i].forEach(([r, c]) => {
+      const el = document.createElement("div");
+      el.className = "show-me-cell";
+      play.appendChild(el);
+      showMeMarkers.push({ el, i: r * N + c });
+    });
+    showMeHints++;
+    layout();
+    toast("Place the outlined piece in the outlined squares");
   }
 
   // Reveal one more clue dot. Prefer a piece that has no dot yet and isn't already placed correctly.
@@ -794,6 +852,7 @@
     render(p);
     refresh();
     checkWin();
+    if (p === shownPiece) clearShowMe();
     maybeShowRotationTip();
     if (state === "running" && hints === 0 && !dotReminderShown) {
       const filled = filledCount();
@@ -805,7 +864,7 @@
       }
       if (attemptsWithoutProgress >= 6 && !overlay.classList.contains("show")) {
         dotReminderShown = true;
-        toast("Stuck? Use Add dot to reveal a clue.");
+        toast(DIFFICULTY === "beginner" ? "Stuck? Use Show me for a hint." : "Stuck? Use Add dot to reveal a clue.");
       }
     }
   }
@@ -858,14 +917,18 @@
 
   function startGame() {
     state = "running";
-    trackEvent("puzzle_started");
+    trackEvent("puzzle_started", { difficulty: DIFFICULTY });
     const history = loadAttempts();
     if (!history) return;
     const storedCompleted = loadCompleted();
     const key = puzzleKey(MODE, VERSION, PUZZLE_NO);
     if (storedCompleted) {
-      const previousPuzzles = new Set([...history.map((entry) => entry.puzzle), ...Object.keys(storedCompleted)]);
-      if (previousPuzzles.size === 1 && !previousPuzzles.has(key)) {
+      const identity = (puzzle) => {
+        const parts = puzzle.split(":");
+        return `${parts[0]}:${parts[1]}:${parts[parts.length - 1]}`;
+      };
+      const previousPuzzles = new Set([...history.map((entry) => identity(entry.puzzle)), ...Object.keys(storedCompleted).map(identity)]);
+      if (previousPuzzles.size === 1 && !previousPuzzles.has(identity(key))) {
         trackEvent("second_puzzle_started");
       }
     }
@@ -888,7 +951,7 @@
     }
     stopGame();
     state = "won";
-    trackEvent("puzzle_completed", { added_dots: hints });
+    trackEvent("puzzle_completed", { added_dots: hints, difficulty: DIFFICULTY, show_me_hints: showMeHints });
     toolsEl.hidden = true;
     finishedNewGameBtn.hidden = false;
     const storedCompleted = loadCompleted();
@@ -930,6 +993,8 @@
     touchedPieces.clear();
     rotationTipSeen = false;
     hints = 0;
+    showMeHints = 0;
+    clearShowMe();
     bestFilled = 0;
     attemptsWithoutProgress = 0;
     dotReminderShown = false;
@@ -962,6 +1027,7 @@
       const attempt = history.find((entry) => entry.id === attemptId);
       if (attempt) {
         attempt.dots = hints;
+        if (DIFFICULTY === "beginner") attempt.showMeHints = showMeHints;
         attempt.completedDay = localDay();
         saveAttempts(history);
       } else {
@@ -994,6 +1060,7 @@
       if (!Array.isArray(history) || history.some((entry) =>
         !entry || typeof entry.id !== "string" || typeof entry.puzzle !== "string"
           || (entry.dots !== null && (!Number.isSafeInteger(entry.dots) || entry.dots < 0 || entry.dots > MAX_DOTS))
+          || (entry.showMeHints !== undefined && (!Number.isSafeInteger(entry.showMeHints) || entry.showMeHints < 0))
           || (entry.completedDay !== undefined && !Number.isSafeInteger(entry.completedDay)))
           || new Set(history.map((entry) => entry.id)).size !== history.length) {
         throw new Error("Invalid attempt history");
@@ -1028,10 +1095,13 @@
     return Math.floor(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86400000);
   }
 
-  function statsHTML(verdict = "") {
+  function statsHTML(verdict = "", legacy = false) {
     const history = loadAttempts();
     if (!history) return `<p class="stats-note">Statistics are unavailable.</p>${verdict}`;
-    const attempts = history.filter((entry) => entry.puzzle.startsWith(`${MODE}:${VERSION}:`));
+    const prefix = `${MODE}:${VERSION}:`;
+    const attempts = history.filter((entry) => legacy
+      ? new RegExp(`^${prefix}\\d+$`).test(entry.puzzle)
+      : entry.puzzle.startsWith(`${prefix}${DIFFICULTY}:`));
     const counts = Array(MAX_DOTS + 1).fill(0);
     let wins = 0;
     const solvedDays = new Set();
@@ -1065,8 +1135,8 @@
         <div title="Most consecutive days with a solve"><b>${maxStreak}</b><span>Max streak</span></div>
       </div>
       ${verdict}
-      <h3>Added dots per solve</h3>
-      <div class="distribution" role="list" aria-label="Completions by added dots">${rows}</div>`;
+      ${DIFFICULTY === "beginner" && !legacy ? "" : `<h3>Added dots per solve</h3>
+      <div class="distribution" role="list" aria-label="Completions by added dots">${rows}</div>`}`;
   }
 
   // ---------- modals ----------
@@ -1147,12 +1217,23 @@
       }
     );
   }
-  function changeGame(mode, number, confirmed = false) {
+  function changeGame(mode, number, confirmed = false, difficulty = DIFFICULTY) {
     if (!confirmed && state === "running" && !window.confirm("Leave this game? Your progress will be lost.")) return;
+    if (difficulty !== DIFFICULTY) {
+      try {
+        localStorage.setItem(DIFFICULTY_KEY, difficulty);
+      } catch (error) {
+        console.warn("Could not save difficulty preference", error);
+        toast("Difficulty preference could not be saved");
+        return;
+      }
+    }
     const next = new URL(location.href);
     next.searchParams.delete("mode");
     next.searchParams.delete("v");
     next.searchParams.delete("p");
+    next.searchParams.set("difficulty", difficulty);
+    if (difficulty !== DIFFICULTY) next.searchParams.set("level-change", "1");
     next.hash = String(number);
     location.href = next;
   }
@@ -1178,12 +1259,13 @@
     .map((i) => `<i style="background:${exampleColors[i]}"></i>`).join("");
   const rulesHTML = `
     <p>Fit all <b>9 pieces</b> into the square. Every Squaroku has <b>exactly one correct answer</b>.</p>
-    <p>Puzzles 1–5 have extra starting dots to help you learn.</p>
+    <p>Choose a difficulty above the puzzle. Easier levels have more starting dots.</p>
     <div class="example-board" role="img" aria-label="Illustration of a filled six by six board">${exampleBoard}</div>
     <ul>
       <li><b>Drag</b> pieces onto the board. <b>Tap</b> to rotate ↻ or <b>double-tap</b> to rotate ↺.</li>
       <li>Cover each clue dot <span class="clue-swatch"></span> with the matching coloured piece. An outlined circle means it matches; a red ✕ means the colour is wrong.</li>
       <li>Stuck? Use <b>Add dot</b> to add a clue dot. The button then shows how many you have added; tap it again to add another. You can have up to ${MAX_DOTS} dots in total.</li>
+      <li>In Beginner, use <b>Show me</b> to see where a piece belongs.</li>
       <li><span class="dead-swatch"></span> Stripes mark gaps that can't be filled. Move pieces or use <b>Clear</b> to clear the board.</li>
       <li>Colour-blind colours and symbols are available in the menu.</li>
     </ul>`;
@@ -1206,11 +1288,18 @@
   }
 
   function showStats() {
-    openModal(`<h2>Statistics</h2><div id="statisticsContent">${statsHTML()}</div><button class="btn alt" id="okBtn">CLOSE</button>`, () => {
+    openModal(`<h2>Statistics</h2><div id="statisticsContent">${statisticsContent()}</div><button class="btn alt" id="okBtn">CLOSE</button>`, () => {
       $("#okBtn").onclick = closeModal;
     });
     statsView = "stats";
     showFullScreen("Statistics");
+  }
+
+  function statisticsContent() {
+    const history = loadAttempts();
+    const hasLegacy = history && history.some((entry) => new RegExp(`^${MODE}:${VERSION}:\\d+$`).test(entry.puzzle));
+    return `<h3>${DIFFICULTIES[DIFFICULTY].label}</h3>${statsHTML()}`
+      + (hasLegacy ? `<h3>Before difficulty levels</h3>${statsHTML("", true)}` : "");
   }
 
   function showFullScreen(label) {
@@ -1226,7 +1315,12 @@
   }
 
   function resultVerdict() {
+    if (DIFFICULTY === "beginner") {
+      return `<div class="result-verdict"><h2>Well done!</h2>
+        <p>Beginner · ${showMeHints} Show me hint${showMeHints === 1 ? "" : "s"}</p></div>`;
+    }
     return `<div class="result-verdict"><h2>${resultLabel(hints)}!</h2>
+       <p>${DIFFICULTIES[DIFFICULTY].label}</p>
        <p>You used <strong class="result-dot-count">${hints}</strong> added dot${hints === 1 ? "" : "s"}</p></div>`;
   }
 
@@ -1259,7 +1353,10 @@
   }
 
   function shareText() {
-    return `Squaroku #${PUZZLE_NO} ✅ ${hints} added dot${hints === 1 ? "" : "s"}\n${resultLabel(hints)}!\n${shareUrl()}`;
+    if (DIFFICULTY === "beginner") {
+      return `Squaroku #${PUZZLE_NO} · Beginner ✅ ${showMeHints} Show me hint${showMeHints === 1 ? "" : "s"}\n${shareUrl()}`;
+    }
+    return `Squaroku #${PUZZLE_NO} · ${DIFFICULTIES[DIFFICULTY].label} ✅ ${hints} added dot${hints === 1 ? "" : "s"}\n${resultLabel(hints)}!\n${shareUrl()}`;
   }
 
   async function share() {
@@ -1310,11 +1407,23 @@
   const menuBtn = $("#menuBtn");
   const gameMenu = $("#gameMenu");
   $("#puzzleNumber").textContent = `Puzzle #${PUZZLE_NO}`;
-  $("#introDots").hidden = MODE !== "classic" || PUZZLE_NO > INTRO_CLUE_TARGETS.length;
+  for (const difficulty of Object.keys(DIFFICULTIES)) {
+    const button = $(`[data-difficulty="${difficulty}"]`);
+    button.setAttribute("aria-pressed", String(difficulty === DIFFICULTY));
+    button.onclick = () => {
+      if (difficulty !== DIFFICULTY) changeGame(MODE, PUZZLE_NO, false, difficulty);
+    };
+  }
+  $("#difficultyDescription").textContent = DIFFICULTY === "beginner"
+    ? "18 starting dots · use Show me for help"
+    : `At least ${DIFFICULTIES[DIFFICULTY].clues} starting dots · add more if stuck`;
   function updatePuzzleStatus() {
-    $("#puzzleStatus").hidden = state !== "won" && !isCompleted(MODE, VERSION, PUZZLE_NO);
+    const current = state === "won" || isCompleted(MODE, VERSION, PUZZLE_NO);
+    const legacy = Object.hasOwn(completed, legacyPuzzleKey(MODE, VERSION, PUZZLE_NO));
+    $("#puzzleStatus").hidden = !current && !legacy;
+    $("#puzzleStatus").textContent = current ? "Completed" : "Completed before levels";
     $(".puzzle-label").title = $("#puzzleNumber").textContent
-      + ($("#puzzleStatus").hidden ? "" : " · Completed");
+      + ($("#puzzleStatus").hidden ? "" : ` · ${$("#puzzleStatus").textContent}`);
   }
   updatePuzzleStatus();
   $("#prevPuzzleBtn").disabled = PUZZLE_NO <= 1;
@@ -1344,12 +1453,12 @@
   $("#newGameBtn").onclick = () => { setMenuOpen(false); nextGame(); };
   $("#sharePuzzleBtn").onclick = () => {
     setMenuOpen(false);
-    return shareMessage(`Squaroku #${PUZZLE_NO}\n${shareUrl()}`, "Copied puzzle link to clipboard");
+    return shareMessage(`Squaroku #${PUZZLE_NO} · ${DIFFICULTIES[DIFFICULTY].label}\n${shareUrl()}`, "Copied puzzle link to clipboard");
   };
   finishedNewGameBtn.onclick = nextGame;
   helpBtn.onclick = () => { setMenuOpen(false); showHelp(); };
   helpIconBtn.onclick = showHelp;
-  hintBtn.onclick = addDot;
+  hintBtn.onclick = DIFFICULTY === "beginner" ? showMe : addDot;
   clearBtn.onclick = clearBoard;
   $("#statsBtn").onclick = () => { setMenuOpen(false); showStats(); };
   $("#cbBtn").onclick = () => {
@@ -1370,7 +1479,7 @@
       }
     }
     if (statsView && (event.key === ATTEMPTS_KEY || event.key === RESULTS_KEY || event.key === null)) {
-      $("#statisticsContent").innerHTML = statsHTML(statsView === "result" ? resultVerdict() : "");
+      $("#statisticsContent").innerHTML = statsView === "result" ? statsHTML(resultVerdict()) : statisticsContent();
     }
   });
   window.addEventListener("hashchange", () => location.reload());
@@ -1383,7 +1492,7 @@
   reset();
   // Teach new players on every open until 5 solves, then on every 10th solve.
   const solvedCount = Object.keys(completed).length;
-  if (solvedCount < 5 || solvedCount % 10 === 0) showHelp();
+  if (QUERY.get("level-change") !== "1" && (solvedCount < 5 || solvedCount % 10 === 0)) showHelp();
 
   // Test hook (used by automated tests; harmless in production).
   window.__squaroku = { get state() { return state; }, pieces, get occ() { return occ; }, get layout() { return L; }, ANSWER, CLUES, TARGET, refresh, boardCells };
