@@ -22,4 +22,6 @@ Browse puzzles with the arrows or use New game to find the next unsolved puzzle.
 
 Run locally: `python3 -m http.server` then open http://localhost:8000
 
+To preview a fresh first visit, open `?first-run=1` on the site. Preview progress is isolated in the current tab, restarting the link resets the preview, and preview activity is excluded from analytics. Regular progress and preferences are unaffected.
+
 Run regression checks: `node --test tests/game.test.js`

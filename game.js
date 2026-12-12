@@ -13,14 +13,42 @@
   const MAX_PUZZLE_NO = 0x100000000;
   const CURRENT_VERSION = 3;
   const QUERY = new URLSearchParams(location.search);
+  const START_PREVIEW = QUERY.get("first-run") === "1";
+  const PREVIEW = START_PREVIEW || QUERY.get("first-run") === "preview";
   const BLOCKED_MODE = false;
   const RESULTS_KEY = "squaroku-dot-results-v1";
   const ATTEMPTS_KEY = "squaroku-attempts-v1";
   const MODE = BLOCKED_MODE ? "blocked" : "classic";
   const HASH_NUMBER = location.hash ? location.hash.slice(1) : null;
-  const REQUESTED_NUMBER = HASH_NUMBER || QUERY.get("p");
+  const REQUESTED_NUMBER = START_PREVIEW ? "1" : HASH_NUMBER || QUERY.get("p");
   const AUTO_PUZZLE = REQUESTED_NUMBER === null;
   const VERSION = CURRENT_VERSION;
+
+  let localStorage;
+  try {
+    if (PREVIEW) {
+      const previewStore = window.sessionStorage;
+      const previewKey = "squaroku-first-run-preview-v1";
+      if (START_PREVIEW) previewStore.removeItem(previewKey);
+      localStorage = {
+        getItem(key) {
+          const data = JSON.parse(previewStore.getItem(previewKey) || "{}");
+          return Object.prototype.hasOwnProperty.call(data, key) ? data[key] : null;
+        },
+        setItem(key, value) {
+          const data = JSON.parse(previewStore.getItem(previewKey) || "{}");
+          data[key] = String(value);
+          previewStore.setItem(previewKey, JSON.stringify(data));
+        },
+      };
+    } else {
+      localStorage = window.localStorage;
+    }
+  } catch (error) {
+    console.warn("Could not access game storage", error);
+    document.body.textContent = "The game could not access browser storage. Please check your browser's storage settings and reload.";
+    return;
+  }
 
   // Keep old keys for existing tabs; copy only when the new key does not exist.
   try {
@@ -272,6 +300,7 @@
   canonical.searchParams.delete("p");
   canonical.searchParams.delete("v");
   canonical.searchParams.delete("mode");
+  if (PREVIEW) canonical.searchParams.set("first-run", "preview");
   canonical.hash = String(PUZZLE_NO);
   history.replaceState(null, "", canonical);
 
@@ -819,7 +848,7 @@
   }
 
   function trackEvent(name, parameters = {}) {
-    if (typeof window.gtag !== "function") return;
+    if (PREVIEW || typeof window.gtag !== "function") return;
     try {
       window.gtag("event", name, parameters);
     } catch (error) {
@@ -1223,8 +1252,14 @@
     showFullScreen("Puzzle results");
   }
 
+  function shareUrl() {
+    const url = new URL(location.href);
+    if (PREVIEW) url.searchParams.delete("first-run");
+    return url.href;
+  }
+
   function shareText() {
-    return `Squaroku #${PUZZLE_NO} ✅ ${hints} added dot${hints === 1 ? "" : "s"}\n${resultLabel(hints)}!\n${location.href}`;
+    return `Squaroku #${PUZZLE_NO} ✅ ${hints} added dot${hints === 1 ? "" : "s"}\n${resultLabel(hints)}!\n${shareUrl()}`;
   }
 
   async function share() {
@@ -1309,7 +1344,7 @@
   $("#newGameBtn").onclick = () => { setMenuOpen(false); nextGame(); };
   $("#sharePuzzleBtn").onclick = () => {
     setMenuOpen(false);
-    return shareMessage(`Squaroku #${PUZZLE_NO}\n${location.href}`, "Copied puzzle link to clipboard");
+    return shareMessage(`Squaroku #${PUZZLE_NO}\n${shareUrl()}`, "Copied puzzle link to clipboard");
   };
   finishedNewGameBtn.onclick = nextGame;
   helpBtn.onclick = () => { setMenuOpen(false); showHelp(); };
