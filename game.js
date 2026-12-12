@@ -1407,16 +1407,19 @@
   const menuBtn = $("#menuBtn");
   const gameMenu = $("#gameMenu");
   $("#puzzleNumber").textContent = `Puzzle #${PUZZLE_NO}`;
-  for (const difficulty of Object.keys(DIFFICULTIES)) {
-    const button = $(`[data-difficulty="${difficulty}"]`);
-    button.setAttribute("aria-pressed", String(difficulty === DIFFICULTY));
-    button.onclick = () => {
-      if (difficulty !== DIFFICULTY) changeGame(MODE, PUZZLE_NO, false, difficulty);
-    };
+  const difficultySelect = $("#difficultySelect");
+  for (const [difficulty, options] of Object.entries(DIFFICULTIES)) {
+    const option = document.createElement("option");
+    option.value = difficulty;
+    option.textContent = `${options.label} · ${options.clues}${difficulty === "beginner" ? "" : "+"} starting dots`;
+    difficultySelect.appendChild(option);
   }
-  $("#difficultyDescription").textContent = DIFFICULTY === "beginner"
-    ? "18 starting dots · use Show me for help"
-    : `At least ${DIFFICULTIES[DIFFICULTY].clues} starting dots · add more if stuck`;
+  difficultySelect.value = DIFFICULTY;
+  $("#difficultyLabel").textContent = DIFFICULTIES[DIFFICULTY].label;
+  difficultySelect.onchange = () => {
+    if (difficultySelect.value !== DIFFICULTY) changeGame(MODE, PUZZLE_NO, false, difficultySelect.value);
+    difficultySelect.value = DIFFICULTY;
+  };
   function updatePuzzleStatus() {
     const current = state === "won" || isCompleted(MODE, VERSION, PUZZLE_NO);
     const legacy = Object.hasOwn(completed, legacyPuzzleKey(MODE, VERSION, PUZZLE_NO));

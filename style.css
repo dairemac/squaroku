@@ -184,33 +184,36 @@ h1 {
   justify-content: space-between;
 }
 #difficultyWrap {
+  position: relative;
   flex-shrink: 0;
-  width: 100%;
-  max-width: 440px;
-  text-align: center;
+  width: 92px;
+  height: 44px;
 }
-#difficultyButtons { display: flex; gap: 4px; }
-#difficultyButtons button {
-  flex: 1;
-  min-width: 0;
-  min-height: 36px;
-  padding: 4px 2px;
+.difficulty-display {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  width: 100%;
+  height: 100%;
+  padding: 0 8px;
   border: 1px solid var(--line);
   border-radius: 6px;
   background: #fff;
   color: var(--ink);
-  font: inherit;
   font-size: 13px;
   font-weight: 700;
+  pointer-events: none;
+}
+#difficultySelect {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
   cursor: pointer;
 }
-#difficultyButtons button[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
-#difficultyButtons button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-#difficultyDescription {
-  margin: 4px 0;
-  color: var(--muted);
-  font-size: 12px;
-}
+#difficultyWrap:focus-within .difficulty-display { outline: 2px solid var(--ink); outline-offset: 2px; }
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -225,7 +228,18 @@ h1 {
 @media (max-width: 420px) {
   #timerWrap { gap: 3px; }
   #puzzleNav { gap: 0; font-size: 11px; }
-  #puzzleNav button { width: 28px; }
+  #puzzleNav button { width: 22px; }
+  #puzzleStatus { font-size: 0; }
+  #puzzleStatus::after { content: "✓"; font-size: 11px; }
+  #difficultyWrap { width: 76px; }
+  .difficulty-display { padding: 0 5px; font-size: 12px; }
+  #timerWrap #tools { gap: 4px; }
+  #tools .tool-btn { min-width: 48px; padding: 0 6px; font-size: 12px; }
+  #tools #hintBtn { min-width: 64px; }
+}
+@media (max-width: 340px) {
+  #puzzleNav .puzzle-label { position: relative; }
+  #puzzleStatus { position: absolute; top: -9px; right: 0; margin: 0; }
 }
 
 #play {

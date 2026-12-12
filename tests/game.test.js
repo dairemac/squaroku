@@ -297,15 +297,25 @@ test("difficulty levels add deterministic clues without changing the original so
 test("difficulty selection is accessible, confirms abandonment, remembers the choice, and links override it", async () => {
   const store = new Map([["squaroku-hide-rotation-tip", "1"]]);
   const session = startGame("#3", store);
-  assert.equal(session.document.querySelector('[data-difficulty="easy"]').attributes["aria-pressed"], "true");
-  assert.equal(session.document.querySelector('[data-difficulty="hard"]').attributes["aria-pressed"], "false");
+  const selector = session.document.querySelector("#difficultySelect");
+  assert.equal(selector.value, "easy");
+  assert.equal(session.document.querySelector("#difficultyLabel").textContent, "Easy");
+  assert.deepEqual(selector.children.map((option) => [option.value, option.textContent]), [
+    ["beginner", "Beginner · 18 starting dots"],
+    ["easy", "Easy · 9+ starting dots"],
+    ["medium", "Medium · 7+ starting dots"],
+    ["hard", "Hard · 5+ starting dots"],
+  ]);
+  const select = (value) => { selector.value = value; selector.onchange(); };
   session.tap(session.game.pieces[0]);
   session.window.confirm = () => false;
-  session.click('[data-difficulty="hard"]');
+  select("hard");
   assert.equal(session.location.href, "https://example.test/?difficulty=easy#3");
+  assert.equal(selector.value, "easy");
+  assert.equal(session.document.querySelector("#difficultyLabel").textContent, "Easy");
   assert.equal(store.has("squaroku-difficulty-v1"), false);
   session.window.confirm = () => true;
-  session.click('[data-difficulty="hard"]');
+  select("hard");
   assert.equal(session.location.href, "https://example.test/?difficulty=hard&level-change=1#3");
   assert.equal(store.get("squaroku-difficulty-v1"), "hard");
   const switched = startGame("?difficulty=hard&level-change=1#3", store, { firstVisit: true });
