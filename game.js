@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "51";
+  const GAME_VERSION = "52";
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
   if (pageScript && new URL(pageScript.src, location.href).searchParams.get("v") !== GAME_VERSION) {
@@ -18,11 +18,12 @@
   const PUZZLE = window.SQUAROKU_PUZZLE;
   const N = PUZZLE.size;
   const MAX_DOTS = 18; // including the puzzle's starting dots
+  // "minimum": some puzzles need more starting dots than this to have one answer.
   const DIFFICULTIES = {
     beginner: { label: "Beginner", clues: 18 },
-    easy: { label: "Easy", clues: 9 },
-    medium: { label: "Medium", clues: 7 },
-    hard: { label: "Hard", clues: 5 },
+    easy: { label: "Easy", clues: 14 },
+    medium: { label: "Medium", clues: 7, minimum: true },
+    hard: { label: "Hard", clues: 5, minimum: true },
   };
   const DIFFICULTY_KEY = "squaroku-difficulty-v1";
   const DOUBLE_TAP_MS = 280;
@@ -351,6 +352,7 @@
   let bestFilled = 0;
   let attemptsWithoutProgress = 0;
   let dotReminderShown = false;
+  let wrongPlaceTipShown = false;
   let L = {}; // layout metrics
   let drag = null;
   let tap = { piece: null, t: 0, timer: 0 };
@@ -458,19 +460,22 @@
     s.top = L.gy + cl.r * L.cell + (L.cell - m) / 2 + "px";
   }
 
+  // Ring colour for a matched dot: black on light pieces, white on dark ones.
+  function clueOutline(bg) {
+    const rgb = bg.slice(1).match(/../g).map((hex) => {
+      const channel = parseInt(hex, 16) / 255;
+      return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+    });
+    const luminance = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+    return luminance > 0.179 ? "#000" : "#fff";
+  }
+
   function paintClue(cl) {
     const { bg, fg, sym } = pal(cl.k);
     cl.el.style.background = bg;
     cl.el.style.color = fg || "#fff";
     const correct = cl.el.classList.contains("ok");
-    if (correct) {
-      const rgb = bg.slice(1).match(/../g).map((hex) => {
-        const channel = parseInt(hex, 16) / 255;
-        return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
-      });
-      const luminance = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
-      cl.el.style.setProperty("--clue-outline", luminance > 0.179 ? "#000" : "#fff");
-    }
+    if (correct) cl.el.style.setProperty("--clue-outline", clueOutline(bg));
     cl.el.textContent = cl.el.classList.contains("bad") ? "✕" : correct ? "" : sym || "";
   }
 
@@ -869,19 +874,34 @@
     checkWin();
     if (p === shownPiece) clearShowMe();
     maybeShowRotationTip();
-    if (state === "running" && hints === 0 && !dotReminderShown) {
-      const filled = filledCount();
-      if (filled > bestFilled) {
-        bestFilled = filled;
-        attemptsWithoutProgress = 0;
-      } else {
-        attemptsWithoutProgress++;
-      }
-      if (attemptsWithoutProgress >= 6 && !overlay.classList.contains("show")) {
-        dotReminderShown = true;
-        toast(DIFFICULTY === "beginner" ? "Stuck? Use Show me for a hint." : "Stuck? Use Add dot to reveal a clue.");
-      }
+    if (state !== "running") return;
+    const filled = filledCount();
+    if (filled > bestFilled) {
+      bestFilled = filled;
+      attemptsWithoutProgress = 0;
+    } else {
+      attemptsWithoutProgress++;
     }
+    if (maybeShowWrongPlaceTip()) return;
+    if (hints === 0 && !dotReminderShown && attemptsWithoutProgress >= 6 && !overlay.classList.contains("show")) {
+      dotReminderShown = true;
+      toast(DIFFICULTY === "beginner" ? "Stuck? Use Show me for a hint." : "Stuck? Use Add dot to reveal a clue.");
+    }
+  }
+
+  // New players often trust a matched dot. Once per game, when they seem stuck and a piece
+  // sits on its own dot in the wrong place, explain that a matched dot isn't enough.
+  function maybeShowWrongPlaceTip() {
+    if (wrongPlaceTipShown || state !== "running" || pausedAt !== null || drag
+        || overlay.classList.contains("show") || Object.keys(completed).length >= 5) return false;
+    const stuck = attemptsWithoutProgress >= 3 || boardCells.flat().some((d) => d.classList.contains("dead"));
+    const misplaced = pieces.some((p) => p.pos && CLUES.some((cl) => cl.k === p.i && occ[cl.r][cl.c] === p.i)
+      && absCells(p).some(([r, c]) => ANSWER.owner[r * N + c] !== p.i));
+    if (!stuck || !misplaced) return false;
+    wrongPlaceTipShown = true;
+    attemptsWithoutProgress = 0; // give the tip a chance before suggesting an added dot
+    toast("A piece can cover its dot and still be in the wrong place. Try moving it.", 5000);
+    return true;
   }
 
   function onPointerCancel(e) {
@@ -901,6 +921,7 @@
       tap.piece = null;
       rotate(p, -1);
       maybeShowRotationTip();
+      maybeShowWrongPlaceTip();
       return;
     }
     flushPendingTap();
@@ -910,6 +931,7 @@
       tap.piece = null;
       rotate(p, 1);
       maybeShowRotationTip();
+      maybeShowWrongPlaceTip();
     }, DOUBLE_TAP_MS);
   }
 
@@ -969,6 +991,7 @@
     trackEvent("puzzle_completed", { added_dots: hints, difficulty: DIFFICULTY, show_me_hints: showMeHints });
     toolsEl.hidden = true;
     finishedNewGameBtn.hidden = false;
+    helpIconBtn.classList.remove("attention");
     const storedCompleted = loadCompleted();
     if (storedCompleted) {
       completed = storedCompleted;
@@ -1013,6 +1036,7 @@
     bestFilled = 0;
     attemptsWithoutProgress = 0;
     dotReminderShown = false;
+    wrongPlaceTipShown = false;
     resetClues();
     updateDotButton();
     boardEl.classList.remove("won");
@@ -1156,14 +1180,14 @@
 
   // ---------- modals ----------
   function openModal(html, onBind) {
-    overlay.classList.remove("results-screen");
+    overlay.classList.remove("results-screen", "guide-screen");
     modal.innerHTML = html;
     overlay.classList.add("show");
     onBind && onBind();
   }
   function closeModal() {
     overlay.classList.remove("show");
-    overlay.classList.remove("results-screen");
+    overlay.classList.remove("results-screen", "guide-screen");
     statsView = null;
     if (resultsOpen) {
       resultsOpen = false;
@@ -1182,6 +1206,16 @@
       modal.removeAttribute("aria-labelledby");
       helpFocus?.focus();
       helpFocus = null;
+    }
+    if (guideOpen) {
+      guideOpen = false;
+      clearTimeout(guideScrollTimer);
+      $("#app").inert = false;
+      modal.removeAttribute("role");
+      modal.removeAttribute("aria-modal");
+      modal.removeAttribute("aria-labelledby");
+      guideFocus?.focus();
+      guideFocus = null;
     }
     if (pausedAt !== null) {
       pausedAt = null;
@@ -1248,7 +1282,6 @@
     next.searchParams.delete("v");
     next.searchParams.delete("p");
     next.searchParams.set("difficulty", difficulty);
-    if (difficulty !== DIFFICULTY) next.searchParams.set("level-change", "1");
     next.hash = String(number);
     location.href = next;
   }
@@ -1275,10 +1308,12 @@
   const rulesHTML = `
     <p>Fit all <b>9 pieces</b> into the square. Every Squaroku has <b>exactly one correct answer</b>.</p>
     <p>Choose a difficulty above the puzzle. Easier levels have more starting dots.</p>
+    <p>Tap <b>?</b> at the top for a picture guide.</p>
     <div class="example-board" role="img" aria-label="Illustration of a filled six by six board">${exampleBoard}</div>
     <ul>
       <li><b>Drag</b> pieces onto the board. <b>Tap</b> to rotate ↻ or <b>double-tap</b> to rotate ↺.</li>
       <li>Cover each clue dot <span class="clue-swatch"></span> with the matching coloured piece. An outlined circle means it matches; a red ✕ means the colour is wrong.</li>
+      <li>A piece can cover its dot and still be in the wrong place. If other pieces won't fit, move it.</li>
       <li>Stuck? Use <b>Add dot</b> to add a clue dot. The button then shows how many you have added; tap it again to add another. You can have up to ${MAX_DOTS} dots in total.</li>
       <li>In Beginner, use <b>Show me</b> to see where a piece belongs.</li>
       <li><span class="dead-swatch"></span> Stripes mark gaps that can't be filled. Move pieces or use <b>Clear</b> to clear the board.</li>
@@ -1300,6 +1335,164 @@
       $("#okBtn").onclick = closeModal;
       $("#okBtn").focus();
     });
+  }
+
+  // ---------- picture guide ----------
+  // Each step is a small 4×4 scene animated by CSS ("Picture guide" in style.css). Pieces and
+  // dots are placed on a 32px grid; the board's top-left cell starts at (56, 18).
+  const GUIDE_SEEN_KEY = "squaroku-guide-seen-v1";
+  const GUIDE_STEPS = 6;
+  const GUIDE_SHAPES = {
+    o: [[0, 0], [0, 1], [1, 0], [1, 1]],
+    i: [[0, 0], [0, 1], [0, 2], [0, 3]],
+    t: [[0, 0], [0, 1], [0, 2], [1, 1]],
+    lFlat: [[0, 2], [1, 0], [1, 1], [1, 2]],
+    lHook: [[0, 0], [0, 1], [1, 1], [2, 1]],
+    lFoot: [[0, 0], [1, 0], [1, 1], [1, 2]],
+    jFlat: [[0, 0], [0, 1], [0, 2], [1, 2]],
+  };
+  const guidePiece = (cls, shape, k) => {
+    const { bg, fg, sym } = pal(k);
+    return `<div class="gp ${cls}" style="--pc:${bg};--pf:${fg || "#fff"}">${GUIDE_SHAPES[shape]
+      .map(([r, c]) => `<b style="left:${c * 32 + 2}px;top:${r * 32 + 2}px">${sym || ""}</b>`).join("")}</div>`;
+  };
+  const guideDot = (cls, k, r, c) => {
+    const { bg, fg, sym } = pal(k);
+    return `<div class="gd ${cls}" style="left:${65 + c * 32}px;top:${27 + r * 32}px;`
+      + `--dc:${bg};--df:${fg || "#fff"};--do:${clueOutline(bg)}"><span class="gd-sym">${sym || ""}</span>`
+      + `<span class="gd-x">✕</span></div>`;
+  };
+  const guideBoard = (cls = "", marks = {}) => `<div class="gb ${cls}">${Array.from({ length: 16 },
+    (_, i) => `<i${marks[i] ? ` class="${marks[i]}"` : ""}></i>`).join("")}</div>`;
+  const guideTouch = (cls) => `<div class="gt ${cls}"></div>`;
+  const guideCheck = (cls) => `<div class="g-check ${cls}">✓</div>`;
+
+  function guideSlides() {
+    const stuck = DIFFICULTY === "beginner" ? {
+      title: "Stuck? Tap Show me",
+      text: "It outlines a piece and the squares where it goes.",
+      label: "Tapping Show me outlines a piece and the squares where it goes.",
+      scene: guideBoard() + guidePiece("g6-i", "i", 0) + guideDot("", 1, 2, 1) + guidePiece("g6-y", "o", 1)
+        + [[2, 0], [2, 1], [3, 0], [3, 1]].map(([r, c]) =>
+          `<div class="g6-sq" style="left:${56 + c * 32}px;top:${18 + r * 32}px"></div>`).join("")
+        + `<div class="g-btn g6-btn g6-show">Show me</div>` + guideTouch("g6-t g6-show-t"),
+    } : {
+      title: "Stuck? Tap Add dot",
+      text: "You get an extra clue. Easier levels start with more dots.",
+      label: "Tapping Add dot shows a new dot on the board.",
+      scene: guideBoard() + guidePiece("g6-i", "i", 0) + guideDot("", 1, 2, 1) + guideDot("g6-new", 7, 1, 3)
+        + `<div class="g-btn g6-btn"><span class="g6-label">Add dot</span><span class="g6-count">1</span></div>`
+        + guideTouch("g6-t"),
+    };
+    return [{
+      title: "Drag pieces onto the board",
+      text: "Pick one up from below and drop it in.",
+      label: "A piece is dragged from below into an empty space on the board.",
+      scene: guideBoard("", { 5: "g1-hl", 6: "g1-hl", 9: "g1-hl", 10: "g1-hl" })
+        + guidePiece("g1-o", "o", 2) + guideTouch("g1-t"),
+    }, {
+      title: "Fill the whole board",
+      text: "Fit every piece in, with no gaps.",
+      label: "Four pieces are placed until the board is full.",
+      scene: guideBoard("g2-b") + guidePiece("g2-i", "i", 0) + guidePiece("g2-o", "o", 1)
+        + guidePiece("g2-l", "lFlat", 3) + guidePiece("g2-j", "lHook", 7) + guideCheck("g2-c"),
+    }, {
+      title: "Match the dots",
+      text: "Cover each dot with the piece of the same colour. ✕ means wrong colour.",
+      label: "Pieces cover dots of their own colour. A piece on a dot of another colour shows a cross.",
+      scene: guideBoard() + guidePiece("g3-i", "i", 0) + guidePiece("g3-p", "lFlat", 3)
+        + guidePiece("g3-o", "o", 1) + guideDot("g3-d1", 0, 0, 1) + guideDot("g3-d2", 1, 2, 1),
+    }, {
+      title: "Tap to turn",
+      text: "Tap a piece to rotate it. Double-tap turns it back.",
+      label: "A piece turns a quarter turn each time it is tapped.",
+      scene: `<div class="g-slot"></div>${guidePiece("g4-t", "t", 4)}${guideTouch("g4-r")}<div class="g4-arrow">↻</div>`,
+    }, {
+      title: "Right dot, wrong place?",
+      text: "A piece can cover its dot and still be wrong. If others won't fit, move it.",
+      label: "A piece covers its dot but leaves gaps, so the last piece cannot fit. Sliding it over makes room.",
+      scene: guideBoard("g5-b", { 0: "g5-gap", 3: "g5-gap", 4: "g5-gap", 7: "g5-gap" })
+        + guidePiece("g5-teal", "lFoot", 7) + guidePiece("g5-navy", "jFlat", 8) + guidePiece("g5-y", "o", 1)
+        + guidePiece("g5-o", "o", 2) + guideDot("g5-d is-ok", 1, 0, 1) + guideTouch("g5-t") + guideCheck("g5-c"),
+    }, stuck];
+  }
+
+  let guideOpen = false;
+  let guideStep = 0;
+  let guideFinished = false;
+  let guideFocus = null;
+  let guideScrollTimer = 0;
+  function showGuide() {
+    const slides = guideSlides();
+    guideOpen = true;
+    guideFinished = false;
+    guideFocus = document.activeElement;
+    $("#app").inert = true;
+    modal.setAttribute("role", "dialog");
+    modal.setAttribute("aria-modal", "true");
+    modal.setAttribute("aria-labelledby", "guideTitle");
+    openModal(`<div class="guide-head"><h2 id="guideTitle">How to play</h2>
+        <button class="guide-close" id="guideClose" aria-label="Close guide">×</button></div>
+      <div class="guide-track" id="guideTrack">${slides.map((slide, k) => `
+        <section class="guide-slide" id="guideSlide${k}" aria-roledescription="slide" aria-label="${k + 1} of ${GUIDE_STEPS}">
+          <div class="guide-stage" role="img" aria-label="${slide.label}"><div class="g-scene g${k + 1}">${slide.scene}</div></div>
+          <h3>${slide.title}</h3>
+          <p>${slide.text}</p>
+        </section>`).join("")}</div>
+      <div class="guide-dots">${slides.map((_, k) => `<button id="guideDot${k}" aria-label="Step ${k + 1}"></button>`).join("")}</div>
+      <div class="guide-nav"><button class="btn ghost" id="guideBack">BACK</button><button class="btn alt" id="guideNext">NEXT</button></div>`,
+    () => {
+      const track = $("#guideTrack");
+      // Keep the step in sync when the player swipes between pictures.
+      track.addEventListener("scroll", () => {
+        clearTimeout(guideScrollTimer);
+        guideScrollTimer = setTimeout(() => {
+          if (!guideOpen || !track.clientWidth) return;
+          const step = Math.round(track.scrollLeft / track.clientWidth);
+          if (step !== guideStep) setGuideStep(step, false);
+        }, 80);
+      });
+      for (let k = 0; k < GUIDE_STEPS; k++) $(`#guideDot${k}`).onclick = () => setGuideStep(k, true);
+      $("#guideBack").onclick = () => setGuideStep(guideStep - 1, true);
+      $("#guideNext").onclick = () => guideStep === GUIDE_STEPS - 1 ? closeModal() : setGuideStep(guideStep + 1, true);
+      $("#guideClose").onclick = closeModal;
+      setGuideStep(0, false);
+      $("#guideNext").focus();
+    });
+    overlay.classList.add("guide-screen");
+    helpIconBtn.classList.remove("attention");
+    try {
+      localStorage.setItem(GUIDE_SEEN_KEY, "1");
+    } catch (error) {
+      console.warn("Could not save that the picture guide was seen", error);
+    }
+    trackEvent("guide_opened", { difficulty: DIFFICULTY });
+  }
+
+  function setGuideStep(step, scroll) {
+    guideStep = Math.max(0, Math.min(GUIDE_STEPS - 1, step));
+    for (let k = 0; k < GUIDE_STEPS; k++) {
+      const current = k === guideStep;
+      $(`#guideSlide${k}`).classList.toggle("active", current);
+      $(`#guideSlide${k}`).setAttribute("aria-hidden", String(!current));
+      if (current) $(`#guideDot${k}`).setAttribute("aria-current", "step");
+      else $(`#guideDot${k}`).removeAttribute("aria-current");
+    }
+    const back = $("#guideBack");
+    const next = $("#guideNext");
+    if (guideStep === 0 && document.activeElement === back) next.focus();
+    back.disabled = guideStep === 0;
+    back.classList.toggle("is-hidden", guideStep === 0);
+    next.textContent = guideStep === GUIDE_STEPS - 1 ? "LET'S PLAY" : "NEXT";
+    if (guideStep === GUIDE_STEPS - 1 && !guideFinished) {
+      guideFinished = true;
+      trackEvent("guide_finished", { difficulty: DIFFICULTY });
+    }
+    const track = $("#guideTrack");
+    if (scroll && track.scrollTo) {
+      const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      track.scrollTo({ left: guideStep * track.clientWidth, behavior: still ? "auto" : "smooth" });
+    }
   }
 
   function showStats() {
@@ -1395,12 +1588,12 @@
     }
   }
 
-  function toast(msg) {
+  function toast(msg, ms = 1800) {
     const t = $("#toast");
     t.textContent = msg;
     t.classList.add("show");
     clearTimeout(toast.timer);
-    toast.timer = setTimeout(() => t.classList.remove("show"), 1800);
+    toast.timer = setTimeout(() => t.classList.remove("show"), ms);
   }
 
   function confetti() {
@@ -1426,7 +1619,7 @@
   for (const [difficulty, options] of Object.entries(DIFFICULTIES)) {
     const option = document.createElement("option");
     option.value = difficulty;
-    option.textContent = `${options.label} · ${options.clues}${difficulty === "beginner" ? "" : "+"} starting dots`;
+    option.textContent = `${options.label} · ${options.clues}${options.minimum ? "+" : ""} starting dots`;
     difficultySelect.appendChild(option);
   }
   difficultySelect.value = DIFFICULTY;
@@ -1459,7 +1652,12 @@
     if (!e.target.closest(".menu-wrap")) setMenuOpen(false);
   });
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && (pausedAt !== null || helpOpen || resultsOpen)) {
+    if (guideOpen && (e.key === "ArrowRight" || e.key === "ArrowLeft")) {
+      e.preventDefault();
+      setGuideStep(guideStep + (e.key === "ArrowRight" ? 1 : -1), true);
+      return;
+    }
+    if (e.key === "Escape" && (pausedAt !== null || helpOpen || resultsOpen || guideOpen)) {
       closeModal();
       return;
     }
@@ -1475,7 +1673,7 @@
   };
   finishedNewGameBtn.onclick = nextGame;
   helpBtn.onclick = () => { setMenuOpen(false); showHelp(); };
-  helpIconBtn.onclick = showHelp;
+  helpIconBtn.onclick = showGuide;
   hintBtn.onclick = DIFFICULTY === "beginner" ? showMe : addDot;
   clearBtn.onclick = clearBoard;
   $("#statsBtn").onclick = () => { setMenuOpen(false); showStats(); };
@@ -1508,9 +1706,14 @@
 
   applyPalette();
   reset();
-  // Teach new players on every open until 5 solves, then on every 10th solve.
-  const solvedCount = Object.keys(completed).length;
-  if (QUERY.get("level-change") !== "1" && (solvedCount < 5 || solvedCount % 10 === 0)) showHelp();
+  // Help never opens by itself; the ? button is highlighted until a new player opens the guide or solves a puzzle.
+  let guideSeen = false;
+  try {
+    guideSeen = localStorage.getItem(GUIDE_SEEN_KEY) === "1";
+  } catch (error) {
+    console.warn("Could not check whether the picture guide was seen", error);
+  }
+  helpIconBtn.classList.toggle("attention", !guideSeen && Object.keys(completed).length === 0);
 
   // Test hook (used by automated tests; harmless in production).
   window.__squaroku = { get state() { return state; }, pieces, get occ() { return occ; }, get layout() { return L; }, ANSWER, CLUES, TARGET, refresh, boardCells };

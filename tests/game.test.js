@@ -47,6 +47,7 @@ function startGame(search, store = new Map(), { blackSquares = false, firstVisit
     focus() {}
   }
   const elements = new Map();
+  const documentListeners = {};
   const document = {
     querySelector(selector) {
       if (!elements.has(selector)) elements.set(selector, new Element());
@@ -56,7 +57,7 @@ function startGame(search, store = new Map(), { blackSquares = false, firstVisit
     currentScript: { src: `https://example.test/game.js?v=${pageVersion}` },
     documentElement: new Element(),
     body: new Element(),
-    addEventListener() {},
+    addEventListener(type, fn) { (documentListeners[type] ||= []).push(fn); },
   };
   document.querySelector("#gameMenu").hidden = true;
   const window = new Element();
@@ -121,6 +122,7 @@ function startGame(search, store = new Map(), { blackSquares = false, firstVisit
   if (!firstVisit && document.querySelector("#overlay").classList.contains("show")) click("#okBtn");
   return {
     game: window.__squaroku, window, document, location, localStorage, click, move, tap,
+    press: (key) => (documentListeners.keydown || []).forEach((fn) => fn({ key, preventDefault() {} })),
     advanceTime: (ms) => { now += ms; if (frame) { const fn = frame; frame = null; fn(); } },
     runTimeout: (delay) => timeouts.find((timer) => timer.delay === delay).fn(),
     getShared: () => shared,
@@ -283,7 +285,7 @@ test("difficulty levels add deterministic clues without changing the original so
   ];
   for (let number = 1; number <= 5; number++) {
     let owner;
-    for (const [level, count] of [["beginner", 18], ["easy", 9], ["medium", 7], ["hard", 5]]) {
+    for (const [level, count] of [["beginner", 18], ["easy", 14], ["medium", 7], ["hard", 5]]) {
       const session = startGame(`?difficulty=${level}#${number}`);
       const game = session.game;
       assert.equal(game.CLUES.length, count);
@@ -306,7 +308,7 @@ test("difficulty selection is accessible, confirms abandonment, remembers the ch
   assert.equal(session.document.querySelector("#difficultyLabel").textContent, "Easy");
   assert.deepEqual(selector.children.map((option) => [option.value, option.textContent]), [
     ["beginner", "Beginner · 18 starting dots"],
-    ["easy", "Easy · 9+ starting dots"],
+    ["easy", "Easy · 14 starting dots"],
     ["medium", "Medium · 7+ starting dots"],
     ["hard", "Hard · 5+ starting dots"],
   ]);
@@ -320,11 +322,12 @@ test("difficulty selection is accessible, confirms abandonment, remembers the ch
   assert.equal(store.has("squaroku-difficulty-v1"), false);
   session.window.confirm = () => true;
   select("hard");
-  assert.equal(session.location.href, "https://example.test/?difficulty=hard&level-change=1#3");
+  assert.equal(session.location.href, "https://example.test/?difficulty=hard#3");
   assert.equal(store.get("squaroku-difficulty-v1"), "hard");
-  const switched = startGame("?difficulty=hard&level-change=1#3", store, { firstVisit: true });
-  assert.equal(switched.location.href, "https://example.test/?difficulty=hard#3");
+  const switched = startGame("?difficulty=hard#3", store, { firstVisit: true });
   assert.equal(switched.document.querySelector("#overlay").classList.contains("show"), false);
+  const oldSwitchLink = startGame("?difficulty=hard&level-change=1#3", store, { firstVisit: true });
+  assert.equal(oldSwitchLink.location.href, "https://example.test/?difficulty=hard#3");
   assert.equal(startGame("", store).location.href, "https://example.test/?difficulty=hard#1");
   const linked = startGame("?difficulty=medium#3", store);
   await linked.click("#sharePuzzleBtn");
@@ -452,10 +455,10 @@ test("first-run preview isolates progress, persists across puzzles, and restarts
   const previewStore = new Map([["unrelated", "keep"], ["squaroku-first-run-preview-v1", "old preview"]]);
   const preview = startGame("?first-run=1#99", store, { firstVisit: true, previewStore });
   assert.equal(preview.location.href, "https://example.test/?first-run=preview&difficulty=easy#1");
-  assert.equal(preview.document.querySelector("#overlay").classList.contains("show"), true);
+  assert.equal(preview.document.querySelector("#overlay").classList.contains("show"), false);
+  assert.equal(preview.document.querySelector("#helpIconBtn").classList.contains("attention"), true);
   assert.equal(preview.document.querySelector("#puzzleStatus").hidden, true);
   assert.equal(preview.document.querySelector("#cbBtn").attributes["aria-pressed"], "false");
-  preview.click("#okBtn");
   const events = [];
   preview.window.gtag = (...args) => events.push(args);
   solveGame(preview);
@@ -469,13 +472,13 @@ test("first-run preview isolates progress, persists across puzzles, and restarts
 
   const next = startGame("?first-run=preview#2", store, { firstVisit: true, previewStore });
   assert.equal(next.document.querySelector("#puzzleNumber").textContent, "Puzzle #2");
-  next.click("#okBtn");
+  assert.equal(next.document.querySelector("#helpIconBtn").classList.contains("attention"), false);
   next.click("#statsBtn");
   assert.match(next.document.querySelector("#modal").innerHTML, /<b>1<\/b><span>Played/);
   const restarted = startGame("?first-run=1", store, { firstVisit: true, previewStore });
   assert.equal(restarted.document.querySelector("#puzzleNumber").textContent, "Puzzle #1");
   assert.equal(restarted.document.querySelector("#puzzleStatus").hidden, true);
-  restarted.click("#okBtn");
+  assert.equal(restarted.document.querySelector("#helpIconBtn").classList.contains("attention"), true);
   restarted.click("#statsBtn");
   assert.match(restarted.document.querySelector("#modal").innerHTML, /<b>0<\/b><span>Played/);
   assert.equal(previewStore.get("unrelated"), "keep");
@@ -870,23 +873,155 @@ test("games open ready without a splash and instructions remain in the menu", ()
   }
 });
 
-test("header help button opens instructions before and during play", () => {
-  for (const search of ["?p=1", "?mode=blocked&p=1"]) {
-    const { game, document, click, move } = startGame(search);
-    click("#helpIconBtn");
-    assert.match(document.querySelector("#modal").innerHTML, /How to play/);
-    click("#okBtn");
-    move(game.pieces[1], 0, 0);
-    assert.equal(game.state, "running");
-    click("#helpIconBtn");
-    assert.match(document.querySelector("#modal").innerHTML, /How to play/);
-    assert.equal(game.state, "running");
-    click("#okBtn");
-    assert.equal(game.state, "running");
-  }
+test("the ? button opens a six-step picture guide before and during play", () => {
+  const store = new Map([["squaroku-hide-rotation-tip", "1"]]);
+  const session = startGame("#1", store);
+  const { game, document, click, move, press } = session;
+  const events = [];
+  session.window.gtag = (_type, name, parameters) => { if (name.startsWith("guide_")) events.push([name, { ...parameters }]); };
+  const overlay = document.querySelector("#overlay");
+  const activeSteps = () => [0, 1, 2, 3, 4, 5].filter((k) => document.querySelector(`#guideSlide${k}`).classList.contains("active"));
+  assert.equal(document.querySelector("#helpIconBtn").classList.contains("attention"), true);
+  click("#helpIconBtn");
+  assert.equal(overlay.classList.contains("show"), true);
+  assert.equal(overlay.classList.contains("guide-screen"), true);
+  assert.equal(document.querySelector("#app").inert, true);
+  const html = document.querySelector("#modal").innerHTML;
+  assert.equal(html.match(/class="guide-slide"/g).length, 6);
+  for (const title of ["Drag pieces onto the board", "Fill the whole board", "Match the dots", "Tap to turn",
+    "Right dot, wrong place?", "Stuck? Tap Add dot"]) assert.ok(html.includes(`<h3>${title}</h3>`), title);
+  assert.equal(document.querySelector("#helpIconBtn").classList.contains("attention"), false);
+  assert.equal(store.get("squaroku-guide-seen-v1"), "1");
+  assert.deepEqual(activeSteps(), [0]);
+  assert.equal(document.querySelector("#guideBack").disabled, true);
+  assert.equal(document.querySelector("#guideDot0").attributes["aria-current"], "step");
+  click("#guideNext");
+  assert.deepEqual(activeSteps(), [1]);
+  assert.equal(document.querySelector("#guideBack").disabled, false);
+  assert.equal(document.querySelector("#guideSlide0").attributes["aria-hidden"], "true");
+  assert.equal(document.querySelector("#guideDot0").attributes["aria-current"], undefined);
+  click("#guideBack");
+  assert.deepEqual(activeSteps(), [0]);
+  press("ArrowRight");
+  press("ArrowRight");
+  assert.deepEqual(activeSteps(), [2]);
+  press("ArrowLeft");
+  assert.deepEqual(activeSteps(), [1]);
+  click("#guideDot5");
+  assert.deepEqual(activeSteps(), [5]);
+  assert.equal(document.querySelector("#guideNext").textContent, "LET'S PLAY");
+  click("#guideDot4");
+  click("#guideDot5");
+  click("#guideNext");
+  assert.equal(overlay.classList.contains("show"), false);
+  assert.equal(overlay.classList.contains("guide-screen"), false);
+  assert.equal(document.querySelector("#app").inert, false);
+  assert.deepEqual(events, [["guide_opened", { difficulty: "easy" }], ["guide_finished", { difficulty: "easy" }]]);
+
+  move(game.pieces[1], 0, 0);
+  assert.equal(game.state, "running");
+  click("#helpIconBtn");
+  assert.deepEqual(activeSteps(), [0]);
+  assert.equal(document.querySelector("#guideNext").textContent, "NEXT");
+  press("Escape");
+  assert.equal(overlay.classList.contains("show"), false);
+  click("#helpIconBtn");
+  click("#guideClose");
+  assert.equal(overlay.classList.contains("show"), false);
+  assert.equal(game.state, "running");
+  assert.deepEqual(events.map(([name]) => name), ["guide_opened", "guide_finished", "guide_opened", "guide_opened"]);
+  click("#helpBtn");
+  assert.match(document.querySelector("#modal").innerHTML, /<h2 id="helpTitle">How to play<\/h2>/);
+  assert.equal(overlay.classList.contains("guide-screen"), false);
+  click("#okBtn");
 });
 
+test("the picture guide shows Show me in Beginner and the ? is highlighted only for new players", () => {
+  const beginner = startGame("?difficulty=beginner#1");
+  beginner.click("#helpIconBtn");
+  const html = beginner.document.querySelector("#modal").innerHTML;
+  assert.ok(html.includes("<h3>Stuck? Tap Show me</h3>"));
+  assert.doesNotMatch(html, /Add dot/);
+  const attention = (entries) => startGame("#1", new Map(entries), { firstVisit: true })
+    .document.querySelector("#helpIconBtn").classList.contains("attention");
+  assert.equal(attention([]), true);
+  assert.equal(attention([["squaroku-guide-seen-v1", "1"]]), false);
+  assert.equal(attention([["squaroku-completed-puzzles-v1", JSON.stringify({ "classic:3:easy:2": true })]]), false);
+  const session = startGame("#1", new Map([["squaroku-hide-rotation-tip", "1"]]));
+  assert.equal(session.document.querySelector("#helpIconBtn").classList.contains("attention"), true);
+  solveGame(session);
+  assert.equal(session.document.querySelector("#helpIconBtn").classList.contains("attention"), false);
+});
 
+// Finds a piece with two spots where it covers one of its own dots without matching the answer.
+function misplacedSpots(game) {
+  const n = Math.sqrt(game.ANSWER.owner.length);
+  for (const piece of game.pieces) {
+    const target = new Set(game.TARGET[piece.i].map(([r, c]) => r * n + c));
+    const spots = [];
+    for (const clue of game.CLUES.filter((cl) => cl.k === piece.i)) {
+      for (const [dr, dc] of piece.cells) {
+        const row = clue.r - dr, col = clue.c - dc;
+        const cells = piece.cells.map(([r, c]) => [row + r, col + c]);
+        if (cells.some(([r, c]) => r < 0 || c < 0 || r >= n || c >= n)) continue;
+        if (cells.every(([r, c]) => target.has(r * n + c))) continue;
+        if (!spots.some(([r, c]) => r === row && c === col)) spots.push([row, col]);
+      }
+    }
+    if (spots.length >= 2) return { piece, spots };
+  }
+  throw new Error("no misplaced spots found");
+}
+
+// Moving a piece onto the spot it already occupies is a tap, so alternate between two spots.
+function shuffleBetween(session, piece, spots) {
+  let at = spots.findIndex(([r, c]) => piece.pos?.r === r && piece.pos?.c === c);
+  return () => {
+    at = (at + 1) % spots.length;
+    const [row, col] = spots[at];
+    session.move(piece, row, col);
+    assert.equal(piece.pos?.r, row);
+    assert.equal(piece.pos?.c, col);
+  };
+}
+
+test("a stuck new player is told once that a piece on its dot can still be in the wrong place", () => {
+  const tip = /cover its dot and still be in the wrong place/;
+  const store = new Map([["squaroku-hide-rotation-tip", "1"]]);
+  const session = startGame("#1", store);
+  const toastText = () => session.document.querySelector("#toast").textContent || "";
+  const { piece, spots } = misplacedSpots(session.game);
+  const shuffle = shuffleBetween(session, piece, spots.slice(0, 2));
+  for (let i = 0; i < 4 && !tip.test(toastText()); i++) shuffle();
+  assert.match(toastText(), tip);
+  session.document.querySelector("#toast").textContent = "";
+  for (let i = 0; i < 8; i++) shuffle();
+  assert.doesNotMatch(toastText(), tip);
+  assert.match(toastText(), /Stuck\? Use Add dot/);
+
+  const experienced = startGame("#1", new Map([
+    ["squaroku-hide-rotation-tip", "1"],
+    ["squaroku-completed-puzzles-v1", JSON.stringify(Object.fromEntries([2, 3, 4, 5, 6].map((n) => [`classic:3:easy:${n}`, true])))],
+  ]));
+  const wrong = misplacedSpots(experienced.game);
+  const shuffleExperienced = shuffleBetween(experienced, wrong.piece, wrong.spots.slice(0, 2));
+  for (let i = 0; i < 5; i++) shuffleExperienced();
+  assert.doesNotMatch(experienced.document.querySelector("#toast").textContent || "", tip);
+
+  const correct = startGame("#1", store);
+  const owned = correct.game.pieces.find((p) => correct.game.CLUES.some((cl) => cl.k === p.i));
+  const cells = correct.game.TARGET[owned.i];
+  const row = Math.min(...cells.map(([r]) => r));
+  const col = Math.min(...cells.map(([, c]) => c));
+  owned.cells = cells.map(([r, c]) => [r - row, c - col]);
+  correct.move(owned, row, col);
+  for (let i = 0; i < 4; i++) {
+    correct.click("#clearBtn");
+    correct.move(owned, row, col);
+    assert.equal(owned.pos?.r, row);
+  }
+  assert.doesNotMatch(correct.document.querySelector("#toast").textContent || "", tip);
+});
 
 test("only newly added dots shimmer briefly", () => {
   const { game, click, runTimeout } = startGame("?v=3&p=1");
@@ -931,28 +1066,29 @@ test("clear board returns placed pieces to the tray and keeps dots", () => {
   assert.equal(document.querySelector("#dotCount").textContent, before);
 });
 
-test("instructions open every time until 5 solves, then every 10th, and colour-blind mode stays available", () => {
+test("How to play never opens by itself, keeps the full rules in the menu, and colour-blind mode stays available", () => {
+  const opensItself = (n) => {
+    const s = new Map([["squaroku-completed-puzzles-v1", JSON.stringify(Object.fromEntries(Array.from({ length: n }, (_, i) => [`classic:3:easy:${i + 2}`, true])))]]);
+    return startGame("", s, { firstVisit: true }).document.querySelector("#overlay").classList.contains("show");
+  };
+  assert.deepEqual([0, 4, 5, 10, 20].map(opensItself), [false, false, false, false, false]);
   const store = new Map();
   const first = startGame("", store, { firstVisit: true });
-  assert.equal(first.document.querySelector("#overlay").classList.contains("show"), true);
+  first.click("#helpBtn");
   const help = first.document.querySelector("#modal").innerHTML;
   assert.match(help, /9 pieces/);
   assert.match(help, /exactly one correct answer/);
   assert.match(help, /Easier levels have more starting dots/);
+  assert.match(help, /Tap <b>\?<\/b> at the top for a picture guide/);
+  assert.match(help, /cover its dot and still be in the wrong place/);
   assert.match(help, /<b>Clear<\/b> to clear the board/);
   assert.match(help, /rotate/);
   assert.match(help, /add a clue dot/);
   assert.match(help, /example-board/);
   first.click("#okBtn");
-  const shows = (n) => {
-    const s = new Map([["squaroku-completed-puzzles-v1", JSON.stringify(Object.fromEntries(Array.from({ length: n }, (_, i) => [`p${i}`, true])))]]);
-    return startGame("", s, { firstVisit: true }).document.querySelector("#overlay").classList.contains("show");
-  };
-  assert.deepEqual([0, 4, 5, 9, 10, 11, 20].map(shows), [true, true, false, false, true, false, true]);
-  const later = startGame("", store, { firstVisit: true });
-  later.click("#okBtn");
-  later.click("#cbBtn");
-  assert.equal(later.document.querySelector("#cbBtn").attributes["aria-pressed"], "true");
+  assert.equal(first.document.querySelector("#overlay").classList.contains("show"), false);
+  first.click("#cbBtn");
+  assert.equal(first.document.querySelector("#cbBtn").attributes["aria-pressed"], "true");
   assert.equal(store.get("squaroku-colorblind"), "1");
 });
 
