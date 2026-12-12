@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "52";
+  const GAME_VERSION = "53";
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
   if (pageScript && new URL(pageScript.src, location.href).searchParams.get("v") !== GAME_VERSION) {
@@ -1417,6 +1417,30 @@
     }, stuck];
   }
 
+  // Beginner and Easy spell out "How to play" beside the ? until it is first tapped in this
+  // browser session. Previews keep this with their other data, so a restart shows it again.
+  const HELP_LABEL_KEY = "squaroku-help-label-used";
+  function setHelpLabel(show) {
+    helpIconBtn.classList.toggle("labelled", show);
+    $("header").classList.toggle("help-labelled", show);
+  }
+  function helpLabelUsed() {
+    try {
+      return (PREVIEW ? localStorage : window.sessionStorage).getItem(HELP_LABEL_KEY) === "1";
+    } catch (error) {
+      console.warn("Could not check whether the ? button was used this session", error);
+      return false;
+    }
+  }
+  function markHelpLabelUsed() {
+    setHelpLabel(false);
+    try {
+      (PREVIEW ? localStorage : window.sessionStorage).setItem(HELP_LABEL_KEY, "1");
+    } catch (error) {
+      console.warn("Could not save that the ? button was used this session", error);
+    }
+  }
+
   let guideOpen = false;
   let guideStep = 0;
   let guideFinished = false;
@@ -1673,7 +1697,10 @@
   };
   finishedNewGameBtn.onclick = nextGame;
   helpBtn.onclick = () => { setMenuOpen(false); showHelp(); };
-  helpIconBtn.onclick = showGuide;
+  helpIconBtn.onclick = () => {
+    markHelpLabelUsed();
+    showGuide();
+  };
   hintBtn.onclick = DIFFICULTY === "beginner" ? showMe : addDot;
   clearBtn.onclick = clearBoard;
   $("#statsBtn").onclick = () => { setMenuOpen(false); showStats(); };
@@ -1714,6 +1741,7 @@
     console.warn("Could not check whether the picture guide was seen", error);
   }
   helpIconBtn.classList.toggle("attention", !guideSeen && Object.keys(completed).length === 0);
+  setHelpLabel((DIFFICULTY === "beginner" || DIFFICULTY === "easy") && !helpLabelUsed());
 
   // Test hook (used by automated tests; harmless in production).
   window.__squaroku = { get state() { return state; }, pieces, get occ() { return occ; }, get layout() { return L; }, ANSWER, CLUES, TARGET, refresh, boardCells };
