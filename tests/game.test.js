@@ -953,6 +953,38 @@ test("the picture guide shows Show me in Beginner and the ? is highlighted only 
   assert.equal(session.document.querySelector("#helpIconBtn").classList.contains("attention"), false);
 });
 
+test("Beginner and Easy label the ? How to play until it is first tapped in a browser session", () => {
+  const labelled = (session) => session.document.querySelector("#helpIconBtn").classList.contains("labelled");
+  const store = new Map();
+  const browserSession = new Map(); // backs sessionStorage
+  const open = (search, sessionStore = browserSession) => startGame(search, store, { previewStore: sessionStore });
+  const easy = open("?difficulty=easy#1");
+  assert.equal(labelled(easy), true);
+  assert.equal(easy.document.querySelector("header").classList.contains("help-labelled"), true);
+  assert.equal(labelled(open("?difficulty=beginner#1")), true);
+  assert.equal(labelled(open("?difficulty=medium#1")), false);
+  assert.equal(labelled(open("?difficulty=hard#1")), false);
+
+  easy.click("#helpIconBtn");
+  assert.equal(easy.document.querySelector("#overlay").classList.contains("guide-screen"), true);
+  assert.equal(labelled(easy), false);
+  assert.equal(easy.document.querySelector("header").classList.contains("help-labelled"), false);
+  easy.click("#guideClose");
+  assert.equal(labelled(easy), false);
+  assert.equal(labelled(open("?difficulty=easy#2")), false);
+  assert.equal(labelled(open("?difficulty=beginner#2")), false);
+  assert.equal(labelled(open("?difficulty=easy#2", new Map())), true);
+
+  const previewSession = new Map();
+  const preview = startGame("?first-run=1", store, { firstVisit: true, previewStore: previewSession });
+  assert.equal(labelled(preview), true);
+  preview.click("#helpIconBtn");
+  preview.click("#guideClose");
+  assert.equal(labelled(open("?first-run=preview#2", previewSession)), false);
+  assert.equal(labelled(open("?first-run=1", previewSession)), true);
+  assert.equal(previewSession.has("squaroku-help-label-used"), false);
+});
+
 // Finds a piece with two spots where it covers one of its own dots without matching the answer.
 function misplacedSpots(game) {
   const n = Math.sqrt(game.ANSWER.owner.length);
