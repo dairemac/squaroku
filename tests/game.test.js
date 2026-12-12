@@ -5,7 +5,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 // Black Squares is hidden in production but its code is kept, so tests enable it unless told otherwise.
-function startGame(search, store = new Map(), { blackSquares = false, firstVisit = false, clock = null } = {}) {
+function startGame(search, store = new Map(), { blackSquares = false, firstVisit = false, clock = null, previewStore = new Map() } = {}) {
   class Element {
     constructor() {
       this.style = { setProperty(name, value) { this[name] = String(value); } };
@@ -67,6 +67,12 @@ function startGame(search, store = new Map(), { blackSquares = false, firstVisit
   const localStorage = {
     getItem: (key) => store.has(key) ? store.get(key) : null,
     setItem: (key, value) => store.set(key, value),
+  };
+  window.localStorage = localStorage;
+  window.sessionStorage = {
+    getItem: (key) => previewStore.has(key) ? previewStore.get(key) : null,
+    setItem: (key, value) => previewStore.set(key, value),
+    removeItem: (key) => previewStore.delete(key),
   };
   let shared;
   let now = 1000, frame;
@@ -312,6 +318,55 @@ function solveGame(session) {
   });
   assert.equal(session.game.state, "won");
 }
+
+test("first-run preview isolates progress, persists across puzzles, and restarts fresh", async () => {
+  const store = new Map([
+    ["squaroku-completed-puzzles-v1", JSON.stringify({ "classic:3:1": true, "classic:3:2": true })],
+    ["squaroku-colorblind", "1"],
+    ["squaroku-hide-rotation-tip", "1"],
+  ]);
+  const before = [...store];
+  const previewStore = new Map([["unrelated", "keep"], ["squaroku-first-run-preview-v1", "old preview"]]);
+  const preview = startGame("?first-run=1#99", store, { firstVisit: true, previewStore });
+  assert.equal(preview.location.href, "https://example.test/?first-run=preview#1");
+  assert.equal(preview.document.querySelector("#overlay").classList.contains("show"), true);
+  assert.equal(preview.document.querySelector("#puzzleStatus").hidden, true);
+  assert.equal(preview.document.querySelector("#cbBtn").attributes["aria-pressed"], "false");
+  preview.click("#okBtn");
+  const events = [];
+  preview.window.gtag = (...args) => events.push(args);
+  solveGame(preview);
+  assert.deepEqual(events, []);
+  await preview.click("#sharePuzzleBtn");
+  assert.equal(preview.getShared(), "Squaroku #1\nhttps://example.test/#1");
+  preview.runTimeout(900);
+  await preview.click("#shareBtn");
+  assert.match(preview.getShared(), /https:\/\/example\.test\/#1$/);
+  assert.deepEqual([...store], before);
+
+  const next = startGame("?first-run=preview#2", store, { firstVisit: true, previewStore });
+  assert.equal(next.document.querySelector("#puzzleNumber").textContent, "Puzzle #2");
+  next.click("#okBtn");
+  next.click("#statsBtn");
+  assert.match(next.document.querySelector("#modal").innerHTML, /<b>1<\/b><span>Played/);
+  const restarted = startGame("?first-run=1", store, { firstVisit: true, previewStore });
+  assert.equal(restarted.document.querySelector("#puzzleNumber").textContent, "Puzzle #1");
+  assert.equal(restarted.document.querySelector("#puzzleStatus").hidden, true);
+  restarted.click("#okBtn");
+  restarted.click("#statsBtn");
+  assert.match(restarted.document.querySelector("#modal").innerHTML, /<b>0<\/b><span>Played/);
+  assert.equal(previewStore.get("unrelated"), "keep");
+  assert.deepEqual([...store], before);
+});
+
+test("first-run preview reports unavailable session storage without changing saved progress", () => {
+  const store = new Map([["squaroku-completed-puzzles-v1", '{"classic:3:1":true}']]);
+  const previewStore = new Map();
+  previewStore.delete = () => { throw new Error("Storage unavailable"); };
+  const preview = startGame("?first-run=1", store, { previewStore });
+  assert.match(preview.document.body.textContent, /could not access browser storage/);
+  assert.equal(store.get("squaroku-completed-puzzles-v1"), '{"classic:3:1":true}');
+});
 
 test("analytics records attempts, solves and the first second distinct puzzle", () => {
   const store = new Map([["squaroku-hide-rotation-tip", "1"]]);
