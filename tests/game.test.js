@@ -300,12 +300,14 @@ test("difficulty levels add deterministic clues without changing the original so
   assert.deepEqual(Array.from(startGame("?difficulty=hard#6").game.ANSWER.clues), [13, 0, 24, 2, 21, 15]);
 });
 
-test("difficulty selection is accessible, confirms abandonment, remembers the choice, and links override it", async () => {
+test("difficulty selection is accessible, locks during play until Start over, remembers the choice, and links override it", async () => {
   const store = new Map([["squaroku-hide-rotation-tip", "1"]]);
   const session = startGame("#3", store);
   const selector = session.document.querySelector("#difficultySelect");
+  const locked = () => [selector.disabled, session.document.querySelector("#difficultyWrap").classList.contains("locked")];
   assert.equal(selector.value, "easy");
   assert.equal(session.document.querySelector("#difficultyLabel").textContent, "Easy");
+  assert.deepEqual(locked(), [false, false]);
   assert.deepEqual(selector.children.map((option) => [option.value, option.textContent]), [
     ["beginner", "Beginner · 18 starting dots"],
     ["easy", "Easy · 14 starting dots"],
@@ -314,13 +316,17 @@ test("difficulty selection is accessible, confirms abandonment, remembers the ch
   ]);
   const select = (value) => { selector.value = value; selector.onchange(); };
   session.tap(session.game.pieces[0]);
-  session.window.confirm = () => false;
+  assert.deepEqual(locked(), [true, true]);
   select("hard");
   assert.equal(session.location.href, "https://example.test/?difficulty=easy#3");
   assert.equal(selector.value, "easy");
   assert.equal(session.document.querySelector("#difficultyLabel").textContent, "Easy");
   assert.equal(store.has("squaroku-difficulty-v1"), false);
-  session.window.confirm = () => true;
+  session.click("#difficultyWrap");
+  assert.equal(session.document.querySelector("#toast").textContent, "Tap Start over to change the level");
+  session.click("#startOverBtn");
+  assert.deepEqual(locked(), [false, false]);
+  session.window.confirm = () => false;
   select("hard");
   assert.equal(session.location.href, "https://example.test/?difficulty=hard#3");
   assert.equal(store.get("squaroku-difficulty-v1"), "hard");
@@ -1052,7 +1058,8 @@ test("a stuck new player is told once that a piece on its dot can still be in th
   owned.cells = cells.map(([r, c]) => [r - row, c - col]);
   correct.move(owned, row, col);
   for (let i = 0; i < 4; i++) {
-    correct.click("#clearBtn");
+    correct.move(owned, 20, 0); // dropped below the board, back to the tray
+    assert.equal(owned.pos, null);
     correct.move(owned, row, col);
     assert.equal(owned.pos?.r, row);
   }
@@ -1074,32 +1081,61 @@ test("only newly added dots shimmer briefly", () => {
 
 
 
-test("clear board returns placed pieces to the tray and keeps dots", () => {
-  const { game, document, click, move, advanceTime } = startGame("?v=3&p=10");
-  const clearBtn = document.querySelector("#clearBtn");
-  assert.equal(clearBtn.disabled, true);
+test("added dots move the level, and Start over clears the board and dots and unlocks the chosen level in the same attempt", async () => {
+  const store = new Map([["squaroku-hide-rotation-tip", "1"]]);
+  const session = startGame("?difficulty=hard#6", store);
+  const { game, document, click } = session;
+  const events = [];
+  session.window.gtag = (...args) => events.push(args[1]);
+  const startOverBtn = document.querySelector("#startOverBtn");
+  const selector = document.querySelector("#difficultySelect");
+  const level = () => [document.querySelector("#difficultyLabel").textContent, selector.value, selector.disabled];
+  const toastText = () => document.querySelector("#toast").textContent;
+  assert.equal(game.CLUES.length, 6);
+  assert.equal(startOverBtn.disabled, true);
   click("#hintBtn");
-  const clues = game.CLUES.length;
+  assert.equal(game.CLUES.length, 7);
+  assert.equal(toastText(), "Extra dot added · now Medium");
+  assert.deepEqual(level(), ["Medium", "medium", true]);
+  assert.equal(startOverBtn.disabled, false);
   const piece = game.pieces[0];
   const cells = game.TARGET[0];
   const row = Math.min(...cells.map(([r]) => r));
   const col = Math.min(...cells.map(([, c]) => c));
   piece.cells = cells.map(([r, c]) => [r - row, c - col]);
-  move(piece, row, col);
-  if (document.querySelector("#overlay").classList.contains("show")) click("#rotationTipOk");
+  session.move(piece, row, col);
   assert.ok(piece.pos);
-  assert.equal(clearBtn.disabled, false);
-  advanceTime(5000);
-  const before = document.querySelector("#dotCount").textContent;
-  click("#clearBtn");
+  click("#startOverBtn");
+  assert.equal(game.state, "ready");
   assert.ok(game.pieces.every((p) => !p.pos));
   assert.ok(game.occ.flat().every((v) => v < 0));
-  assert.equal(game.state, "running");
-  assert.equal(game.CLUES.length, clues);
-  assert.equal(document.querySelector("#dotCount").textContent, before);
-  assert.equal(clearBtn.disabled, true);
-  advanceTime(30000);
-  assert.equal(document.querySelector("#dotCount").textContent, before);
+  assert.equal(game.CLUES.length, 6);
+  assert.equal(document.querySelector("#dotCount").textContent, "Add dot");
+  assert.deepEqual(level(), ["Hard", "hard", false]);
+  assert.equal(startOverBtn.disabled, true);
+
+  click("#hintBtn");
+  assert.equal(toastText(), "Extra dot added · now Medium");
+  solveGame(session);
+  assert.deepEqual(events, ["puzzle_started", "puzzle_completed"]);
+  const attempts = JSON.parse(store.get("squaroku-attempts-v1"));
+  assert.deepEqual(attempts.map(({ dots, startDots }) => [dots, startDots]), [[1, 6]]);
+  assert.deepEqual(level(), ["Medium", "medium", true]);
+  session.runTimeout(900);
+  assert.match(document.querySelector("#modal").innerHTML, /<p>Hard → Medium<\/p>/);
+  assert.match(document.querySelector("#modal").innerHTML, /aria-label="7 total dots, Medium: 1 solve"/);
+  await click("#shareBtn");
+  assert.match(session.getShared(), /^Squaroku #6 · Hard → Medium ✅ 1 added dot\n/);
+  click("#difficultyWrap");
+  assert.equal(toastText(), "Start a new game to change the level");
+  click("#againBtn");
+  assert.deepEqual(level(), ["Hard", "hard", false]);
+
+  const easy = startGame("?difficulty=easy#6", store);
+  for (let i = 0; i < 4; i++) easy.click("#hintBtn");
+  assert.equal(easy.game.CLUES.length, 18);
+  assert.equal(easy.document.querySelector("#toast").textContent, "Extra dot added · now Beginner");
+  assert.equal(easy.document.querySelector("#difficultyLabel").textContent, "Beginner");
 });
 
 test("How to play never opens by itself, keeps the full rules in the menu, and colour-blind mode stays available", () => {
@@ -1117,7 +1153,7 @@ test("How to play never opens by itself, keeps the full rules in the menu, and c
   assert.match(help, /Easier levels have more starting dots/);
   assert.match(help, /Tap <b>\?<\/b> at the top for a picture guide/);
   assert.match(help, /cover its dot and still be in the wrong place/);
-  assert.match(help, /<b>Clear<\/b> to clear the board/);
+  assert.match(help, /<b>Start over<\/b> clears the board and added dots, and lets you change the difficulty/);
   assert.match(help, /rotate/);
   assert.match(help, /add a clue dot/);
   assert.match(help, /example-board/);
@@ -1222,7 +1258,7 @@ test("abandoned attempts affect win rate but not daily streak", () => {
   solveGame(startGame("#2", store));
   const abandoned = startGame("#3", store);
   abandoned.click("#hintBtn");
-  abandoned.click("#clearBtn");
+  abandoned.click("#startOverBtn");
   const next = startGame("#4", store);
   solveGame(next);
   next.runTimeout(900);
