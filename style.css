@@ -183,12 +183,33 @@ h1 {
   flex-shrink: 0;
   justify-content: space-between;
 }
-#introDots {
+#difficultyWrap {
   flex-shrink: 0;
-  margin: 0 0 4px;
+  width: 100%;
+  max-width: 440px;
+  text-align: center;
+}
+#difficultyButtons { display: flex; gap: 4px; }
+#difficultyButtons button {
+  flex: 1;
+  min-width: 0;
+  min-height: 36px;
+  padding: 4px 2px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+#difficultyButtons button[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+#difficultyButtons button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+#difficultyDescription {
+  margin: 4px 0;
   color: var(--muted);
   font-size: 12px;
-  text-align: center;
 }
 .visually-hidden {
   position: absolute;
@@ -235,6 +256,14 @@ h1 {
   background: repeating-linear-gradient(135deg, #1a1a1b 0 6px, #62686d 6px 12px);
 }
 .bcell.hint { background: #cfe6cc !important; }
+.show-me-cell {
+  position: absolute;
+  z-index: 4;
+  border: 3px dashed #111;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 2px #fff, 0 0 0 1px #fff;
+  pointer-events: none;
+}
 .bcell.dead {
   background: repeating-linear-gradient(45deg, #c2c6cb 0 5px, #fff 5px 10px) !important;
 }
@@ -342,6 +371,7 @@ h1 {
 .piece.dragging .pc { transition: none; }
 .piece.shake { animation: shake 0.3s; }
 .piece.bumping { opacity: 0.35; }
+.piece.show-me-piece .pc { outline: 3px solid #111; outline-offset: -3px; }
 
 @keyframes shake {
   0%, 100% { translate: 0; }
