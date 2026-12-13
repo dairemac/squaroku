@@ -1,0 +1,45 @@
+name: Android smoke test
+
+# Manual check: installs the latest Android preview APK on an emulator,
+# opens the app and saves screenshots plus console logs as an artifact.
+on:
+  workflow_dispatch:
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Download APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download android-preview -R "$GITHUB_REPOSITORY" -p Squaroku.apk
+
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: |
+            adb install -r Squaroku.apk
+            adb shell am start -n com.squaroku.app/.MainActivity
+            sleep 30
+            adb exec-out screencap -p > launch.png
+            adb shell input tap 540 1200
+            sleep 3
+            adb exec-out screencap -p > after-tap.png
+            adb logcat -d -s Capacitor Capacitor/Console chromium AndroidRuntime > logcat.txt || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-smoke
+          path: |
+            *.png
+            logcat.txt
