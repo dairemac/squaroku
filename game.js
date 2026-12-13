@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "57";
+  const GAME_VERSION = "58";
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
   if (pageScript && new URL(pageScript.src, location.href).searchParams.get("v") !== GAME_VERSION) {
@@ -18,13 +18,12 @@
   const PUZZLE = window.SQUAROKU_PUZZLE;
   const N = PUZZLE.size;
   const MAX_DOTS = 18; // including the puzzle's starting dots
-  // "minimum": some puzzles need more starting dots than this to have one answer.
-  // "exact": only puzzles with one answer from exactly this many dots, and any added dot leaves the level.
+  // "exact": any added dot leaves the level.
   const DIFFICULTIES = {
     beginner: { label: "Beginner", clues: 18 },
     easy: { label: "Easy", clues: 14 },
     medium: { label: "Medium", clues: 10 },
-    hard: { label: "Hard", clues: 7, minimum: true },
+    hard: { label: "Hard", clues: 7 },
     expert: { label: "Expert", clues: 5, exact: true },
   };
   // A dot total belongs to the easiest level that starts with no more dots than that;
@@ -324,28 +323,29 @@
     return { defs, blocked, blockedKeys, answer: { owner, clues, order }, fewestClues };
   }
 
-  // An exact level skips puzzle numbers that need more starting dots than it has.
+  // Every level only uses puzzle numbers whose answer is already the only one from 5 dots;
+  // the other numbers are skipped.
   const puzzles = new Map();
   function puzzleAt(number) {
     if (!puzzles.has(number)) puzzles.set(number, makePuzzle(number, MODE));
     return puzzles.get(number);
   }
-  const fitsLevel = (number) => !DIFFICULTIES[DIFFICULTY].exact || puzzleAt(number).fewestClues <= DIFFICULTIES[DIFFICULTY].clues;
+  const isIncluded = (number) => puzzleAt(number).fewestClues <= PUZZLE.clues;
   function nearestPuzzle(start, step = 1) {
     for (let number = start; number >= 1 && number <= MAX_PUZZLE_NO; number += step) {
-      if (fitsLevel(number)) return number;
+      if (isIncluded(number)) return number;
     }
     throw new Error("No more puzzle numbers are available");
   }
 
   function findUncompleted(mode, start) {
     for (let number = start; number <= MAX_PUZZLE_NO; number++) {
-      if (!isCompleted(mode, CURRENT_VERSION, number) && fitsLevel(number)) return number;
+      if (!isCompleted(mode, CURRENT_VERSION, number) && isIncluded(number)) return number;
     }
     throw new Error("No more puzzle numbers are available");
   }
 
-  const SKIPPED_NO = AUTO_PUZZLE || fitsLevel(Number(REQUESTED_NUMBER)) ? null : Number(REQUESTED_NUMBER);
+  const SKIPPED_NO = AUTO_PUZZLE || isIncluded(Number(REQUESTED_NUMBER)) ? null : Number(REQUESTED_NUMBER);
   const PUZZLE_NO = AUTO_PUZZLE ? findUncompleted(MODE, 1) : SKIPPED_NO ? nearestPuzzle(SKIPPED_NO + 1) : Number(REQUESTED_NUMBER);
   const { defs: PIECE_DEFS, blocked: BLOCKED_CELLS, blockedKeys: BLOCKED_KEYS, answer: ANSWER } = puzzleAt(PUZZLE_NO);
   puzzles.clear();
@@ -1681,7 +1681,7 @@
   for (const [difficulty, options] of Object.entries(DIFFICULTIES)) {
     const option = document.createElement("option");
     option.value = difficulty;
-    option.textContent = `${options.label} · ${options.clues}${options.minimum ? "+" : ""} starting dots`;
+    option.textContent = `${options.label} · ${options.clues} starting dots`;
     difficultySelect.appendChild(option);
   }
   difficultySelect.onchange = () => {
@@ -1778,7 +1778,7 @@
     console.warn("Could not check whether the picture guide was seen", error);
   }
   helpIconBtn.classList.toggle("attention", !guideSeen && Object.keys(completed).length === 0);
-  if (SKIPPED_NO) toast(`Puzzle #${SKIPPED_NO} needs more than ${DIFFICULTIES[DIFFICULTY].clues} dots, so here is #${PUZZLE_NO}`, 4000);
+  if (SKIPPED_NO) toast(`Puzzle #${SKIPPED_NO} needs more than ${PUZZLE.clues} dots, so here is #${PUZZLE_NO}`, 4000);
 
   // Test hook (used by automated tests; harmless in production).
   window.__squaroku = { get state() { return state; }, pieces, get occ() { return occ; }, get layout() { return L; }, ANSWER, CLUES, TARGET, refresh, boardCells };
