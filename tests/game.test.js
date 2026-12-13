@@ -255,9 +255,7 @@ test("varied puzzles have reproducible piece sets and a unique clue solution", (
     let previousSet;
     for (let number = 1; number <= 12; number++) {
       const search = `?v=3&p=${number}${mode === "blocked" ? "&mode=blocked" : ""}`;
-      const { game, location } = startGame(search);
-      const shown = Number(location.hash.slice(1));
-      if (shown !== number) continue; // skipped: needs more than 5 dots
+      const { game } = startGame(search);
       const pieceSet = game.pieces.map((p) => p.def.shape).sort().join("");
       sets.add(pieceSet);
       assert.notEqual(pieceSet, previousSet);
@@ -301,32 +299,51 @@ test("difficulty levels add deterministic clues without changing the original so
   }
 });
 
-test("every level only has puzzles with one answer from 5 dots, and any added dot in Expert moves to Hard", () => {
+test("a number whose first puzzle needed more than 5 dots gets a new 5-dot puzzle, with no gap", () => {
   const store = new Map([["squaroku-hide-rotation-tip", "1"]]);
-  const skipped = startGame("?difficulty=expert#6", store);
-  assert.equal(skipped.location.href, "https://example.test/?difficulty=expert#7");
-  assert.equal(skipped.game.CLUES.length, 5);
-  assert.equal(skipped.document.querySelector("#toast").textContent, "Puzzle #6 needs more than 5 dots, so here is #7");
-  skipped.click("#prevPuzzleBtn");
-  assert.equal(skipped.location.hash, "#5");
-  const before = startGame("?difficulty=expert#5", store);
-  before.click("#nextPuzzleBtn");
-  assert.equal(before.location.hash, "#7");
-  solveGame(startGame("?difficulty=expert#5", store));
-  assert.equal(startGame("?difficulty=expert", store).location.hash, "#1");
-  solveGame(startGame("?difficulty=expert#1", store));
-  solveGame(startGame("?difficulty=expert#2", store));
-  solveGame(startGame("?difficulty=expert#3", store));
-  solveGame(startGame("?difficulty=expert#4", store));
-  assert.equal(startGame("?difficulty=expert", store).location.hash, "#7");
+  const expert = startGame("?difficulty=expert#6", store);
+  assert.equal(expert.location.href, "https://example.test/?difficulty=expert#6");
+  assert.equal(expert.game.CLUES.length, 5);
+  assert.equal(countClueSolutions(expert.game), 1);
+  assert.equal(expert.game.pieces.some((piece) => piece.def.shape === "O"), true);
+  assert.ok(!expert.document.querySelector("#toast").textContent);
   for (const level of ["beginner", "easy", "medium", "hard"]) {
     const other = startGame(`?difficulty=${level}#6`, store);
-    assert.equal(other.location.hash, "#7");
-    assert.equal(other.document.querySelector("#toast").textContent, "Puzzle #6 needs more than 5 dots, so here is #7");
+    assert.equal(other.location.hash, "#6");
+    assert.equal(JSON.stringify(other.game.ANSWER.owner), JSON.stringify(expert.game.ANSWER.owner));
   }
-  const hard = startGame("?difficulty=hard#5", store);
-  hard.click("#nextPuzzleBtn");
-  assert.equal(hard.location.hash, "#7");
+  const before = startGame("?difficulty=hard#5", store);
+  before.click("#nextPuzzleBtn");
+  assert.equal(before.location.hash, "#6");
+  for (let number = 1; number <= 5; number++) solveGame(startGame(`?difficulty=expert#${number}`, store));
+  assert.equal(startGame("?difficulty=expert", store).location.hash, "#6");
+});
+
+test("results saved for replaced puzzle numbers are cleared once", () => {
+  const store = new Map([
+    ["squaroku-hide-rotation-tip", "1"],
+    ["squaroku-completed-puzzles-v1", JSON.stringify({ "classic:3:expert:6": true, "classic:3:19": true, "classic:3:easy:7": true, "classic:2:6": true })],
+    ["squaroku-dot-results-v1", JSON.stringify({ "classic:3:hard:6": 0, "classic:3:hard:7": 1 })],
+    ["squaroku-attempts-v1", JSON.stringify([
+      { id: "a", puzzle: "classic:3:hard:6", dots: 0, startDots: 7 },
+      { id: "b", puzzle: "classic:3:hard:7", dots: 1, startDots: 7 },
+    ])],
+  ]);
+  startGame("?difficulty=easy#8", store);
+  assert.deepEqual(Object.keys(JSON.parse(store.get("squaroku-completed-puzzles-v1"))), ["classic:3:easy:7", "classic:2:6"]);
+  assert.deepEqual(JSON.parse(store.get("squaroku-dot-results-v1")), { "classic:3:hard:7": 1 });
+  assert.deepEqual(JSON.parse(store.get("squaroku-attempts-v1")).map((entry) => entry.id), ["b"]);
+  assert.equal(store.has("squaroku-dot-results-v1") && store.get("squaroku-replaced-puzzles-cleared-v1"), "1");
+
+  solveGame(startGame("?difficulty=expert#6", store));
+  startGame("?difficulty=expert#8", store);
+  assert.equal(JSON.parse(store.get("squaroku-completed-puzzles-v1"))["classic:3:expert:6"], true);
+
+  const fresh = new Map([["squaroku-hide-rotation-tip", "1"]]);
+  startGame("?difficulty=easy#8", fresh);
+  assert.equal(fresh.has("squaroku-completed-puzzles-v1"), false);
+  assert.equal(fresh.has("squaroku-dot-results-v1"), false);
+  assert.equal(fresh.has("squaroku-attempts-v1"), false);
 });
 
 test("difficulty selection is accessible, locks during play until Start over, remembers the choice, and links override it", async () => {
@@ -1041,7 +1058,7 @@ test("a stuck new player is told once that a piece on its dot can still be in th
 
   const experienced = startGame("#1", new Map([
     ["squaroku-hide-rotation-tip", "1"],
-    ["squaroku-completed-puzzles-v1", JSON.stringify(Object.fromEntries([2, 3, 4, 5, 6].map((n) => [`classic:3:easy:${n}`, true])))],
+    ["squaroku-completed-puzzles-v1", JSON.stringify(Object.fromEntries([2, 3, 4, 5, 7].map((n) => [`classic:3:easy:${n}`, true])))],
   ]));
   const wrong = misplacedSpots(experienced.game);
   const shuffleExperienced = shuffleBetween(experienced, wrong.piece, wrong.spots.slice(0, 2));
@@ -1130,7 +1147,7 @@ test("added dots move the level, and Start over clears the board and dots and un
   click("#againBtn");
   assert.deepEqual(level(), ["Expert", "expert", false]);
 
-  const easy = startGame("?difficulty=easy#7", store);
+  const easy = startGame("?difficulty=easy#6", store);
   for (let i = 0; i < 4; i++) easy.click("#hintBtn");
   assert.equal(easy.game.CLUES.length, 18);
   assert.equal(easy.document.querySelector("#toast").textContent, "Extra dot added · now Beginner");

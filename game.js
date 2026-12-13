@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "58";
+  const GAME_VERSION = "59";
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
   if (pageScript && new URL(pageScript.src, location.href).searchParams.get("v") !== GAME_VERSION) {
@@ -111,6 +111,33 @@
     document.body.textContent = "This puzzle link is invalid or uses an unsupported version.";
     return;
   }
+  // Game version 59 gave new puzzles to the numbers whose old puzzle needed more than 5 dots
+  // (listed up to #1000), so results saved for those numbers are cleared once.
+  const REPLACED_PUZZLES = new Set([6, 19, 20, 28, 48, 74, 83, 90, 96, 122, 136, 170, 212, 268, 276, 298, 382, 391,
+    397, 404, 410, 425, 462, 491, 505, 516, 520, 526, 530, 563, 597, 641, 652, 660, 713, 749, 752, 803, 807, 855,
+    874, 880, 947, 952, 975, 988]);
+  const REPLACED_CLEANUP_KEY = "squaroku-replaced-puzzles-cleared-v1";
+  function clearReplacedPuzzles() {
+    const replaced = (puzzle) => typeof puzzle === "string" && puzzle.startsWith(`classic:${CURRENT_VERSION}:`)
+      && REPLACED_PUZZLES.has(Number(puzzle.split(":").pop()));
+    try {
+      if (localStorage.getItem(REPLACED_CLEANUP_KEY)) return;
+      for (const key of [COMPLETED_KEY, RESULTS_KEY]) {
+        const value = JSON.parse(localStorage.getItem(key));
+        if (value && typeof value === "object" && !Array.isArray(value)) {
+          localStorage.setItem(key, JSON.stringify(Object.fromEntries(Object.entries(value).filter(([puzzle]) => !replaced(puzzle)))));
+        }
+      }
+      const attempts = JSON.parse(localStorage.getItem(ATTEMPTS_KEY));
+      if (Array.isArray(attempts)) {
+        localStorage.setItem(ATTEMPTS_KEY, JSON.stringify(attempts.filter((entry) => !replaced(entry?.puzzle))));
+      }
+      localStorage.setItem(REPLACED_CLEANUP_KEY, "1");
+    } catch (error) {
+      console.warn("Could not clear results for replaced puzzles", error);
+    }
+  }
+  clearReplacedPuzzles();
   function loadCompleted() {
     let value;
     try {
@@ -229,8 +256,12 @@
     return items;
   }
 
-  function variedPieces(number, blockedMode) {
-    const rand = mulberry32(number * 9973 + 193);
+  // Attempt 0 keeps each number's original seed; later attempts give it a fresh puzzle.
+  const puzzleSeed = (number, attempt, salt) =>
+    attempt ? (number * 9973 + salt) ^ Math.imul(attempt, 0x9e3779b9) : number * 9973 + salt;
+
+  function variedPieces(number, blockedMode, attempt) {
+    const rand = mulberry32(puzzleSeed(number, attempt, 193));
     // Alternate square-free and square-containing sets so adjacent puzzles visibly differ.
     const defs = [...new Map(PUZZLE.pieces.map((piece) => [piece.shape, piece])).values()]
       .filter((def) => number % 2 === 0 || def.shape !== "O");
@@ -278,9 +309,9 @@
   const permutations = (a) =>
     a.length <= 1 ? [a] : a.flatMap((x, i) => permutations([...a.slice(0, i), ...a.slice(i + 1)]).map((p) => [x, ...p]));
 
-  function makePuzzle(number, mode) {
+  function makePuzzle(number, mode, attempt = 0) {
     const blockedMode = mode === "blocked";
-    const { defs, blocked } = variedPieces(number, blockedMode);
+    const { defs, blocked } = variedPieces(number, blockedMode, attempt);
     const blockedKeys = new Set(blocked.map(([r, c]) => r * N + c));
     const solutions = solve(defs, blockedKeys);
     const byShape = {};
@@ -301,7 +332,7 @@
       owners.push(...partial);
     }
     if (!owners.length) throw new Error("Generated puzzle has no solution");
-    const rand = mulberry32(number * 9973 + 17);
+    const rand = mulberry32(puzzleSeed(number, attempt, 17));
     const owner = owners[Math.floor(rand() * owners.length)];
     const unique = (clues) => owners.filter((o) => clues.every((i) => o[i] === owner[i])).length === 1;
     const order = shuffle([...Array(N * N).keys()].filter((i) => owner[i] !== -1), rand);
@@ -323,32 +354,24 @@
     return { defs, blocked, blockedKeys, answer: { owner, clues, order }, fewestClues };
   }
 
-  // Every level only uses puzzle numbers whose answer is already the only one from 5 dots;
-  // the other numbers are skipped.
-  const puzzles = new Map();
+  // Every puzzle has exactly one answer from 5 dots: a number whose first puzzle needs
+  // more is regenerated until it doesn't, so all levels share it.
   function puzzleAt(number) {
-    if (!puzzles.has(number)) puzzles.set(number, makePuzzle(number, MODE));
-    return puzzles.get(number);
-  }
-  const isIncluded = (number) => puzzleAt(number).fewestClues <= PUZZLE.clues;
-  function nearestPuzzle(start, step = 1) {
-    for (let number = start; number >= 1 && number <= MAX_PUZZLE_NO; number += step) {
-      if (isIncluded(number)) return number;
+    for (let attempt = 0; ; attempt++) {
+      const puzzle = makePuzzle(number, MODE, attempt);
+      if (MODE === "blocked" || puzzle.fewestClues <= PUZZLE.clues) return puzzle;
     }
-    throw new Error("No more puzzle numbers are available");
   }
 
   function findUncompleted(mode, start) {
     for (let number = start; number <= MAX_PUZZLE_NO; number++) {
-      if (!isCompleted(mode, CURRENT_VERSION, number) && isIncluded(number)) return number;
+      if (!isCompleted(mode, CURRENT_VERSION, number)) return number;
     }
     throw new Error("No more puzzle numbers are available");
   }
 
-  const SKIPPED_NO = AUTO_PUZZLE || isIncluded(Number(REQUESTED_NUMBER)) ? null : Number(REQUESTED_NUMBER);
-  const PUZZLE_NO = AUTO_PUZZLE ? findUncompleted(MODE, 1) : SKIPPED_NO ? nearestPuzzle(SKIPPED_NO + 1) : Number(REQUESTED_NUMBER);
+  const PUZZLE_NO = AUTO_PUZZLE ? findUncompleted(MODE, 1) : Number(REQUESTED_NUMBER);
   const { defs: PIECE_DEFS, blocked: BLOCKED_CELLS, blockedKeys: BLOCKED_KEYS, answer: ANSWER } = puzzleAt(PUZZLE_NO);
-  puzzles.clear();
   const PLAYABLE_CELLS = N * N - BLOCKED_CELLS.length;
   const canonical = new URL(location.href);
   canonical.searchParams.delete("p");
@@ -1703,9 +1726,9 @@
   updatePuzzleStatus();
   $("#prevPuzzleBtn").disabled = PUZZLE_NO <= 1;
   $("#nextPuzzleBtn").disabled = PUZZLE_NO >= MAX_PUZZLE_NO;
-  $("#prevPuzzleBtn").onclick = () => { if (PUZZLE_NO > 1) changeGame(MODE, nearestPuzzle(PUZZLE_NO - 1, -1)); };
+  $("#prevPuzzleBtn").onclick = () => { if (PUZZLE_NO > 1) changeGame(MODE, PUZZLE_NO - 1); };
   $("#nextPuzzleBtn").onclick = () => {
-    if (PUZZLE_NO < MAX_PUZZLE_NO) changeGame(MODE, nearestPuzzle(PUZZLE_NO + 1));
+    if (PUZZLE_NO < MAX_PUZZLE_NO) changeGame(MODE, PUZZLE_NO + 1);
   };
   function setMenuOpen(open) {
     gameMenu.hidden = !open;
@@ -1778,7 +1801,6 @@
     console.warn("Could not check whether the picture guide was seen", error);
   }
   helpIconBtn.classList.toggle("attention", !guideSeen && Object.keys(completed).length === 0);
-  if (SKIPPED_NO) toast(`Puzzle #${SKIPPED_NO} needs more than ${PUZZLE.clues} dots, so here is #${PUZZLE_NO}`, 4000);
 
   // Test hook (used by automated tests; harmless in production).
   window.__squaroku = { get state() { return state; }, pieces, get occ() { return occ; }, get layout() { return L; }, ANSWER, CLUES, TARGET, refresh, boardCells };
