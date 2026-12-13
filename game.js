@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "56";
+  const GAME_VERSION = "57";
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
   if (pageScript && new URL(pageScript.src, location.href).searchParams.get("v") !== GAME_VERSION) {
@@ -19,16 +19,20 @@
   const N = PUZZLE.size;
   const MAX_DOTS = 18; // including the puzzle's starting dots
   // "minimum": some puzzles need more starting dots than this to have one answer.
+  // "exact": only puzzles with one answer from exactly this many dots, and any added dot leaves the level.
   const DIFFICULTIES = {
     beginner: { label: "Beginner", clues: 18 },
     easy: { label: "Easy", clues: 14 },
     medium: { label: "Medium", clues: 10 },
     hard: { label: "Hard", clues: 7, minimum: true },
-    expert: { label: "Expert", clues: 5, minimum: true },
+    expert: { label: "Expert", clues: 5, exact: true },
   };
-  // A dot total belongs to the easiest level that starts with no more dots than that.
+  // A dot total belongs to the easiest level that starts with no more dots than that;
+  // an exact level holds only its own count, so totals just above it count as the next level.
   function levelForDots(total) {
-    return Object.keys(DIFFICULTIES).find((level) => DIFFICULTIES[level].clues <= total) ?? Object.keys(DIFFICULTIES).at(-1);
+    const levels = Object.keys(DIFFICULTIES);
+    return levels.find((level) => DIFFICULTIES[level].exact ? DIFFICULTIES[level].clues === total : DIFFICULTIES[level].clues <= total)
+      ?? levels.findLast((level) => !DIFFICULTIES[level].exact);
   }
   const DIFFICULTY_KEY = "squaroku-difficulty-v1";
   const DOUBLE_TAP_MS = 280;
@@ -308,6 +312,7 @@
       const without = clues.filter((x) => x !== i);
       if (unique(without)) clues = without;
     }
+    const fewestClues = clues.length;
     const target = DIFFICULTIES[DIFFICULTY].clues;
     while (clues.length < target) {
       const counts = Array(defs.length).fill(0);
@@ -316,19 +321,34 @@
       const fewest = Math.min(...remaining.map((i) => counts[owner[i]]));
       clues.push(remaining.find((i) => counts[owner[i]] === fewest));
     }
-    return { defs, blocked, blockedKeys, answer: { owner, clues, order } };
+    return { defs, blocked, blockedKeys, answer: { owner, clues, order }, fewestClues };
   }
 
-  function findUncompleted(mode, start) {
-    for (let number = start; number <= MAX_PUZZLE_NO; number++) {
-      if (!isCompleted(mode, CURRENT_VERSION, number)) return number;
+  // An exact level skips puzzle numbers that need more starting dots than it has.
+  const puzzles = new Map();
+  function puzzleAt(number) {
+    if (!puzzles.has(number)) puzzles.set(number, makePuzzle(number, MODE));
+    return puzzles.get(number);
+  }
+  const fitsLevel = (number) => !DIFFICULTIES[DIFFICULTY].exact || puzzleAt(number).fewestClues <= DIFFICULTIES[DIFFICULTY].clues;
+  function nearestPuzzle(start, step = 1) {
+    for (let number = start; number >= 1 && number <= MAX_PUZZLE_NO; number += step) {
+      if (fitsLevel(number)) return number;
     }
     throw new Error("No more puzzle numbers are available");
   }
 
-  const PUZZLE_NO = AUTO_PUZZLE ? findUncompleted(MODE, 1) : Number(REQUESTED_NUMBER);
-  const { defs: PIECE_DEFS, blocked: BLOCKED_CELLS, blockedKeys: BLOCKED_KEYS, answer: ANSWER } =
-    makePuzzle(PUZZLE_NO, MODE);
+  function findUncompleted(mode, start) {
+    for (let number = start; number <= MAX_PUZZLE_NO; number++) {
+      if (!isCompleted(mode, CURRENT_VERSION, number) && fitsLevel(number)) return number;
+    }
+    throw new Error("No more puzzle numbers are available");
+  }
+
+  const SKIPPED_NO = AUTO_PUZZLE || fitsLevel(Number(REQUESTED_NUMBER)) ? null : Number(REQUESTED_NUMBER);
+  const PUZZLE_NO = AUTO_PUZZLE ? findUncompleted(MODE, 1) : SKIPPED_NO ? nearestPuzzle(SKIPPED_NO + 1) : Number(REQUESTED_NUMBER);
+  const { defs: PIECE_DEFS, blocked: BLOCKED_CELLS, blockedKeys: BLOCKED_KEYS, answer: ANSWER } = puzzleAt(PUZZLE_NO);
+  puzzles.clear();
   const PLAYABLE_CELLS = N * N - BLOCKED_CELLS.length;
   const canonical = new URL(location.href);
   canonical.searchParams.delete("p");
@@ -1468,30 +1488,6 @@
     }, stuck];
   }
 
-  // Beginner and Easy spell out "How to play" beside the ? until it is first tapped in this
-  // browser session. Previews keep this with their other data, so a restart shows it again.
-  const HELP_LABEL_KEY = "squaroku-help-label-used";
-  function setHelpLabel(show) {
-    helpIconBtn.classList.toggle("labelled", show);
-    $("header").classList.toggle("help-labelled", show);
-  }
-  function helpLabelUsed() {
-    try {
-      return (PREVIEW ? localStorage : window.sessionStorage).getItem(HELP_LABEL_KEY) === "1";
-    } catch (error) {
-      console.warn("Could not check whether the ? button was used this session", error);
-      return false;
-    }
-  }
-  function markHelpLabelUsed() {
-    setHelpLabel(false);
-    try {
-      (PREVIEW ? localStorage : window.sessionStorage).setItem(HELP_LABEL_KEY, "1");
-    } catch (error) {
-      console.warn("Could not save that the ? button was used this session", error);
-    }
-  }
-
   let guideOpen = false;
   let guideStep = 0;
   let guideFinished = false;
@@ -1707,9 +1703,9 @@
   updatePuzzleStatus();
   $("#prevPuzzleBtn").disabled = PUZZLE_NO <= 1;
   $("#nextPuzzleBtn").disabled = PUZZLE_NO >= MAX_PUZZLE_NO;
-  $("#prevPuzzleBtn").onclick = () => { if (PUZZLE_NO > 1) changeGame(MODE, PUZZLE_NO - 1); };
+  $("#prevPuzzleBtn").onclick = () => { if (PUZZLE_NO > 1) changeGame(MODE, nearestPuzzle(PUZZLE_NO - 1, -1)); };
   $("#nextPuzzleBtn").onclick = () => {
-    if (PUZZLE_NO < MAX_PUZZLE_NO) changeGame(MODE, PUZZLE_NO + 1);
+    if (PUZZLE_NO < MAX_PUZZLE_NO) changeGame(MODE, nearestPuzzle(PUZZLE_NO + 1));
   };
   function setMenuOpen(open) {
     gameMenu.hidden = !open;
@@ -1741,10 +1737,7 @@
   };
   finishedNewGameBtn.onclick = nextGame;
   helpBtn.onclick = () => { setMenuOpen(false); showHelp(); };
-  helpIconBtn.onclick = () => {
-    markHelpLabelUsed();
-    showGuide();
-  };
+  helpIconBtn.onclick = showGuide;
   hintBtn.onclick = DIFFICULTY === "beginner" ? showMe : addDot;
   startOverBtn.onclick = startOver;
   $("#statsBtn").onclick = () => { setMenuOpen(false); showStats(); };
@@ -1785,7 +1778,7 @@
     console.warn("Could not check whether the picture guide was seen", error);
   }
   helpIconBtn.classList.toggle("attention", !guideSeen && Object.keys(completed).length === 0);
-  setHelpLabel((DIFFICULTY === "beginner" || DIFFICULTY === "easy") && !helpLabelUsed());
+  if (SKIPPED_NO) toast(`Puzzle #${SKIPPED_NO} needs more than ${DIFFICULTIES[DIFFICULTY].clues} dots, so here is #${PUZZLE_NO}`, 4000);
 
   // Test hook (used by automated tests; harmless in production).
   window.__squaroku = { get state() { return state; }, pieces, get occ() { return occ; }, get layout() { return L; }, ANSWER, CLUES, TARGET, refresh, boardCells };

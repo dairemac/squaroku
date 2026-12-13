@@ -77,7 +77,7 @@ h1 {
 @media (prefers-reduced-motion: reduce) {
   #helpIconBtn.attention { animation: none; }
 }
-/* Beginner and Easy: "How to play ?" until the ? is first tapped in a session. */
+/* The ? always reads "How to play ?". */
 .help-label { display: none; }
 #helpIconBtn.labelled {
   width: auto;
