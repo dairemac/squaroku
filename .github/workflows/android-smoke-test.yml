@@ -1,6 +1,6 @@
 name: Android smoke test
 
-# Manual check: installs the latest Android preview APK on an emulator,
+# Manual check: builds the APK from the chosen branch, installs it on an emulator,
 # opens the app and saves screenshots plus console logs as an artifact.
 on:
   workflow_dispatch:
@@ -15,16 +15,32 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      - name: Download APK
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release download android-preview -R "$GITHUB_REPOSITORY" -p Squaroku.apk
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Build APK
+        working-directory: mobile
+        run: |
+          npm ci
+          npm run build:android
+          cp android/app/build/outputs/apk/debug/app-debug.apk ../Squaroku.apk
 
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
           arch: x86_64
           target: google_apis
+          profile: pixel_6
           disable-animations: true
           script: |
             adb install -r Squaroku.apk

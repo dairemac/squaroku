@@ -892,20 +892,22 @@ test("matching clue circle does not imply the piece is in its final position", (
 
 
 
-test("a finished board offers a new game or a replay", () => {
+test("a finished board offers the next puzzle or a replay", () => {
   const session = startGame("?p=2");
   const { game, click, document, runTimeout, location, move } = session;
   solveGame(session);
-  assert.equal(document.querySelector("#finishedNewGameBtn").hidden, false);
+  assert.equal(document.querySelector("#finishedNextBtn").hidden, true, "hidden during the confetti");
   assert.equal(document.querySelector("#tools").hidden, true);
   runTimeout(900);
+  assert.match(document.querySelector("#modal").innerHTML, /id="nextBtn">NEXT PUZZLE ▶</);
   click("#viewBoardBtn");
   assert.equal(document.querySelector("#overlay").classList.contains("show"), false);
-  click("#finishedNewGameBtn");
+  assert.equal(document.querySelector("#finishedNextBtn").hidden, false);
+  click("#finishedNextBtn");
   assert.equal(String(location.href), "https://example.test/?difficulty=easy#3");
   click("#againBtn");
   assert.equal(game.state, "ready");
-  assert.equal(document.querySelector("#finishedNewGameBtn").hidden, true);
+  assert.equal(document.querySelector("#finishedNextBtn").hidden, true);
   assert.equal(document.querySelector("#tools").hidden, false);
   assert.equal(document.querySelector("#dotCount").textContent, "Add dot");
   assert.equal(document.querySelector("#hintBtn").classList.contains("has-count"), false);

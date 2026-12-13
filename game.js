@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "62";
+  const GAME_VERSION = "63";
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
   if (pageScript && new URL(pageScript.src, location.href).searchParams.get("v") !== GAME_VERSION) {
@@ -179,7 +179,7 @@
   const difficultyWrap = $("#difficultyWrap");
   const difficultySelect = $("#difficultySelect");
   const toolsEl = $("#tools");
-  const finishedNewGameBtn = $("#finishedNewGameBtn");
+  const finishedNextBtn = $("#finishedNextBtn");
 
   // ---------- geometry helpers ----------
   const normalize = (cells) => {
@@ -504,7 +504,7 @@
   function positionClue(cl) {
     const m = Math.round(L.cell * 0.42);
     const s = cl.el.style;
-    s.width = s.height = s.lineHeight = m + "px";
+    s.width = s.height = m + "px";
     s.fontSize = Math.round(m * 0.6) + "px";
     s.left = L.gx + cl.c * L.cell + (L.cell - m) / 2 + "px";
     s.top = L.gy + cl.r * L.cell + (L.cell - m) / 2 + "px";
@@ -1065,7 +1065,6 @@
     state = "won";
     trackEvent("puzzle_completed", { added_dots: hints, difficulty: DIFFICULTY, show_me_hints: showMeHints });
     toolsEl.hidden = true;
-    finishedNewGameBtn.hidden = false;
     helpIconBtn.classList.remove("attention");
     const storedCompleted = loadCompleted();
     if (storedCompleted) {
@@ -1094,7 +1093,7 @@
     state = "ready";
     attemptId = null;
     toolsEl.hidden = false;
-    finishedNewGameBtn.hidden = true;
+    finishedNextBtn.hidden = true;
     occ = Array.from({ length: N }, () => Array(N).fill(-1));
     BLOCKED_CELLS.forEach(([r, c]) => (occ[r][c] = -2));
     pieces.forEach((p) => {
@@ -1280,6 +1279,7 @@
   }
   function closeModal() {
     overlay.classList.remove("show");
+    if (state === "won") finishedNextBtn.hidden = false;
     overlay.classList.remove("results-screen", "guide-screen");
     statsView = null;
     if (resultsOpen) {
@@ -1623,7 +1623,7 @@
     openModal(
       `<div id="statisticsContent">${statsHTML(resultVerdict())}</div>
        <div class="result-actions"><button class="btn" id="shareBtn">SHARE 📤</button>
-       <button class="btn alt" id="nextBtn">NEW GAME ▶</button>
+       <button class="btn alt" id="nextBtn">NEXT PUZZLE ▶</button>
        <button class="btn ghost" id="againBtn">PLAY AGAIN</button>
        <button class="btn ghost" id="viewBoardBtn">VIEW PUZZLE</button></div>`,
       () => {
@@ -1758,7 +1758,7 @@
     setMenuOpen(false);
     return shareMessage(`Squaroku #${PUZZLE_NO} · ${DIFFICULTIES[DIFFICULTY].label}\n${shareUrl()}`, "Copied puzzle link to clipboard");
   };
-  finishedNewGameBtn.onclick = nextGame;
+  finishedNextBtn.onclick = nextGame;
   helpBtn.onclick = () => { setMenuOpen(false); showHelp(); };
   helpIconBtn.onclick = showGuide;
   hintBtn.onclick = DIFFICULTY === "beginner" ? showMe : addDot;
