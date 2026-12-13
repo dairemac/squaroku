@@ -255,7 +255,9 @@ test("varied puzzles have reproducible piece sets and a unique clue solution", (
     let previousSet;
     for (let number = 1; number <= 12; number++) {
       const search = `?v=3&p=${number}${mode === "blocked" ? "&mode=blocked" : ""}`;
-      const { game } = startGame(search);
+      const { game, location } = startGame(search);
+      const shown = Number(location.hash.slice(1));
+      if (shown !== number) continue; // skipped: needs more than 5 dots
       const pieceSet = game.pieces.map((p) => p.def.shape).sort().join("");
       sets.add(pieceSet);
       assert.notEqual(pieceSet, previousSet);
@@ -297,10 +299,9 @@ test("difficulty levels add deterministic clues without changing the original so
       assert.equal(JSON.stringify(startGame(`?difficulty=${level}#${number}`).game.ANSWER), JSON.stringify(game.ANSWER));
     }
   }
-  assert.deepEqual(Array.from(startGame("?difficulty=hard#6").game.ANSWER.clues).slice(0, 6), [13, 0, 24, 2, 21, 15]);
 });
 
-test("Expert only has puzzles that need exactly 5 dots, and any added dot moves to Hard", () => {
+test("every level only has puzzles with one answer from 5 dots, and any added dot in Expert moves to Hard", () => {
   const store = new Map([["squaroku-hide-rotation-tip", "1"]]);
   const skipped = startGame("?difficulty=expert#6", store);
   assert.equal(skipped.location.href, "https://example.test/?difficulty=expert#7");
@@ -318,7 +319,14 @@ test("Expert only has puzzles that need exactly 5 dots, and any added dot moves 
   solveGame(startGame("?difficulty=expert#3", store));
   solveGame(startGame("?difficulty=expert#4", store));
   assert.equal(startGame("?difficulty=expert", store).location.hash, "#7");
-  assert.equal(startGame("?difficulty=hard#6", store).game.CLUES.length, 7);
+  for (const level of ["beginner", "easy", "medium", "hard"]) {
+    const other = startGame(`?difficulty=${level}#6`, store);
+    assert.equal(other.location.hash, "#7");
+    assert.equal(other.document.querySelector("#toast").textContent, "Puzzle #6 needs more than 5 dots, so here is #7");
+  }
+  const hard = startGame("?difficulty=hard#5", store);
+  hard.click("#nextPuzzleBtn");
+  assert.equal(hard.location.hash, "#7");
 });
 
 test("difficulty selection is accessible, locks during play until Start over, remembers the choice, and links override it", async () => {
@@ -333,7 +341,7 @@ test("difficulty selection is accessible, locks during play until Start over, re
     ["beginner", "Beginner · 18 starting dots"],
     ["easy", "Easy · 14 starting dots"],
     ["medium", "Medium · 10 starting dots"],
-    ["hard", "Hard · 7+ starting dots"],
+    ["hard", "Hard · 7 starting dots"],
     ["expert", "Expert · 5 starting dots"],
   ]);
   const select = (value) => { selector.value = value; selector.onchange(); };
@@ -1122,7 +1130,7 @@ test("added dots move the level, and Start over clears the board and dots and un
   click("#againBtn");
   assert.deepEqual(level(), ["Expert", "expert", false]);
 
-  const easy = startGame("?difficulty=easy#6", store);
+  const easy = startGame("?difficulty=easy#7", store);
   for (let i = 0; i < 4; i++) easy.click("#hintBtn");
   assert.equal(easy.game.CLUES.length, 18);
   assert.equal(easy.document.querySelector("#toast").textContent, "Extra dot added · now Beginner");
