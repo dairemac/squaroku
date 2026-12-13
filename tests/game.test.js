@@ -459,7 +459,7 @@ test("progress and puzzle navigation are separated by difficulty while statistic
   assert.equal(startGame("?difficulty=hard", store).location.hash, "#2");
   assert.equal(startGame("?difficulty=medium", store).location.hash, "#1");
   const legacy = startGame("?difficulty=hard#8", store);
-  assert.equal(legacy.document.querySelector("#puzzleStatus").textContent, "Completed before levels");
+  assert.equal(legacy.document.querySelector("#puzzleStatus").textContent, "Completed");
   const completed = JSON.parse(store.get("squaroku-completed-puzzles-v1"));
   assert.deepEqual(completed, { "classic:3:8": true, "classic:3:easy:1": true, "classic:3:hard:1": true });
 });

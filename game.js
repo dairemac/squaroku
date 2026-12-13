@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "61";
+  const GAME_VERSION = "62";
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
   if (pageScript && new URL(pageScript.src, location.href).searchParams.get("v") !== GAME_VERSION) {
@@ -1719,7 +1719,7 @@
     const current = state === "won" || isCompleted(MODE, VERSION, PUZZLE_NO);
     const legacy = Object.hasOwn(completed, legacyPuzzleKey(MODE, VERSION, PUZZLE_NO));
     $("#puzzleStatus").hidden = !current && !legacy;
-    $("#puzzleStatus").textContent = current ? "Completed" : "Completed before levels";
+    $("#puzzleStatus").textContent = "Completed";
     $(".puzzle-label").title = $("#puzzleNumber").textContent
       + ($("#puzzleStatus").hidden ? "" : ` · ${$("#puzzleStatus").textContent}`);
   }
