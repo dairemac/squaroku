@@ -1,0 +1,14 @@
+{
+  "appId": "com.squaroku.app",
+  "appName": "Squaroku",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#ffffff"
+  },
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "native",
+      "style": "LIGHT"
+    }
+  }
+}
