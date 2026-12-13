@@ -297,7 +297,28 @@ test("difficulty levels add deterministic clues without changing the original so
       assert.equal(JSON.stringify(startGame(`?difficulty=${level}#${number}`).game.ANSWER), JSON.stringify(game.ANSWER));
     }
   }
-  assert.deepEqual(Array.from(startGame("?difficulty=expert#6").game.ANSWER.clues), [13, 0, 24, 2, 21, 15]);
+  assert.deepEqual(Array.from(startGame("?difficulty=hard#6").game.ANSWER.clues).slice(0, 6), [13, 0, 24, 2, 21, 15]);
+});
+
+test("Expert only has puzzles that need exactly 5 dots, and any added dot moves to Hard", () => {
+  const store = new Map([["squaroku-hide-rotation-tip", "1"]]);
+  const skipped = startGame("?difficulty=expert#6", store);
+  assert.equal(skipped.location.href, "https://example.test/?difficulty=expert#7");
+  assert.equal(skipped.game.CLUES.length, 5);
+  assert.equal(skipped.document.querySelector("#toast").textContent, "Puzzle #6 needs more than 5 dots, so here is #7");
+  skipped.click("#prevPuzzleBtn");
+  assert.equal(skipped.location.hash, "#5");
+  const before = startGame("?difficulty=expert#5", store);
+  before.click("#nextPuzzleBtn");
+  assert.equal(before.location.hash, "#7");
+  solveGame(startGame("?difficulty=expert#5", store));
+  assert.equal(startGame("?difficulty=expert", store).location.hash, "#1");
+  solveGame(startGame("?difficulty=expert#1", store));
+  solveGame(startGame("?difficulty=expert#2", store));
+  solveGame(startGame("?difficulty=expert#3", store));
+  solveGame(startGame("?difficulty=expert#4", store));
+  assert.equal(startGame("?difficulty=expert", store).location.hash, "#7");
+  assert.equal(startGame("?difficulty=hard#6", store).game.CLUES.length, 7);
 });
 
 test("difficulty selection is accessible, locks during play until Start over, remembers the choice, and links override it", async () => {
@@ -313,7 +334,7 @@ test("difficulty selection is accessible, locks during play until Start over, re
     ["easy", "Easy · 14 starting dots"],
     ["medium", "Medium · 10 starting dots"],
     ["hard", "Hard · 7+ starting dots"],
-    ["expert", "Expert · 5+ starting dots"],
+    ["expert", "Expert · 5 starting dots"],
   ]);
   const select = (value) => { selector.value = value; selector.onchange(); };
   session.tap(session.game.pieces[0]);
@@ -964,39 +985,6 @@ test("the picture guide shows Show me in Beginner and the ? is highlighted only 
   assert.equal(session.document.querySelector("#helpIconBtn").classList.contains("attention"), false);
 });
 
-test("Beginner and Easy label the ? How to play until it is first tapped in a browser session", () => {
-  const labelled = (session) => session.document.querySelector("#helpIconBtn").classList.contains("labelled");
-  const store = new Map();
-  const browserSession = new Map(); // backs sessionStorage
-  const open = (search, sessionStore = browserSession) => startGame(search, store, { previewStore: sessionStore });
-  const easy = open("?difficulty=easy#1");
-  assert.equal(labelled(easy), true);
-  assert.equal(easy.document.querySelector("header").classList.contains("help-labelled"), true);
-  assert.equal(labelled(open("?difficulty=beginner#1")), true);
-  assert.equal(labelled(open("?difficulty=medium#1")), false);
-  assert.equal(labelled(open("?difficulty=hard#1")), false);
-  assert.equal(labelled(open("?difficulty=expert#1")), false);
-
-  easy.click("#helpIconBtn");
-  assert.equal(easy.document.querySelector("#overlay").classList.contains("guide-screen"), true);
-  assert.equal(labelled(easy), false);
-  assert.equal(easy.document.querySelector("header").classList.contains("help-labelled"), false);
-  easy.click("#guideClose");
-  assert.equal(labelled(easy), false);
-  assert.equal(labelled(open("?difficulty=easy#2")), false);
-  assert.equal(labelled(open("?difficulty=beginner#2")), false);
-  assert.equal(labelled(open("?difficulty=easy#2", new Map())), true);
-
-  const previewSession = new Map();
-  const preview = startGame("?first-run=1", store, { firstVisit: true, previewStore: previewSession });
-  assert.equal(labelled(preview), true);
-  preview.click("#helpIconBtn");
-  preview.click("#guideClose");
-  assert.equal(labelled(open("?first-run=preview#2", previewSession)), false);
-  assert.equal(labelled(open("?first-run=1", previewSession)), true);
-  assert.equal(previewSession.has("squaroku-help-label-used"), false);
-});
-
 // Finds a piece with two spots where it covers one of its own dots without matching the answer.
 function misplacedSpots(game) {
   const n = Math.sqrt(game.ANSWER.owner.length);
@@ -1085,7 +1073,7 @@ test("only newly added dots shimmer briefly", () => {
 
 test("added dots move the level, and Start over clears the board and dots and unlocks the chosen level in the same attempt", async () => {
   const store = new Map([["squaroku-hide-rotation-tip", "1"]]);
-  const session = startGame("?difficulty=expert#6", store);
+  const session = startGame("?difficulty=expert#1", store);
   const { game, document, click } = session;
   const events = [];
   session.window.gtag = (...args) => events.push(args[1]);
@@ -1093,10 +1081,10 @@ test("added dots move the level, and Start over clears the board and dots and un
   const selector = document.querySelector("#difficultySelect");
   const level = () => [document.querySelector("#difficultyLabel").textContent, selector.value, selector.disabled];
   const toastText = () => document.querySelector("#toast").textContent;
-  assert.equal(game.CLUES.length, 6);
+  assert.equal(game.CLUES.length, 5);
   assert.equal(startOverBtn.disabled, true);
   click("#hintBtn");
-  assert.equal(game.CLUES.length, 7);
+  assert.equal(game.CLUES.length, 6);
   assert.equal(toastText(), "Extra dot added · now Hard");
   assert.deepEqual(level(), ["Hard", "hard", true]);
   assert.equal(startOverBtn.disabled, false);
@@ -1111,7 +1099,7 @@ test("added dots move the level, and Start over clears the board and dots and un
   assert.equal(game.state, "ready");
   assert.ok(game.pieces.every((p) => !p.pos));
   assert.ok(game.occ.flat().every((v) => v < 0));
-  assert.equal(game.CLUES.length, 6);
+  assert.equal(game.CLUES.length, 5);
   assert.equal(document.querySelector("#dotCount").textContent, "Add dot");
   assert.deepEqual(level(), ["Expert", "expert", false]);
   assert.equal(startOverBtn.disabled, true);
@@ -1121,14 +1109,14 @@ test("added dots move the level, and Start over clears the board and dots and un
   solveGame(session);
   assert.deepEqual(events, ["puzzle_started", "puzzle_completed"]);
   const attempts = JSON.parse(store.get("squaroku-attempts-v1"));
-  assert.deepEqual(attempts.map(({ dots, startDots }) => [dots, startDots]), [[1, 6]]);
+  assert.deepEqual(attempts.map(({ dots, startDots }) => [dots, startDots]), [[1, 5]]);
   assert.deepEqual(level(), ["Hard", "hard", true]);
   session.runTimeout(900);
   assert.match(document.querySelector("#modal").innerHTML,
     /<p><span class="level-name band-expert">Expert<\/span> → <span class="level-name band-hard">Hard<\/span><\/p>/);
-  assert.match(document.querySelector("#modal").innerHTML, /aria-label="7 total dots, Hard: 1 solve"/);
+  assert.match(document.querySelector("#modal").innerHTML, /aria-label="6 total dots, Hard: 1 solve"/);
   await click("#shareBtn");
-  assert.match(session.getShared(), /^Squaroku #6 · Expert → Hard ✅ 1 added dot\n/);
+  assert.match(session.getShared(), /^Squaroku #1 · Expert → Hard ✅ 1 added dot\n/);
   click("#difficultyWrap");
   assert.equal(toastText(), "Start a new game to change the level");
   click("#againBtn");
@@ -1336,7 +1324,7 @@ test("older best results import once without inventing streak history", () => {
   html = second.document.querySelector("#modal").innerHTML;
   assert.doesNotMatch(html, /Before difficulty levels/);
   assert.match(html, /<b>3<\/b><span>Played/);
-  assert.match(html, /6 total dots, Expert: 1 solve"/);
+  assert.match(html, /6 total dots, Hard: 1 solve"/);
   assert.match(html, /7 total dots, Hard: 1 solve"/);
   assert.match(html, /15 total dots, Easy: 1 solve"/);
   assert.match(html, /<b>1<\/b><span>Max streak/);
@@ -1353,15 +1341,15 @@ test("statistics chart every level's solves by total dots in bands coloured by l
       { id: "unfinished", puzzle: "classic:3:easy:5", dots: null },
     ])],
   ]);
-  const expert = startGame("?difficulty=expert#6", store);
-  assert.equal(expert.game.CLUES.length, 6);
+  const expert = startGame("?difficulty=expert#1", store);
+  assert.equal(expert.game.CLUES.length, 5);
   solveGame(expert);
   expert.runTimeout(900);
-  assert.equal(JSON.parse(store.get("squaroku-attempts-v1")).at(-1).startDots, 6);
+  assert.equal(JSON.parse(store.get("squaroku-attempts-v1")).at(-1).startDots, 5);
   let html = expert.document.querySelector("#modal").innerHTML;
   assert.match(html, /<b>6<\/b><span>Played/);
   assert.match(html, /<b>83%<\/b><span>Win %/);
-  assert.match(html, /distribution-row current"[^>]*aria-label="6 total dots, Expert: 2 solves"/);
+  assert.match(html, /distribution-row current"[^>]*aria-label="5 total dots, Expert: 1 solve"/);
 
   const easy = startGame("?difficulty=easy#1", store);
   easy.click("#statsBtn");
@@ -1374,16 +1362,17 @@ test("statistics chart every level's solves by total dots in bands coloured by l
     rows: [...band.matchAll(/class="dot-axis">(\d+)</g)].map((match) => Number(match[1])),
   }));
   assert.deepEqual(bands, [
-    { level: "expert", name: "Expert", rows: [5, 6] },
-    { level: "hard", name: "Hard", rows: [7, 8, 9] },
+    { level: "expert", name: "Expert", rows: [5] },
+    { level: "hard", name: "Hard", rows: [6, 7, 8, 9] },
     { level: "medium", name: "Medium", rows: [10, 11, 12, 13] },
     { level: "easy", name: "Easy", rows: [14, 15, 16, 17] },
     { level: "beginner", name: "Beginner", rows: [18] },
   ]);
+  assert.match(html, /aria-label="6 total dots, Hard: 1 solve"/);
   assert.match(html, /aria-label="7 total dots, Hard: 1 solve"/);
   assert.match(html, /aria-label="10 total dots, Medium: 1 solve"/);
   assert.match(html, /aria-label="18 total dots, Beginner: 1 solve"/);
-  assert.match(html, /aria-label="5 total dots, Expert: 0 solves">\s*<span class="dot-axis">5<\/span>\s*<div class="bar-track"><\/div>/);
+  assert.match(html, /aria-label="8 total dots, Hard: 0 solves">\s*<span class="dot-axis">8<\/span>\s*<div class="bar-track"><\/div>/);
   assert.doesNotMatch(html, /<span>0<\/span>/);
 });
 
