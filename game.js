@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "60";
+  const GAME_VERSION = "61";
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
   if (pageScript && new URL(pageScript.src, location.href).searchParams.get("v") !== GAME_VERSION) {
@@ -1486,7 +1486,7 @@
         + guidePiece("g1-o", "o", 2) + guideTouch("g1-t"),
     }, {
       title: "Fill the whole board",
-      text: "Fit every piece in, with no gaps.",
+      text: "Fit every piece in, with no gaps. Every puzzle has <b>exactly one answer</b>.",
       label: "Four pieces are placed until the board is full.",
       scene: guideBoard("g2-b") + guidePiece("g2-i", "i", 0) + guidePiece("g2-o", "o", 1)
         + guidePiece("g2-l", "lFlat", 3) + guidePiece("g2-j", "lHook", 7) + guideCheck("g2-c"),
@@ -1503,7 +1503,7 @@
       scene: `<div class="g-slot"></div>${guidePiece("g4-t", "t", 4)}${guideTouch("g4-r")}<div class="g4-arrow">↻</div>`,
     }, {
       title: "Right dot, wrong place?",
-      text: "A piece can cover its dot and still be wrong. If others won't fit, move it.",
+      text: "A piece can cover its dot and still be wrong. There's only one answer, so if others won't fit, move it.",
       label: "A piece covers its dot but leaves gaps, so the last piece cannot fit. Sliding it over makes room.",
       scene: guideBoard("g5-b", { 0: "g5-gap", 3: "g5-gap", 4: "g5-gap", 7: "g5-gap" })
         + guidePiece("g5-teal", "lFoot", 7) + guidePiece("g5-navy", "jFlat", 8) + guidePiece("g5-y", "o", 1)
