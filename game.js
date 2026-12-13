@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "59";
+  const GAME_VERSION = "60";
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
   if (pageScript && new URL(pageScript.src, location.href).searchParams.get("v") !== GAME_VERSION) {
@@ -95,7 +95,7 @@
     return;
   }
 
-  let colorblind = localStorage.getItem(CB_KEY) === "1";
+  let colorblind = localStorage.getItem(CB_KEY) !== "0"; // on unless turned off
   const pal = (i) => PUZZLE.palettes[colorblind ? "colorblind" : "normal"][i];
 
   const $ = (s) => document.querySelector(s);
@@ -1394,7 +1394,7 @@
     if (e.target === overlay) closeModal();
   });
 
-  const exampleColors = ["#3d8fd6", "#c9b458", "#f0913a", "#9a5fc4", "#e26aa0", "#6aaa64", "#e4664f", "#27b3a7", "#3b4a6b"];
+  const exampleColors = PUZZLE.palettes.normal.map((colour) => colour.bg);
   const exampleBoard = [5,6,6,2,2,2, 5,5,6,6,7,2, 5,8,8,8,7,7,
     3,8,4,4,1,7, 3,4,4,1,1,1, 3,3,0,0,0,0]
     .map((i) => `<i style="background:${exampleColors[i]}"></i>`).join("");

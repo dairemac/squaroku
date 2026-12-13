@@ -505,7 +505,7 @@ function solveGame(session) {
 test("first-run preview isolates progress, persists across puzzles, and restarts fresh", async () => {
   const store = new Map([
     ["squaroku-completed-puzzles-v1", JSON.stringify({ "classic:3:1": true, "classic:3:2": true })],
-    ["squaroku-colorblind", "1"],
+    ["squaroku-colorblind", "0"],
     ["squaroku-hide-rotation-tip", "1"],
   ]);
   const before = [...store];
@@ -515,7 +515,7 @@ test("first-run preview isolates progress, persists across puzzles, and restarts
   assert.equal(preview.document.querySelector("#overlay").classList.contains("show"), false);
   assert.equal(preview.document.querySelector("#helpIconBtn").classList.contains("attention"), true);
   assert.equal(preview.document.querySelector("#puzzleStatus").hidden, true);
-  assert.equal(preview.document.querySelector("#cbBtn").attributes["aria-pressed"], "false");
+  assert.equal(preview.document.querySelector("#cbBtn").attributes["aria-pressed"], "true");
   const events = [];
   preview.window.gtag = (...args) => events.push(args);
   solveGame(preview);
@@ -745,7 +745,7 @@ test("invalid saved puzzle history is reported and not overwritten", () => {
 
 test("clues show a cross for wrong pieces and restore their marker when uncovered", () => {
   for (const search of ["?p=1", "?mode=blocked&p=1"]) {
-    const { game, click } = startGame(search);
+    const { game, click } = startGame(search, new Map([["squaroku-colorblind", "0"]]));
     const clue = game.CLUES[0];
     const setOwner = (owner) => {
       game.occ[clue.r][clue.c] = owner;
@@ -772,7 +772,7 @@ test("clues show a cross for wrong pieces and restore their marker when uncovere
 });
 
 test("correct clues use the piece colour and a contrasting outline in both palettes", () => {
-  const { game, window, click } = startGame("#1");
+  const { game, window, click } = startGame("#1", new Map([["squaroku-colorblind", "0"]]));
   const clue = game.CLUES[0];
   for (const palette of [window.SQUAROKU_PUZZLE.palettes.normal, window.SQUAROKU_PUZZLE.palettes.colorblind]) {
     for (let i = 0; i < palette.length; i++) {
@@ -1154,7 +1154,7 @@ test("added dots move the level, and Start over clears the board and dots and un
   assert.equal(easy.document.querySelector("#difficultyLabel").textContent, "Beginner");
 });
 
-test("How to play never opens by itself, keeps the full rules in the menu, and colour-blind mode stays available", () => {
+test("How to play never opens by itself, keeps the full rules in the menu, and colour-blind mode starts on until turned off", () => {
   const opensItself = (n) => {
     const s = new Map([["squaroku-completed-puzzles-v1", JSON.stringify(Object.fromEntries(Array.from({ length: n }, (_, i) => [`classic:3:easy:${i + 2}`, true])))]]);
     return startGame("", s, { firstVisit: true }).document.querySelector("#overlay").classList.contains("show");
@@ -1175,9 +1175,12 @@ test("How to play never opens by itself, keeps the full rules in the menu, and c
   assert.match(help, /example-board/);
   first.click("#okBtn");
   assert.equal(first.document.querySelector("#overlay").classList.contains("show"), false);
-  first.click("#cbBtn");
   assert.equal(first.document.querySelector("#cbBtn").attributes["aria-pressed"], "true");
-  assert.equal(store.get("squaroku-colorblind"), "1");
+  assert.equal(first.document.body.classList.contains("cb"), true);
+  first.click("#cbBtn");
+  assert.equal(first.document.querySelector("#cbBtn").attributes["aria-pressed"], "false");
+  assert.equal(store.get("squaroku-colorblind"), "0");
+  assert.equal(startGame("", store).document.querySelector("#cbBtn").attributes["aria-pressed"], "false");
 });
 
 test("fragment links reproduce a puzzle and old links lose version and mode parameters", () => {
