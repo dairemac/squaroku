@@ -947,6 +947,7 @@ test("the ? button opens a six-step picture guide before and during play", () =>
   assert.equal(html.match(/class="guide-slide"/g).length, 6);
   for (const title of ["Drag pieces onto the board", "Fill the whole board", "Match the dots", "Tap to turn",
     "Right dot, wrong place?", "Stuck? Tap Add dot"]) assert.ok(html.includes(`<h3>${title}</h3>`), title);
+  assert.match(html, /<h3>Fill the whole board<\/h3>\s*<p>[^<]*Every puzzle has <b>exactly one answer<\/b>/);
   assert.equal(document.querySelector("#helpIconBtn").classList.contains("attention"), false);
   assert.equal(store.get("squaroku-guide-seen-v1"), "1");
   assert.deepEqual(activeSteps(), [0]);
