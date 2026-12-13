@@ -16,9 +16,10 @@ window.SQUAROKU_PUZZLE = {
   ],
   // One entry per piece, same order. "fg" is the symbol colour used in colour-blind mode.
   palettes: {
+    // Chosen so every pair differs clearly (CIEDE2000 ≥ 30) and each stands out on the empty board.
     normal: [
-      { bg: "#3d8fd6" }, { bg: "#c9b458" }, { bg: "#f0913a" }, { bg: "#9a5fc4" }, { bg: "#e26aa0" },
-      { bg: "#6aaa64" }, { bg: "#e4664f" }, { bg: "#27b3a7" }, { bg: "#3b4a6b" },
+      { bg: "#5db1fb" }, { bg: "#ecc31a" }, { bg: "#f7742f" }, { bg: "#8a1e6e" }, { bg: "#f070ea" },
+      { bg: "#237a1e" }, { bg: "#7a4113" }, { bg: "#14d4a4" }, { bg: "#1b4f8a" },
     ],
     // Okabe-Ito colour-blind-safe palette plus symbols, so pairs never rely on colour alone.
     colorblind: [
