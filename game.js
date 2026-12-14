@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "71";
+  const GAME_VERSION = "72";
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
   if (pageScript && new URL(pageScript.src, location.href).searchParams.get("v") !== GAME_VERSION) {
@@ -1549,13 +1549,13 @@
       scene: guideBoard() + guidePiece("g6-i", "i", 0) + guideDot("", 1, 2, 1) + guidePiece("g6-y", "o", 1)
         + [[2, 0], [2, 1], [3, 0], [3, 1]].map(([r, c]) =>
           `<div class="g6-sq" style="left:${56 + c * 32}px;top:${18 + r * 32}px"></div>`).join("")
-        + `<div class="g-btn g6-btn g6-show">Show me</div>` + guideTouch("g6-t g6-show-t"),
+        + `<div class="g-btn g6-btn g6-show">💡 Show me</div>` + guideTouch("g6-t g6-show-t"),
     } : {
       title: "Stuck? Tap Add dot",
       text: "You get an extra clue. Easier levels start with more dots.",
       label: "Tapping Add dot shows a new dot on the board.",
       scene: guideBoard() + guidePiece("g6-i", "i", 0) + guideDot("", 1, 2, 1) + guideDot("g6-new", 7, 1, 3)
-        + `<div class="g-btn g6-btn"><span class="g6-label">Add dot</span><span class="g6-count">1</span></div>`
+        + `<div class="g-btn g6-btn"><span class="g6-label">💡 Add dot</span><span class="g6-count">1</span></div>`
         + guideTouch("g6-t"),
     };
     return [{
