@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "72";
+  const GAME_VERSION = "73";
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
   if (pageScript && new URL(pageScript.src, location.href).searchParams.get("v") !== GAME_VERSION) {
@@ -760,20 +760,20 @@
     if (DIFFICULTY === "beginner") {
       hintBtn.disabled = false;
       hintBtn.classList.remove("has-count");
-      $("#dotCount").textContent = "Show me";
+      $("#dotCount").textContent = "";
       $("#dotAnnouncement").textContent = "";
-      hintBtn.setAttribute("aria-label", "Show me where a piece goes");
-      hintBtn.title = "Show me where a piece goes";
+      hintBtn.setAttribute("aria-label", "Get a hint: shows where a piece goes");
+      hintBtn.title = "Get a hint: shows where a piece goes";
       return;
     }
     const full = CLUES.length >= MAX_DOTS;
     const count = `${hints} added dot${hints === 1 ? "" : "s"}`;
     hintBtn.disabled = full;
     hintBtn.classList.toggle("has-count", hints > 0);
-    $("#dotCount").textContent = hints ? String(hints) : "Add dot";
+    $("#dotCount").textContent = hints ? String(hints) : "";
     $("#dotAnnouncement").textContent = `${count}${full ? "; maximum dots reached" : ""}`;
-    hintBtn.setAttribute("aria-label", `${full ? "Maximum dots reached" : "Add a clue dot"}; ${count}`);
-    hintBtn.title = full ? "Maximum dots reached" : "Add dot";
+    hintBtn.setAttribute("aria-label", `${full ? "Maximum dots reached" : "Get a hint: adds a clue dot"}; ${count}`);
+    hintBtn.title = full ? "Maximum dots reached" : "Get a hint: adds a clue dot";
   }
 
   function clearShowMe() {
@@ -988,7 +988,7 @@
     if (hints === 0 && !dotReminderShown && attemptsWithoutProgress >= 6 && !overlay.classList.contains("show")) {
       dotReminderShown = true;
       trackEvent("tip_shown", { tip: "stuck" });
-      toast(DIFFICULTY === "beginner" ? "Stuck? Use Show me for a hint." : "Stuck? Use Add dot to reveal a clue.");
+      toast(DIFFICULTY === "beginner" ? "Stuck? Tap Hint to see where a piece goes." : "Stuck? Tap Hint for an extra dot.");
     }
   }
 
@@ -1487,8 +1487,8 @@
       <li><b>Drag</b> pieces onto the board. <b>Tap</b> to rotate ↻ or <b>double-tap</b> to rotate ↺.</li>
       <li>Cover each clue dot <span class="clue-swatch"></span> with the matching coloured piece. An outlined circle means it matches; a red ✕ means the colour is wrong.</li>
       <li>A piece can cover its dot and still be in the wrong place. If other pieces won't fit, move it.</li>
-      <li>Stuck? Use <b>Add dot</b> to add a clue dot. The button then shows how many you have added; tap it again to add another. Enough added dots move you to an easier level. You can have up to ${MAX_DOTS} dots in total.</li>
-      <li>In Beginner, use <b>Show me</b> to see where a piece belongs.</li>
+      <li>Stuck? Tap <b>Hint</b> to add a clue dot. The button then shows how many you have added; tap it again to add another. Enough added dots move you to an easier level. You can have up to ${MAX_DOTS} dots in total.</li>
+      <li>In Beginner, <b>Hint</b> shows where a piece belongs.</li>
       <li><span class="dead-swatch"></span> Stripes mark gaps that can't be filled. Move pieces to fix them.</li>
       <li><b>Start over</b> clears the board and added dots, and lets you change the difficulty.</li>
       <li>Colour-blind colours and symbols are available in the menu.</li>
@@ -1543,19 +1543,19 @@
 
   function guideSlides() {
     const stuck = DIFFICULTY === "beginner" ? {
-      title: "Stuck? Tap Show me",
+      title: "Stuck? Tap Hint",
       text: "It outlines a piece and the squares where it goes.",
-      label: "Tapping Show me outlines a piece and the squares where it goes.",
+      label: "A hint outlines a piece and the squares where it goes.",
       scene: guideBoard() + guidePiece("g6-i", "i", 0) + guideDot("", 1, 2, 1) + guidePiece("g6-y", "o", 1)
         + [[2, 0], [2, 1], [3, 0], [3, 1]].map(([r, c]) =>
           `<div class="g6-sq" style="left:${56 + c * 32}px;top:${18 + r * 32}px"></div>`).join("")
-        + `<div class="g-btn g6-btn g6-show">💡 Show me</div>` + guideTouch("g6-t g6-show-t"),
+        + `<div class="g-btn g6-btn g6-show">💡 Hint</div>` + guideTouch("g6-t g6-show-t"),
     } : {
-      title: "Stuck? Tap Add dot",
+      title: "Stuck? Tap Hint",
       text: "You get an extra clue. Easier levels start with more dots.",
-      label: "Tapping Add dot shows a new dot on the board.",
+      label: "A hint adds a new dot to the board.",
       scene: guideBoard() + guidePiece("g6-i", "i", 0) + guideDot("", 1, 2, 1) + guideDot("g6-new", 7, 1, 3)
-        + `<div class="g-btn g6-btn"><span class="g6-label">💡 Add dot</span><span class="g6-count">1</span></div>`
+        + `<div class="g-btn g6-btn">💡 Hint<span class="g6-count">1</span></div>`
         + guideTouch("g6-t"),
     };
     return [{
@@ -1693,7 +1693,7 @@
     const daily = IS_DAILY ? `<p class="daily-note">${PUZZLE_NAME}${DAILY_NO === todayDailyNo() ? " · New Squaroku tomorrow" : ""}</p>` : "";
     if (DIFFICULTY === "beginner") {
       return `<div class="result-verdict"><h2>Well done!</h2>
-        <p>${levelName("beginner")} · ${showMeHints} Show me hint${showMeHints === 1 ? "" : "s"}</p>${daily}</div>`;
+        <p>${levelName("beginner")} · ${showMeHints} hint${showMeHints === 1 ? "" : "s"}</p>${daily}</div>`;
     }
     return `<div class="result-verdict"><h2>${resultLabel(hints)}!</h2>
        <p>${levelText(levelName)}</p>
@@ -1732,7 +1732,7 @@
 
   function shareText() {
     if (DIFFICULTY === "beginner") {
-      return `Squaroku ${PUZZLE_NAME} · Beginner ✅ ${showMeHints} Show me hint${showMeHints === 1 ? "" : "s"}${streakLine()}\n${shareUrl()}`;
+      return `Squaroku ${PUZZLE_NAME} · Beginner ✅ ${showMeHints} hint${showMeHints === 1 ? "" : "s"}${streakLine()}\n${shareUrl()}`;
     }
     return `Squaroku ${PUZZLE_NAME} · ${levelText()} ✅ ${hints} added dot${hints === 1 ? "" : "s"}\n${resultLabel(hints)}!${streakLine()}\n${shareUrl()}`;
   }
