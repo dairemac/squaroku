@@ -440,7 +440,20 @@ h1 {
   margin: 8px 0;
 }
 #finishedBar[hidden] { display: none; }
-#finishedBar .hint-btn { flex: 1; min-height: 44px; }
+#finishedBar .hint-btn { flex: 1; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+/* Arrows say what each finished-board button does: ↺ replays this Squaroku, → moves on to the next. */
+.bi {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.result-actions .btn:has(.bi) { display: inline-flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; font-size: clamp(12px, 3.7vw, 17px); }
+.btn .bi { width: 1em; height: 1em; }
 
 .dead-swatch {
   display: inline-block;

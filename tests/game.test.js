@@ -929,8 +929,8 @@ test("a finished board offers the next puzzle or a replay", () => {
   assert.equal(document.querySelector("#finishedBar").hidden, true, "hidden during the confetti");
   assert.equal(document.querySelector("#tools").hidden, true);
   runTimeout(900);
-  assert.match(document.querySelector("#modal").innerHTML, /id="nextBtn">NEXT SQUAROKU ▶</);
-  assert.match(document.querySelector("#modal").innerHTML, /id="againBtn">PLAY AGAIN</);
+  assert.match(document.querySelector("#modal").innerHTML, /id="nextBtn">NEXT SQUAROKU<svg/);
+  assert.match(document.querySelector("#modal").innerHTML, /id="againBtn"><svg[^]*?<\/svg>PLAY AGAIN</);
   click("#viewBoardBtn");
   assert.equal(document.querySelector("#overlay").classList.contains("show"), false);
   assert.equal(document.querySelector("#finishedBar").hidden, false);
