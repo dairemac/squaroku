@@ -1370,11 +1370,11 @@ test("daily puzzles have their own links, label, arrows and share text", async (
   assert.equal(document.querySelector("#puzzleNumber").textContent, "Daily #3");
   assert.equal(document.querySelector("#prevPuzzleBtn").disabled, false);
   assert.equal(document.querySelector("#nextPuzzleBtn").disabled, true);
-  assert.match(document.querySelector("#toast").textContent, /same puzzle for everyone/);
+  assert.match(document.querySelector("#toast").textContent, /Today's Squaroku: the same for everyone today/);
   assert.notDeepEqual(daily.game.TARGET, startGame("#3", new Map(), { clock }).game.TARGET);
   solveGame(daily);
   daily.runTimeout(900);
-  assert.match(document.querySelector("#modal").innerHTML, /Daily #3 · New daily puzzle tomorrow/);
+  assert.match(document.querySelector("#modal").innerHTML, /Daily #3 · New Squaroku tomorrow/);
   await daily.click("#shareBtn");
   assert.equal(daily.getShared(), "Squaroku Daily #3 · Easy ✅ 0 added dots\nDotless Expert!\nhttps://example.test/?difficulty=easy#daily-3");
   daily.click("#nextBtn");
@@ -1386,7 +1386,7 @@ test("daily puzzles have their own links, label, arrows and share text", async (
   assert.equal(earlier.location.href, "https://example.test/?difficulty=easy#daily-1");
   assert.equal(startGame("#daily-1", store, { clock }).document.querySelector("#prevPuzzleBtn").disabled, true);
   assert.equal(startGame("#daily-4", store, { clock }).document.querySelector("#puzzleNumber").textContent, "Daily #4");
-  assert.match(startGame("#daily-5", store, { clock }).document.body.textContent, /isn't available yet/);
+  assert.match(startGame("#daily-5", store, { clock }).document.body.textContent, /daily Squaroku isn't available yet/);
   assert.match(startGame("#daily-0", store, { clock }).document.body.textContent, /invalid/);
 
   clock.now = new Date(2026, 11, 17, 12).getTime();
@@ -1575,8 +1575,8 @@ test("opening the site shows a home screen with today's puzzle, the next puzzle 
   assert.equal(document.querySelector("#newGameBtn").hidden, true);
   const html = document.querySelector("#home").innerHTML;
   assert.match(html, /Welcome!/);
-  assert.match(html, /Today's puzzle/);
-  assert.match(html, /Same puzzle for everyone today/);
+  assert.match(html, /Today's Squaroku/);
+  assert.match(html, /The same for everyone today/);
   assert.doesNotMatch(html, /tile-badge/);
   assert.match(html, />Puzzle #1</);
   home.window.gtag = (...args) => events.push(JSON.parse(JSON.stringify(args.slice(1))));
@@ -1591,7 +1591,7 @@ test("opening the site shows a home screen with today's puzzle, the next puzzle 
   assert.match(again, /Welcome back!/);
   assert.match(again, /✓ Solved · new one tomorrow/);
   assert.match(again, /aria-label="1-day streak">🔥 1</);
-  assert.match(again, /Daily puzzles<\/span>\s*<div><b>1<\/b><span>Completed<\/span><\/div>\s*<div><b>1<\/b><span>Current streak<\/span><\/div>\s*<div><b>1<\/b><span>Max streak/);
+  assert.match(again, /Daily Squaroku<\/span>\s*<div><b>1<\/b><span>Completed<\/span><\/div>\s*<div><b>1<\/b><span>Current streak<\/span><\/div>\s*<div><b>1<\/b><span>Max streak/);
   assert.match(again, /Puzzles<\/span>\s*<div><b>1<\/b><span>Tried<\/span><\/div>\s*<div><b>1<\/b><span>Completed<\/span><\/div>\s*<div><b>100%<\/b>/);
   const tried = startGame("?difficulty=easy#2", store, { clock });
   tried.click("#hintBtn");
