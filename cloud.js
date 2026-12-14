@@ -1,0 +1,234 @@
+// Optional sign-in: keeps progress in the player's account so it follows them between devices.
+// The game never depends on it; without a connection players simply keep their progress on the device.
+import { mergeProgress, SYNCED_KEYS } from "./cloud-merge.js?v=1";
+
+const CONFIG = {
+  apiKey: "AIzaSyCqpk3kYAQRCsfULBum-DZzbW-F5ps8loo",
+  authDomain: "squaroku.firebaseapp.com",
+  projectId: "squaroku",
+  storageBucket: "squaroku.firebasestorage.app",
+  messagingSenderId: "872810141212",
+  appId: "1:872810141212:web:379f61b4595ef22b6931d9",
+};
+const EMAIL_KEY = "squaroku-signin-email";
+const LINK_PARAMS = ["apiKey", "oobCode", "mode", "lang", "continueUrl", "tenantId"];
+const SAVE_DELAY = 1500;
+
+const game = window.squarokuGame;
+// The game tidies the address bar as it starts, so index.html keeps the address the page opened with.
+const startUrl = window.SQUAROKU_START_URL || location.href;
+if (new URL(startUrl).searchParams.has("oobCode")) {
+  const clean = new URL(location.href);
+  for (const param of LINK_PARAMS) clean.searchParams.delete(param);
+  history.replaceState(history.state, "", clean);
+}
+
+if (game && !game.preview && !window.Capacitor) {
+  start().catch((error) => console.warn("Sign-in is unavailable", error));
+}
+
+const escapeHTML = (text) => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const GOOGLE_ICON = `<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.6 13.3l7.9 6.2C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.8c4.3-4 6.9-9.9 6.9-17.2z"/><path fill="#FBBC05" d="M10.5 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.2C.9 16.6 0 20.2 0 24s.9 7.4 2.6 10.8l7.9-6.2z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.8c-2.1 1.4-4.8 2.3-8.5 2.3-6.3 0-11.6-4.2-13.5-10l-7.9 6.2C6.6 42.6 14.6 48 24 48z"/></svg>`;
+
+async function start() {
+  const fb = await import("./vendor/firebase.js?v=13.5.0");
+  const app = fb.initializeApp(CONFIG);
+  const auth = fb.getAuth(app);
+  const db = fb.getFirestore(app);
+  const accountBtn = document.querySelector("#accountBtn");
+  let user = null;
+  let lastSaved = null;
+  let syncFailed = false;
+  let syncing = null;
+  let syncAgain = false;
+  let saveTimer = null;
+
+  const readLocal = () => {
+    const values = {};
+    for (const key of SYNCED_KEYS) {
+      const value = localStorage.getItem(key);
+      if (value !== null) values[key] = value;
+    }
+    return values;
+  };
+  // Merges again with what is on the device now, in case the game saved while the account was being read.
+  const writeLocal = (values) => {
+    const { merged, localChanged, remoteChanged } = mergeProgress(readLocal(), values);
+    if (localChanged) {
+      for (const key of SYNCED_KEYS) {
+        if (merged[key] !== undefined && localStorage.getItem(key) !== merged[key]) localStorage.setItem(key, merged[key]);
+      }
+      window.dispatchEvent(new Event("squaroku:synced"));
+    }
+    return remoteChanged;
+  };
+
+  async function sync() {
+    if (!user) return;
+    if (syncing) {
+      syncAgain = true;
+      return syncing;
+    }
+    const uid = user.uid;
+    syncing = (async () => {
+      try {
+        const ref = fb.doc(db, "users", uid);
+        let fromAccount = null;
+        await fb.runTransaction(db, async (transaction) => {
+          const snapshot = await transaction.get(ref);
+          const remote = (snapshot.exists() && snapshot.data().progress) || {};
+          const { merged, localChanged, remoteChanged } = mergeProgress(readLocal(), remote);
+          if (remoteChanged || !snapshot.exists()) {
+            transaction.set(ref, { progress: merged, updatedAt: fb.serverTimestamp() });
+          }
+          fromAccount = localChanged ? merged : null;
+        });
+        if (user?.uid === uid && fromAccount && writeLocal(fromAccount)) syncAgain = true;
+        lastSaved = new Date();
+        syncFailed = false;
+      } catch (error) {
+        console.warn("Could not sync progress", error);
+        syncFailed = true;
+      }
+    })();
+    await syncing;
+    syncing = null;
+    if (syncAgain) {
+      syncAgain = false;
+      return sync();
+    }
+  }
+
+  const close = () => game.closeModal();
+  const failed = (method, error, message) => {
+    game.track("sign_in_failed", { method, code: error?.code || "unknown" });
+    game.toast(message, 3500);
+  };
+
+  function showSignIn() {
+    game.openModal(`<h2>Save your progress</h2>
+      <p>Sign in to keep your solved Squarokus, stats and streaks, and play on any device.</p>
+      <button class="btn account-google" id="googleSignInBtn">${GOOGLE_ICON}Continue with Google</button>
+      <p class="account-or">or</p>
+      <form id="emailSignInForm" class="account-email">
+        <label class="visually-hidden" for="signInEmail">Your email</label>
+        <input id="signInEmail" type="email" autocomplete="email" required placeholder="Your email" />
+        <button class="btn alt" type="submit">EMAIL ME A SIGN-IN LINK</button>
+      </form>
+      <p class="sub">No password needed. <a href="privacy.html">Privacy</a></p>
+      <button class="btn ghost" id="accountCloseBtn">NOT NOW</button>`, () => {
+      document.querySelector("#accountCloseBtn").onclick = close;
+      document.querySelector("#googleSignInBtn").onclick = async () => {
+        try {
+          await fb.signInWithPopup(auth, new fb.GoogleAuthProvider());
+          game.track("sign_in", { method: "google" });
+          close();
+          game.toast("Signed in. Your progress is saved.", 2500);
+        } catch (error) {
+          if (["auth/popup-closed-by-user", "auth/cancelled-popup-request"].includes(error?.code)) return;
+          failed("google", error, error?.code === "auth/popup-blocked"
+            ? "Please allow pop-ups for Squaroku, then try again." : "Sign-in didn't work. Please try again.");
+        }
+      };
+      document.querySelector("#emailSignInForm").onsubmit = async (event) => {
+        event.preventDefault();
+        const email = document.querySelector("#signInEmail").value.trim();
+        if (!email) return;
+        try {
+          await fb.sendSignInLinkToEmail(auth, email, { url: `${location.origin}${location.pathname}`, handleCodeInApp: true });
+          localStorage.setItem(EMAIL_KEY, email);
+          game.track("email_link_sent");
+          game.openModal(`<h2>Check your email</h2>
+            <p>We sent a sign-in link to <b>${escapeHTML(email)}</b>. Tap it to finish signing in.</p>
+            <p class="sub">Can't see it? Check your spam folder.</p>
+            <button class="btn" id="accountCloseBtn">OK</button>`, () => {
+            document.querySelector("#accountCloseBtn").onclick = close;
+          });
+        } catch (error) {
+          failed("email", error, error?.code === "auth/invalid-email"
+            ? "Please check your email address." : "The email couldn't be sent. Please try again.");
+        }
+      };
+    });
+  }
+
+  function showAccount() {
+    const time = lastSaved && lastSaved.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const status = syncFailed
+      ? "Your account can't be reached right now. Progress is still saved on this device."
+      : `✓ Progress saved to your account${time ? ` · ${time}` : ""}`;
+    game.openModal(`<h2>Your account</h2>
+      <p>Signed in as <b>${escapeHTML(user.email || user.displayName || "you")}</b></p>
+      <p class="sub">${status}</p>
+      <button class="btn" id="accountCloseBtn">DONE</button>
+      <button class="btn ghost" id="signOutBtn">SIGN OUT</button>
+      <p><button class="account-delete" id="deleteAccountBtn">Delete account</button></p>`, () => {
+      document.querySelector("#accountCloseBtn").onclick = close;
+      document.querySelector("#signOutBtn").onclick = async () => {
+        await fb.signOut(auth);
+        game.track("sign_out");
+        close();
+        game.toast("Signed out. Your progress stays on this device.", 2500);
+      };
+      document.querySelector("#deleteAccountBtn").onclick = async () => {
+        if (!window.confirm("Delete your account and the progress saved in it? Progress on this device stays.")) return;
+        const current = user;
+        try {
+          await fb.deleteDoc(fb.doc(db, "users", current.uid));
+          await fb.deleteUser(current);
+          game.track("account_deleted");
+          close();
+          game.toast("Your account has been deleted.", 2500);
+        } catch (error) {
+          console.warn("Could not delete account", error);
+          if (error?.code === "auth/requires-recent-login") {
+            await fb.signOut(auth);
+            showSignIn();
+            game.toast("For safety, please sign in again, then delete.", 3500);
+          } else {
+            game.toast("Your account couldn't be deleted. Please try again.", 3500);
+          }
+        }
+      };
+    });
+  }
+
+  window.squarokuCloud = {
+    open() {
+      game.closeMenu();
+      game.track("account_opened", { signed_in: Boolean(user) });
+      if (user) showAccount(); else showSignIn();
+    },
+  };
+
+  fb.onAuthStateChanged(auth, (next) => {
+    user = next;
+    document.body.classList.toggle("cloud-in", Boolean(user));
+    document.body.classList.toggle("cloud-out", !user);
+    accountBtn.querySelector(".label").textContent = user ? "Account" : "Sign in";
+    accountBtn.hidden = false;
+    if (user) sync();
+  });
+
+  window.addEventListener("squaroku:saved", () => {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(sync, SAVE_DELAY);
+  });
+  // Picks up progress made on another device when the player comes back to this one.
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") sync(); });
+  window.addEventListener("online", sync);
+
+  if (fb.isSignInWithEmailLink(auth, startUrl)) {
+    const email = localStorage.getItem(EMAIL_KEY) || window.prompt("To finish signing in, please enter your email again.");
+    if (email) {
+      try {
+        await fb.signInWithEmailLink(auth, email.trim(), startUrl);
+        localStorage.removeItem(EMAIL_KEY);
+        game.track("sign_in", { method: "email" });
+        game.toast("Signed in. Your progress is saved.", 2500);
+      } catch (error) {
+        failed("email", error, "That sign-in link has expired or was already used. Please try again.");
+      }
+    }
+  }
+}

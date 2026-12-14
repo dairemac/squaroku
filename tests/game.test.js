@@ -62,6 +62,7 @@ function startGame(search, store = new Map(), { blackSquares = false, firstVisit
   document.querySelector("#gameMenu").hidden = true;
   const window = new Element();
   window.confirm = () => true;
+  window.dispatchEvent = (event) => window.dispatch(event.type, event);
   const location = new URL(`https://example.test/${search}`);
   location.replace = (url) => { location.href = String(url); };
   const history = {
@@ -83,7 +84,7 @@ function startGame(search, store = new Map(), { blackSquares = false, firstVisit
   let now = 1000, frame;
   const timeouts = [];
   const context = vm.createContext({
-    window, document, location, history, localStorage, URL, URLSearchParams, crypto: require("node:crypto").webcrypto,
+    window, document, location, history, localStorage, URL, URLSearchParams, Event, crypto: require("node:crypto").webcrypto,
     Date: clock ? class extends Date {
       constructor(...args) { super(...(args.length ? args : [clock.now])); }
       static now() { return clock.now; }
@@ -698,6 +699,36 @@ test("completion changes in another tab update the badge without interrupting pl
   active.window.dispatch("storage", { key: null, storageArea: active.localStorage });
   assert.equal(active.document.querySelector("#puzzleStatus").hidden, true);
   assert.equal(active.game.state, "running");
+});
+
+test("saved progress is announced for sign-in sync, and progress arriving from the account refreshes the game", () => {
+  const store = new Map([["squaroku-hide-rotation-tip", "1"]]);
+  const session = startGame("#1", store);
+  let saves = 0;
+  session.window.addEventListener("squaroku:saved", () => saves++);
+  solveGame(session);
+  assert.ok(saves >= 3, "completion, result and attempt saves are announced");
+  assert.equal(typeof session.window.squarokuGame.openModal, "function");
+
+  const preview = startGame("?first-run=preview#1", new Map([["squaroku-hide-rotation-tip", "1"]]));
+  let previewSaves = 0;
+  preview.window.addEventListener("squaroku:saved", () => previewSaves++);
+  solveGame(preview);
+  assert.equal(previewSaves, 0);
+  assert.equal(preview.window.squarokuGame.preview, true);
+
+  const homeStore = new Map();
+  const home = startGame("", homeStore);
+  assert.match(home.document.querySelector("#home").innerHTML, /<b>0<\/b><span>Solved<\/span>/);
+  homeStore.set("squaroku-completed-puzzles-v1", store.get("squaroku-completed-puzzles-v1"));
+  home.window.dispatch("squaroku:synced", {});
+  assert.match(home.document.querySelector("#home").innerHTML, /<b>1<\/b><span>Solved<\/span>/);
+
+  let opened = 0;
+  home.window.squarokuCloud = { open: () => opened++ };
+  home.click("#accountBtn");
+  home.click("#homeSignInBtn");
+  assert.equal(opened, 2);
 });
 
 test("open statistics and result screens update when another tab records an attempt", () => {

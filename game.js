@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "74";
+  const GAME_VERSION = "75";
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
   if (pageScript && new URL(pageScript.src, location.href).searchParams.get("v") !== GAME_VERSION) {
@@ -1115,6 +1115,7 @@
       completed[completionKey(MODE, VERSION, PUZZLE_NO)] = true;
       try {
         localStorage.setItem(COMPLETED_KEY, JSON.stringify(completed));
+        notifySaved();
       } catch (error) {
         console.warn("Could not save completed puzzle", error);
         toast("Solved Squaroku could not be saved");
@@ -1215,6 +1216,7 @@
     results[key] = key in results ? Math.min(results[key], hints) : hints;
     try {
       localStorage.setItem(RESULTS_KEY, JSON.stringify(results));
+      notifySaved();
     } catch (error) {
       console.warn("Could not save dot result", error);
       toast("Dot result could not be saved");
@@ -1252,6 +1254,7 @@
   function saveAttempts(history) {
     try {
       localStorage.setItem(ATTEMPTS_KEY, JSON.stringify(history));
+      notifySaved();
     } catch (error) {
       console.warn("Could not save attempt history", error);
       toast("Attempt history could not be saved");
@@ -1427,6 +1430,7 @@
         $("#rotationTipNever").onclick = () => {
           try {
             localStorage.setItem(ROTATION_TIP_KEY, "1");
+            notifySaved();
           } catch (error) {
             console.warn("Could not save rotation reminder preference", error);
             closeModal();
@@ -1637,6 +1641,7 @@
     helpIconBtn.classList.remove("attention");
     try {
       localStorage.setItem(GUIDE_SEEN_KEY, "1");
+      notifySaved();
     } catch (error) {
       console.warn("Could not save that the picture guide was seen", error);
     }
@@ -1766,6 +1771,13 @@
     }
   }
 
+  // Lets the optional sign-in (cloud.js) copy new progress to the player's account.
+  function notifySaved() {
+    if (!PREVIEW && typeof window.dispatchEvent === "function" && typeof Event === "function") {
+      window.dispatchEvent(new Event("squaroku:saved"));
+    }
+  }
+
   function toast(msg, ms = 1800) {
     const t = $("#toast");
     t.textContent = msg;
@@ -1853,6 +1865,7 @@
 
   let homeLevel = DIFFICULTY;
   const CALENDAR_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>`;
+  const ACCOUNT_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a5 5 0 0 1 0-10 6 6 0 0 1 11.3 1.5A4.3 4.3 0 0 1 17.5 18Z"/><path d="M12 15.5v-5M9.8 12.6 12 10.4l2.2 2.2"/></svg>`;
   const PIECES_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4z"/><path d="M13 13h7v7h-7z" stroke-dasharray="2.5 2"/></svg>`;
   function renderHome() {
     const history = loadAttempts() || [];
@@ -1893,8 +1906,10 @@
         <div><b>${tried.size}</b><span>Tried</span></div>
         <div><b>${puzzlesDone.size}</b><span>Solved</span></div>
         <div><b>${percent}%</b><span>Solve rate</span></div>
-      </button>`;
+      </button>
+      <button class="home-signin" id="homeSignInBtn">${ACCOUNT_ICON}Save your progress on any device</button>`;
     const action = (name) => trackEvent("home_action", { action: name, difficulty: homeLevel });
+    $("#homeSignInBtn").onclick = () => window.squarokuCloud?.open();
     $("#homeLevel").onchange = () => {
       const level = $("#homeLevel").value;
       if (!Object.hasOwn(DIFFICULTIES, level)) return;
@@ -2007,9 +2022,9 @@
     applyPalette();
     trackEvent("colorblind_toggled", { on: colorblind });
   };
-  window.addEventListener("storage", (event) => {
-    if (event.storageArea !== localStorage) return;
-    if (event.key === COMPLETED_KEY || event.key === null) {
+  $("#accountBtn").onclick = () => { setMenuOpen(false); window.squarokuCloud?.open(); };
+  function progressChanged(key) {
+    if (key === COMPLETED_KEY || key === null) {
       const latest = loadCompleted();
       if (latest) {
         completed = latest;
@@ -2017,10 +2032,15 @@
         if (IS_HOME) renderHome();
       }
     }
-    if (statsView && (event.key === ATTEMPTS_KEY || event.key === RESULTS_KEY || event.key === null)) {
+    if (statsView && (key === ATTEMPTS_KEY || key === RESULTS_KEY || key === null)) {
       $("#statisticsContent").innerHTML = statsHTML(statsView === "result" ? resultVerdict() : "");
     }
+  }
+  window.addEventListener("storage", (event) => {
+    if (event.storageArea === localStorage) progressChanged(event.key);
   });
+  // Progress arrived from the player's account (cloud.js).
+  window.addEventListener("squaroku:synced", () => progressChanged(null));
   window.addEventListener("hashchange", () => location.reload());
   // Leaving mid-puzzle is the clearest sign a puzzle was too hard or confusing.
   window.addEventListener("pagehide", () => {
@@ -2062,6 +2082,9 @@
     console.warn("Could not check whether the picture guide was seen", error);
   }
   helpIconBtn.classList.toggle("attention", !guideSeen && Object.keys(completed).length === 0);
+
+  // What the optional sign-in (cloud.js) needs from the game.
+  window.squarokuGame = { openModal, closeModal, toast, track: trackEvent, closeMenu: () => setMenuOpen(false), preview: PREVIEW };
 
   // Test hook (used by automated tests; harmless in production).
   window.__squaroku = { get state() { return state; }, pieces, get occ() { return occ; }, get layout() { return L; }, ANSWER, CLUES, TARGET, refresh, boardCells };
