@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "73";
+  const GAME_VERSION = "74";
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
   if (pageScript && new URL(pageScript.src, location.href).searchParams.get("v") !== GAME_VERSION) {
@@ -1704,8 +1704,8 @@
     openModal(
       `<div id="statisticsContent">${statsHTML(resultVerdict())}</div>
        <div class="result-actions"><button class="btn" id="shareBtn">SHARE 📤</button>
-       <button class="btn alt" id="nextBtn">NEXT SQUAROKU ▶</button>
-       <button class="btn ghost" id="againBtn">PLAY AGAIN</button>
+       <button class="btn alt" id="nextBtn">NEXT SQUAROKU<svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+       <button class="btn ghost" id="againBtn"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v5h5"/><path d="M4.6 10A8 8 0 1 1 6 16.5"/></svg>PLAY AGAIN</button>
        <button class="btn ghost" id="viewBoardBtn">VIEW BOARD</button>
        <button class="btn ghost" id="resultHomeBtn">HOME</button></div>`,
       () => {
