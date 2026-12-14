@@ -26,7 +26,7 @@
   <meta property="og:description" content="Fill the square with 9 pieces. Can you solve it?" />
   <title>Squaroku</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'><rect width='2' height='2' fill='%236aaa64'/><rect x='2' width='2' height='2' fill='%23c9b458'/><rect y='2' width='2' height='2' fill='%233d8fd6'/><rect x='2' y='2' width='2' height='2' fill='%23e4664f'/></svg>" />
-  <link rel="stylesheet" href="style.css?v=56" />
+  <link rel="stylesheet" href="style.css?v=57" />
 </head>
 <body>
   <div id="app">
@@ -36,8 +36,8 @@
           <button class="icon-btn" id="menuBtn" aria-label="Menu" aria-expanded="false" aria-controls="gameMenu">☰</button>
           <nav id="gameMenu" aria-label="Game menu" hidden>
             <button id="homeMenuBtn"><svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5M6 10v9.5h4.5v-5h3v5H18V10"/></svg>Home</button>
-            <button id="newGameBtn"><svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg>New game</button>
-            <button id="sharePuzzleBtn"><svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="m8.2 10.8 7.6-4.1M8.2 13.2l7.6 4.1"/></svg>Share puzzle</button>
+            <button id="newGameBtn"><svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg>Next Squaroku</button>
+            <button id="sharePuzzleBtn"><svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="m8.2 10.8 7.6-4.1M8.2 13.2l7.6 4.1"/></svg>Share Squaroku</button>
             <button id="statsBtn"><svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M7 16v-5M12 16V6M17 16v-8"/></svg>Statistics</button>
             <button id="helpBtn"><svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.6"/><path d="M12 17h.01"/></svg>How to play</button>
             <button id="cbBtn" aria-pressed="false"><svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>Colour-blind mode</button>
@@ -53,10 +53,10 @@
     </header>
 
     <div id="timerWrap">
-      <nav id="puzzleNav" aria-label="Puzzle navigation">
-        <button id="prevPuzzleBtn" aria-label="Previous puzzle">‹</button>
-        <div class="puzzle-label"><span id="puzzleNumber"></span> <span id="puzzleStatus" hidden>Completed</span></div>
-        <button id="nextPuzzleBtn" aria-label="Next puzzle">›</button>
+      <nav id="puzzleNav" aria-label="Squaroku navigation">
+        <button id="prevPuzzleBtn" aria-label="Previous Squaroku">‹</button>
+        <div class="puzzle-label"><span id="puzzleNumber"></span> <span id="puzzleStatus" hidden>Solved</span></div>
+        <button id="nextPuzzleBtn" aria-label="Next Squaroku">›</button>
       </nav>
       <div id="difficultyWrap">
         <span class="difficulty-display" aria-hidden="true"><span id="difficultyLabel"></span><span>▾</span></span>
@@ -70,7 +70,10 @@
     </div>
 
     <div id="home" hidden></div>
-    <button class="hint-btn" id="finishedNextBtn" hidden>Next puzzle</button>
+    <div id="finishedBar" hidden>
+      <button class="hint-btn" id="tryAgainBtn">Try again</button>
+      <button class="hint-btn" id="finishedNextBtn">Next Squaroku</button>
+    </div>
     <main id="play">
       <div id="board"></div>
       <div id="tray"></div>
@@ -92,6 +95,6 @@
   <div id="toast"></div>
 
   <script src="puzzle.js?v=15"></script>
-  <script src="game.js?v=69"></script>
+  <script src="game.js?v=70"></script>
 </body>
 </html>

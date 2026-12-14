@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "69";
+  const GAME_VERSION = "70";
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
   if (pageScript && new URL(pageScript.src, location.href).searchParams.get("v") !== GAME_VERSION) {
@@ -116,7 +116,7 @@
       || (!AUTO_PUZZLE && (!/^[1-9]\d*$/.test(REQUESTED_NUMBER)
         || !Number.isSafeInteger(Number(REQUESTED_NUMBER))
         || Number(REQUESTED_NUMBER) > MAX_PUZZLE_NO))) {
-    document.body.textContent = "This puzzle link is invalid or uses an unsupported version.";
+    document.body.textContent = "This Squaroku link is invalid or uses an unsupported version.";
     return;
   }
   // One day of leeway lets a player in a later time zone open a shared daily link.
@@ -161,7 +161,7 @@
       }
     } catch (error) {
       console.warn("Could not load completed puzzles", error);
-      toast("Completed puzzles could not be loaded");
+      toast("Solved Squarokus could not be loaded");
       return null;
     }
     // A puzzle is complete at any level, so completions saved per level are merged.
@@ -175,7 +175,7 @@
         localStorage.setItem(COMPLETED_KEY, JSON.stringify(value));
       } catch (error) {
         console.warn("Could not update completed puzzle history", error);
-        toast("Completed puzzle history could not be updated");
+        toast("Solved Squaroku history could not be updated");
       }
     }
     return value;
@@ -197,6 +197,7 @@
   const difficultySelect = $("#difficultySelect");
   const toolsEl = $("#tools");
   const finishedNextBtn = $("#finishedNextBtn");
+  const finishedBar = $("#finishedBar");
 
   // ---------- geometry helpers ----------
   const normalize = (cells) => {
@@ -408,7 +409,7 @@
   // ---------- state ----------
   let occ; // occ[r][c] = piece index, -1 (empty), or -2 (blocked)
   let pieces = [];
-  let state = "ready"; // ready | running | won
+  let state = "ready"; // ready | running | won | solved (an earlier solve shown on opening)
   let pausedAt = null;
   let rotationTipFocus = null;
   let moves = 0;
@@ -782,7 +783,7 @@
   }
 
   function showMe() {
-    if (pausedAt !== null || drag || state === "won") return;
+    if (pausedAt !== null || drag || state === "won" || state === "solved") return;
     if (state === "ready") startGame();
     const piece = pieces.find((p) => !p.pos || absCells(p).some(([r, c]) => ANSWER.owner[r * N + c] !== p.i));
     if (!piece) return;
@@ -1114,11 +1115,11 @@
         localStorage.setItem(COMPLETED_KEY, JSON.stringify(completed));
       } catch (error) {
         console.warn("Could not save completed puzzle", error);
-        toast("Completed puzzle could not be saved");
+        toast("Solved Squaroku could not be saved");
       }
     } else {
       completed[completionKey(MODE, VERSION, PUZZLE_NO)] = true;
-      toast("Completed puzzle could not be saved");
+      toast("Solved Squaroku could not be saved");
     }
     updatePuzzleStatus();
     recordResult();
@@ -1128,13 +1129,28 @@
     setTimeout(showResult, 900);
   }
 
+  // A Squaroku solved before (at any level) opens showing its answer until Try again.
+  function showSolved() {
+    pieces.forEach((p) => {
+      const cells = TARGET[p.i];
+      p.cells = normalize(cells);
+      place(p, { r: Math.min(...cells.map(([r]) => r)), c: Math.min(...cells.map(([, c]) => c)) });
+    });
+    state = "solved";
+    toolsEl.hidden = true;
+    finishedBar.hidden = false;
+    boardEl.classList.add("solved");
+    refresh();
+    layout();
+  }
+
   function reset() {
     stopGame();
     state = "ready";
     attemptId = null;
     attemptStartedAt = null;
     toolsEl.hidden = false;
-    finishedNextBtn.hidden = true;
+    finishedBar.hidden = true;
     occ = Array.from({ length: N }, () => Array(N).fill(-1));
     BLOCKED_CELLS.forEach(([r, c]) => (occ[r][c] = -2));
     pieces.forEach((p) => {
@@ -1155,7 +1171,7 @@
     wrongPlaceTipShown = false;
     resetClues();
     updateDotButton();
-    boardEl.classList.remove("won");
+    boardEl.classList.remove("won", "solved");
     refresh();
     layout();
   }
@@ -1239,7 +1255,7 @@
   }
 
   function resultLabel(dots) {
-    if (dots <= 4) return ["Dotless Expert", "Puzzle Pro", "Sharp Thinker", "Clever Solver", "Nicely Done"][dots];
+    if (dots <= 4) return ["Dotless Expert", "Squaroku Pro", "Sharp Thinker", "Clever Solver", "Nicely Done"][dots];
     if (dots <= 6) return "Looking Good";
     if (dots <= 9) return "Keep It Rolling";
     if (dots <= 12) return "Way to Go";
@@ -1321,8 +1337,8 @@
     return `<div class="stats">
         <div><b>${attempts.length}</b><span>Played</span></div>
         <div><b>${attempts.length ? Math.round(wins / attempts.length * 100) : 0}%</b><span>Win %</span></div>
-        <div title="Daily puzzles solved on their day, in a row"><b>${streak}</b><span>Daily streak</span></div>
-        <div title="Longest run of daily puzzles solved on their day"><b>${maxStreak}</b><span>Max streak</span></div>
+        <div title="Daily Squarokus solved on their day, in a row"><b>${streak}</b><span>Daily streak</span></div>
+        <div title="Longest run of daily Squarokus solved on their day"><b>${maxStreak}</b><span>Max streak</span></div>
       </div>
       ${verdict}
       <h3>Total dots per solve</h3>
@@ -1338,7 +1354,7 @@
   }
   function closeModal() {
     overlay.classList.remove("show");
-    if (state === "won") finishedNextBtn.hidden = false;
+    if (state === "won") finishedBar.hidden = false;
     overlay.classList.remove("results-screen", "guide-screen");
     statsView = null;
     if (resultsOpen) {
@@ -1447,7 +1463,7 @@
       changeGame(MODE, number, true);
     } catch (error) {
       console.warn("Could not find another puzzle", error);
-      toast("Could not find another puzzle");
+      toast("Could not find another Squaroku");
     }
   }
   overlay.addEventListener("click", (e) => {
@@ -1460,7 +1476,7 @@
     .map((i) => `<i style="background:${exampleColors[i]}"></i>`).join("");
   const rulesHTML = `
     <p>Fit all <b>9 pieces</b> into the square. Every Squaroku has <b>exactly one correct answer</b>.</p>
-    <p>Choose a difficulty above the puzzle before you start. Easier levels have more starting dots.</p>
+    <p>Choose a difficulty above the board before you start. Easier levels have more starting dots.</p>
     <p>Tap <b>?</b> at the top for a picture guide.</p>
     <div class="example-board" role="img" aria-label="Illustration of a filled six by six board">${exampleBoard}</div>
     <ul>
@@ -1546,7 +1562,7 @@
         + guidePiece("g1-o", "o", 2) + guideTouch("g1-t"),
     }, {
       title: "Fill the whole board",
-      text: "Fit every piece in, with no gaps. Every puzzle has <b>exactly one answer</b>.",
+      text: "Fit every piece in, with no gaps. Every Squaroku has <b>exactly one answer</b>.",
       label: "Four pieces are placed until the board is full.",
       scene: guideBoard("g2-b") + guidePiece("g2-i", "i", 0) + guidePiece("g2-o", "o", 1)
         + guidePiece("g2-l", "lFlat", 3) + guidePiece("g2-j", "lHook", 7) + guideCheck("g2-c"),
@@ -1684,9 +1700,9 @@
     openModal(
       `<div id="statisticsContent">${statsHTML(resultVerdict())}</div>
        <div class="result-actions"><button class="btn" id="shareBtn">SHARE 📤</button>
-       <button class="btn alt" id="nextBtn">NEXT PUZZLE ▶</button>
-       <button class="btn ghost" id="againBtn">PLAY AGAIN</button>
-       <button class="btn ghost" id="viewBoardBtn">VIEW PUZZLE</button>
+       <button class="btn alt" id="nextBtn">NEXT SQUAROKU ▶</button>
+       <button class="btn ghost" id="againBtn">TRY AGAIN</button>
+       <button class="btn ghost" id="viewBoardBtn">VIEW BOARD</button>
        <button class="btn ghost" id="resultHomeBtn">HOME</button></div>`,
       () => {
         $("#shareBtn").onclick = share;
@@ -1694,13 +1710,14 @@
         $("#viewBoardBtn").onclick = closeModal;
         $("#resultHomeBtn").onclick = goHome;
         $("#againBtn").onclick = () => {
+          trackEvent("try_again", { from: "result" });
           reset();
           closeModal();
         };
       }
     );
     statsView = "result";
-    showFullScreen("Puzzle results");
+    showFullScreen("Results");
   }
 
   function shareUrl() {
@@ -1772,7 +1789,7 @@
   function showFeedback() {
     trackEvent("feedback_opened");
     openModal(`<h2 id="feedbackTitle">Send feedback</h2>
-       <p>Ideas, bugs or puzzles that felt wrong: we read everything.</p>
+       <p>Ideas, bugs or Squarokus that felt wrong: we read everything.</p>
        <label class="visually-hidden" for="feedbackText">Your feedback</label>
        <textarea id="feedbackText" rows="5" maxlength="1500" placeholder="Your feedback or suggestion"></textarea>
        <button class="btn" id="feedbackSendBtn">SEND EMAIL</button>
@@ -1781,7 +1798,7 @@
       $("#feedbackCancelBtn").onclick = closeModal;
       $("#feedbackSendBtn").onclick = () => {
         const text = $("#feedbackText").value.trim();
-        const details = [`Puzzle: ${PUZZLE_NAME}`, `Level: ${DIFFICULTIES[DIFFICULTY].label}`,
+        const details = [`Squaroku: ${PUZZLE_NAME}`, `Level: ${DIFFICULTIES[DIFFICULTY].label}`,
           `Game version: ${GAME_VERSION}`, `Platform: ${PLATFORM}`, `Browser: ${navigator.userAgent || "unknown"}`];
         const body = `${text}\n\n---\n${details.join("\n")}`;
         trackEvent("feedback_sent", { length: text.length });
@@ -1858,20 +1875,20 @@
         ${streak ? `<span class="tile-badge" aria-label="${streak}-day streak">🔥 ${streak}</span>` : ""}
       </button>
       <button class="home-tile next" id="homeNextBtn">${PIECES_ICON}
-        <span><span class="tile-title">Puzzle #${next}</span>
-        <span class="tile-sub">Your next puzzle</span></span>
+        <span><span class="tile-title">Squaroku #${next}</span>
+        <span class="tile-sub">Your next unsolved Squaroku</span></span>
       </button>
       <button class="home-stats daily" id="homeDailyStatsBtn" aria-label="Daily Squaroku statistics">
         <span class="panel-title">Daily Squaroku</span>
-        <div><b>${dailiesDone}</b><span>Completed</span></div>
+        <div><b>${dailiesDone}</b><span>Solved</span></div>
         <div><b>${streak}</b><span>Current streak</span></div>
         <div><b>${maxStreak}</b><span>Max streak</span></div>
       </button>
-      <button class="home-stats next" id="homeStatsBtn" aria-label="Puzzle statistics">
-        <span class="panel-title">Puzzles</span>
+      <button class="home-stats next" id="homeStatsBtn" aria-label="Squaroku statistics">
+        <span class="panel-title">Squarokus</span>
         <div><b>${tried.size}</b><span>Tried</span></div>
-        <div><b>${puzzlesDone.size}</b><span>Completed</span></div>
-        <div><b>${percent}%</b><span>Completion rate</span></div>
+        <div><b>${puzzlesDone.size}</b><span>Solved</span></div>
+        <div><b>${percent}%</b><span>Solve rate</span></div>
       </button>`;
     const action = (name) => trackEvent("home_action", { action: name, difficulty: homeLevel });
     $("#homeLevel").onchange = () => {
@@ -1894,7 +1911,7 @@
   // ---------- boot ----------
   const menuBtn = $("#menuBtn");
   const gameMenu = $("#gameMenu");
-  $("#puzzleNumber").textContent = IS_DAILY ? PUZZLE_NAME : `Puzzle #${PUZZLE_NO}`;
+  $("#puzzleNumber").textContent = IS_DAILY ? PUZZLE_NAME : `Squaroku #${PUZZLE_NO}`;
   for (const [difficulty, options] of Object.entries(DIFFICULTIES)) {
     const option = document.createElement("option");
     option.value = difficulty;
@@ -1910,11 +1927,11 @@
   };
   // A disabled select ignores taps, so its wrapper explains how to unlock it.
   difficultyWrap.onclick = () => {
-    if (state !== "ready") toast(state === "won" ? "Start a new game to change the level" : "Tap Start over to change the level");
+    if (state !== "ready") toast(state === "running" ? "Tap Start over to change the level" : "Tap Try again to change the level");
   };
   function updatePuzzleStatus() {
     $("#puzzleStatus").hidden = state !== "won" && !isCompleted(MODE, VERSION, PUZZLE_NO);
-    $("#puzzleStatus").textContent = "Completed";
+    $("#puzzleStatus").textContent = "Solved";
     $(".puzzle-label").title = $("#puzzleNumber").textContent
       + ($("#puzzleStatus").hidden ? "" : ` · ${$("#puzzleStatus").textContent}`);
   }
@@ -1925,8 +1942,8 @@
   $("#prevPuzzleBtn").disabled = PUZZLE_NO <= firstNo;
   $("#nextPuzzleBtn").disabled = PUZZLE_NO >= lastNo;
   if (IS_DAILY) {
-    $("#prevPuzzleBtn").setAttribute("aria-label", "Previous daily puzzle");
-    $("#nextPuzzleBtn").setAttribute("aria-label", "Next daily puzzle");
+    $("#prevPuzzleBtn").setAttribute("aria-label", "Previous daily Squaroku");
+    $("#nextPuzzleBtn").setAttribute("aria-label", "Next daily Squaroku");
   }
   $("#prevPuzzleBtn").onclick = () => { if (PUZZLE_NO > firstNo) changeGame(MODE, PUZZLE_NO - 1); };
   $("#nextPuzzleBtn").onclick = () => {
@@ -1959,9 +1976,13 @@
   $("#sharePuzzleBtn").onclick = () => {
     setMenuOpen(false);
     trackEvent("share", { content: "puzzle" });
-    return shareMessage(`Squaroku ${PUZZLE_NAME} · ${DIFFICULTIES[DIFFICULTY].label}\n${shareUrl()}`, "Copied puzzle link to clipboard");
+    return shareMessage(`Squaroku ${PUZZLE_NAME} · ${DIFFICULTIES[DIFFICULTY].label}\n${shareUrl()}`, "Copied Squaroku link to clipboard");
   };
   finishedNextBtn.onclick = nextGame;
+  $("#tryAgainBtn").onclick = () => {
+    trackEvent("try_again", { from: state });
+    reset();
+  };
   $("#feedbackBtn").onclick = () => { setMenuOpen(false); showFeedback(); };
   $("#privacyBtn").onclick = () => {
     setMenuOpen(false);
@@ -2012,6 +2033,7 @@
   setupConsentBanner();
   applyPalette();
   reset();
+  if (!IS_HOME && isCompleted(MODE, VERSION, PUZZLE_NO)) showSolved();
   $("#home").hidden = !IS_HOME;
   $("#timerWrap").hidden = IS_HOME;
   play.hidden = IS_HOME;
