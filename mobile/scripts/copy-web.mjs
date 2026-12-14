@@ -9,7 +9,7 @@ const www = join(mobile, "www");
 
 rmSync(www, { recursive: true, force: true });
 mkdirSync(www);
-for (const file of ["index.html", "game.js", "puzzle.js", "style.css"]) {
+for (const file of ["index.html", "privacy.html", "game.js", "puzzle.js", "style.css"]) {
   cpSync(join(site, file), join(www, file));
 }
 cpSync(join(mobile, "app-shim.js"), join(www, "app-shim.js"));

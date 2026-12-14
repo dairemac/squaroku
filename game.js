@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "63";
+  const GAME_VERSION = "64";
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
   if (pageScript && new URL(pageScript.src, location.href).searchParams.get("v") !== GAME_VERSION) {
@@ -39,7 +39,12 @@
   const CB_KEY = "squaroku-colorblind";
   const ROTATION_TIP_KEY = "squaroku-hide-rotation-tip";
   const COMPLETED_KEY = "squaroku-completed-puzzles-v1";
-  const MAX_PUZZLE_NO = 0x100000000;
+  // Daily puzzles use numbers above the numbered puzzles, so their results share the normal storage.
+  const DAILY_OFFSET = 2000000000;
+  const MAX_PUZZLE_NO = DAILY_OFFSET - 1;
+  const DAILY_START_DAY = Date.UTC(2026, 11, 14) / 86400000; // Daily #1, as a local calendar day
+  const ANALYTICS_CONSENT_KEY = "squaroku-analytics-consent";
+  const FEEDBACK_EMAIL = "feedback@squaroku.com";
   const CURRENT_VERSION = 3;
   const QUERY = new URLSearchParams(location.search);
   const START_PREVIEW = QUERY.get("first-run") === "1";
@@ -49,7 +54,8 @@
   const ATTEMPTS_KEY = "squaroku-attempts-v1";
   const MODE = BLOCKED_MODE ? "blocked" : "classic";
   const HASH_NUMBER = location.hash ? location.hash.slice(1) : null;
-  const REQUESTED_NUMBER = START_PREVIEW ? "1" : HASH_NUMBER || QUERY.get("p");
+  const IS_DAILY = !START_PREVIEW && /^daily-/.test(HASH_NUMBER || "");
+  const REQUESTED_NUMBER = START_PREVIEW ? "1" : IS_DAILY ? HASH_NUMBER.slice(6) : HASH_NUMBER || QUERY.get("p");
   const AUTO_PUZZLE = REQUESTED_NUMBER === null;
   const VERSION = CURRENT_VERSION;
 
@@ -109,6 +115,11 @@
         || !Number.isSafeInteger(Number(REQUESTED_NUMBER))
         || Number(REQUESTED_NUMBER) > MAX_PUZZLE_NO))) {
     document.body.textContent = "This puzzle link is invalid or uses an unsupported version.";
+    return;
+  }
+  // One day of leeway lets a player in a later time zone open a shared daily link.
+  if (IS_DAILY && Number(REQUESTED_NUMBER) > todayDailyNo() + 1) {
+    document.body.textContent = "This daily puzzle isn't available yet.";
     return;
   }
   // Game version 59 gave new puzzles to the numbers whose old puzzle needed more than 5 dots
@@ -370,7 +381,10 @@
     throw new Error("No more puzzle numbers are available");
   }
 
-  const PUZZLE_NO = AUTO_PUZZLE ? findUncompleted(MODE, 1) : Number(REQUESTED_NUMBER);
+  const PUZZLE_NO = AUTO_PUZZLE ? findUncompleted(MODE, 1)
+    : IS_DAILY ? DAILY_OFFSET + Number(REQUESTED_NUMBER) : Number(REQUESTED_NUMBER);
+  const DAILY_NO = IS_DAILY ? PUZZLE_NO - DAILY_OFFSET : null;
+  const PUZZLE_NAME = IS_DAILY ? `Daily #${DAILY_NO}` : `#${PUZZLE_NO}`;
   const { defs: PIECE_DEFS, blocked: BLOCKED_CELLS, blockedKeys: BLOCKED_KEYS, answer: ANSWER } = puzzleAt(PUZZLE_NO);
   const PLAYABLE_CELLS = N * N - BLOCKED_CELLS.length;
   const canonical = new URL(location.href);
@@ -381,7 +395,7 @@
   canonical.searchParams.delete("updated");
   canonical.searchParams.set("difficulty", DIFFICULTY);
   if (PREVIEW) canonical.searchParams.set("first-run", "preview");
-  canonical.hash = String(PUZZLE_NO);
+  canonical.hash = puzzleHash(PUZZLE_NO);
   history.replaceState(null, "", canonical);
 
   // ---------- state ----------
@@ -399,6 +413,7 @@
   let showMeMarkers = [];
   let shownPiece = null;
   let attemptId = null;
+  let attemptStartedAt = null;
   let bestFilled = 0;
   let attemptsWithoutProgress = 0;
   let dotReminderShown = false;
@@ -666,9 +681,11 @@
   // Clear the board and added dots and unlock the level; the attempt continues, so it isn't counted as a loss.
   function startOver() {
     if (state !== "running" || pausedAt !== null || drag) return;
-    const attempt = attemptId;
+    const attempt = attemptId, startedAt = attemptStartedAt;
+    trackEvent("start_over", { difficulty: DIFFICULTY, added_dots: hints, filled: filledCount() });
     reset();
     attemptId = attempt;
+    attemptStartedAt = startedAt;
   }
 
   // Mark empty regions that can never be filled: size not a multiple of 4,
@@ -771,6 +788,7 @@
       showMeMarkers.push({ el, i: r * N + c });
     });
     showMeHints++;
+    trackEvent("show_me_used", { show_me_hints: showMeHints });
     layout();
     toast("Place the outlined piece in the outlined squares");
   }
@@ -793,6 +811,7 @@
     positionClue(cl);
     hints++;
     const level = currentLevel();
+    trackEvent("dot_added", { difficulty: DIFFICULTY, added_dots: hints, level });
     toast(level === levelBefore ? "Extra dot added" : `Extra dot added · now ${DIFFICULTIES[level].label}`);
     updateDotButton();
     refresh();
@@ -958,6 +977,7 @@
     if (maybeShowWrongPlaceTip()) return;
     if (hints === 0 && !dotReminderShown && attemptsWithoutProgress >= 6 && !overlay.classList.contains("show")) {
       dotReminderShown = true;
+      trackEvent("tip_shown", { tip: "stuck" });
       toast(DIFFICULTY === "beginner" ? "Stuck? Use Show me for a hint." : "Stuck? Use Add dot to reveal a clue.");
     }
   }
@@ -972,6 +992,7 @@
       && absCells(p).some(([r, c]) => ANSWER.owner[r * N + c] !== p.i));
     if (!stuck || !misplaced) return false;
     wrongPlaceTipShown = true;
+    trackEvent("tip_shown", { tip: "wrong_place" });
     attemptsWithoutProgress = 0; // give the tip a chance before suggesting an added dot
     toast("A piece can cover its dot and still be in the wrong place. Try moving it.", 5000);
     return true;
@@ -1016,10 +1037,15 @@
     rotate(p, 1);
   }
 
+  // Every event says which kind of puzzle and app it came from; puzzle numbers help find hard puzzles.
+  const PLATFORM = window.Capacitor ? "android-app" : "web";
   function trackEvent(name, parameters = {}) {
     if (PREVIEW || typeof window.gtag !== "function") return;
     try {
-      window.gtag("event", name, parameters);
+      window.gtag("event", name, {
+        puzzle_type: IS_DAILY ? "daily" : "numbered", puzzle_no: IS_DAILY ? DAILY_NO : PUZZLE_NO,
+        platform: PLATFORM, ...parameters,
+      });
     } catch (error) {
       console.warn("Could not send analytics event", error);
     }
@@ -1029,6 +1055,7 @@
     state = "running";
     updateControls();
     if (attemptId) return; // after Start over
+    attemptStartedAt = performance.now();
     trackEvent("puzzle_started", { difficulty: DIFFICULTY });
     const history = loadAttempts();
     if (!history) return;
@@ -1049,6 +1076,10 @@
     saveAttempts(history);
   }
 
+  function attemptSeconds() {
+    return attemptStartedAt === null ? 0 : Math.round((performance.now() - attemptStartedAt) / 1000);
+  }
+
   function stopGame() {
     clearTimeout(tap.timer);
     tap.piece = null;
@@ -1063,7 +1094,8 @@
     }
     stopGame();
     state = "won";
-    trackEvent("puzzle_completed", { added_dots: hints, difficulty: DIFFICULTY, show_me_hints: showMeHints });
+    trackEvent("puzzle_completed", { added_dots: hints, difficulty: DIFFICULTY, show_me_hints: showMeHints,
+      level: currentLevel(), duration_s: attemptSeconds() });
     toolsEl.hidden = true;
     helpIconBtn.classList.remove("attention");
     const storedCompleted = loadCompleted();
@@ -1081,6 +1113,7 @@
       toast("Completed puzzle could not be saved");
     }
     updatePuzzleStatus();
+    updateDailyButton();
     recordResult();
     boardEl.classList.add("won");
     confetti();
@@ -1092,6 +1125,7 @@
     stopGame();
     state = "ready";
     attemptId = null;
+    attemptStartedAt = null;
     toolsEl.hidden = false;
     finishedNextBtn.hidden = true;
     occ = Array.from({ length: N }, () => Array(N).fill(-1));
@@ -1210,6 +1244,31 @@
     return Math.floor(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86400000);
   }
 
+  // Everyone gets the same daily puzzle on the same local calendar date.
+  function todayDailyNo() {
+    return Math.max(1, localDay() - DAILY_START_DAY + 1);
+  }
+  function puzzleHash(number) {
+    return number > MAX_PUZZLE_NO ? `daily-${number - DAILY_OFFSET}` : String(number);
+  }
+  // A daily counts toward the streak only when it is solved on its own day.
+  function dailyStreaks(history) {
+    const days = new Set();
+    history.forEach((entry) => {
+      const daily = Number(entry.puzzle.split(":").pop()) - DAILY_OFFSET;
+      if (entry.dots !== null && entry.puzzle.startsWith(`${MODE}:${VERSION}:`) && daily >= 1
+          && entry.completedDay === DAILY_START_DAY + daily - 1) days.add(entry.completedDay);
+    });
+    const today = localDay();
+    const sorted = [...days].filter((day) => day <= today).sort((a, b) => a - b);
+    let run = 0, max = 0;
+    sorted.forEach((day, i) => {
+      run = i && day === sorted[i - 1] + 1 ? run + 1 : 1;
+      max = Math.max(max, run);
+    });
+    return { streak: sorted.length && sorted[sorted.length - 1] >= today - 1 ? run : 0, max };
+  }
+
   // Attempts saved before starting dots were recorded use their level's count at that time;
   // before levels, puzzles started with the fewest.
   const LEGACY_START_DOTS = { beginner: 18, easy: 14, medium: 7, hard: 5 };
@@ -1225,22 +1284,13 @@
     const attempts = history.filter((entry) => entry.puzzle.startsWith(`${MODE}:${VERSION}:`));
     const counts = Array(MAX_DOTS + 1).fill(0);
     let wins = 0;
-    const solvedDays = new Set();
     attempts.forEach((entry) => {
       if (entry.dots !== null) {
         counts[Math.min(MAX_DOTS, startingDots(entry) + entry.dots)]++;
         wins++;
-        if (entry.completedDay !== undefined) solvedDays.add(entry.completedDay);
       }
     });
-    const today = localDay();
-    const days = [...solvedDays].filter((day) => day <= today).sort((a, b) => a - b);
-    let run = 0, maxStreak = 0;
-    days.forEach((day, i) => {
-      run = i && day === days[i - 1] + 1 ? run + 1 : 1;
-      maxStreak = Math.max(maxStreak, run);
-    });
-    const streak = days.length && days[days.length - 1] >= today - 1 ? run : 0;
+    const { streak, max: maxStreak } = dailyStreaks(attempts);
     const peak = Math.max(1, ...counts);
     const fewest = Math.min(...Object.values(DIFFICULTIES).map((level) => level.clues));
     const firstSolved = counts.findIndex((count) => count > 0);
@@ -1262,8 +1312,8 @@
     return `<div class="stats">
         <div><b>${attempts.length}</b><span>Played</span></div>
         <div><b>${attempts.length ? Math.round(wins / attempts.length * 100) : 0}%</b><span>Win %</span></div>
-        <div title="Consecutive days with a solve"><b>${streak}</b><span>Daily streak</span></div>
-        <div title="Most consecutive days with a solve"><b>${maxStreak}</b><span>Max streak</span></div>
+        <div title="Daily puzzles solved on their day, in a row"><b>${streak}</b><span>Daily streak</span></div>
+        <div title="Longest run of daily puzzles solved on their day"><b>${maxStreak}</b><span>Max streak</span></div>
       </div>
       ${verdict}
       <h3>Total dots per solve</h3>
@@ -1331,6 +1381,7 @@
       toast("Rotation reminder preference could not be loaded");
     }
     pausedAt = performance.now();
+    trackEvent("tip_shown", { tip: "rotation" });
     rotationTipFocus = document.activeElement;
     $("#app").inert = true;
     modal.setAttribute("role", "dialog");
@@ -1375,7 +1426,7 @@
     next.searchParams.delete("v");
     next.searchParams.delete("p");
     next.searchParams.set("difficulty", difficulty);
-    next.hash = String(number);
+    next.hash = puzzleHash(number);
     location.href = next;
   }
   function nextGame() {
@@ -1383,7 +1434,7 @@
     try {
       const latest = loadCompleted();
       if (latest) completed = latest;
-      const number = findUncompleted(MODE, PUZZLE_NO + 1);
+      const number = findUncompleted(MODE, IS_DAILY ? 1 : PUZZLE_NO + 1);
       changeGame(MODE, number, true);
     } catch (error) {
       console.warn("Could not find another puzzle", error);
@@ -1610,13 +1661,14 @@
   }
 
   function resultVerdict() {
+    const daily = IS_DAILY ? `<p class="daily-note">${PUZZLE_NAME}${DAILY_NO === todayDailyNo() ? " · New daily puzzle tomorrow" : ""}</p>` : "";
     if (DIFFICULTY === "beginner") {
       return `<div class="result-verdict"><h2>Well done!</h2>
-        <p>${levelName("beginner")} · ${showMeHints} Show me hint${showMeHints === 1 ? "" : "s"}</p></div>`;
+        <p>${levelName("beginner")} · ${showMeHints} Show me hint${showMeHints === 1 ? "" : "s"}</p>${daily}</div>`;
     }
     return `<div class="result-verdict"><h2>${resultLabel(hints)}!</h2>
        <p>${levelText(levelName)}</p>
-       <p>You used <strong class="result-dot-count">${hints}</strong> added dot${hints === 1 ? "" : "s"}</p></div>`;
+       <p>You used <strong class="result-dot-count">${hints}</strong> added dot${hints === 1 ? "" : "s"}</p>${daily}</div>`;
   }
 
   function showResult() {
@@ -1648,12 +1700,20 @@
 
   function shareText() {
     if (DIFFICULTY === "beginner") {
-      return `Squaroku #${PUZZLE_NO} · Beginner ✅ ${showMeHints} Show me hint${showMeHints === 1 ? "" : "s"}\n${shareUrl()}`;
+      return `Squaroku ${PUZZLE_NAME} · Beginner ✅ ${showMeHints} Show me hint${showMeHints === 1 ? "" : "s"}${streakLine()}\n${shareUrl()}`;
     }
-    return `Squaroku #${PUZZLE_NO} · ${levelText()} ✅ ${hints} added dot${hints === 1 ? "" : "s"}\n${resultLabel(hints)}!\n${shareUrl()}`;
+    return `Squaroku ${PUZZLE_NAME} · ${levelText()} ✅ ${hints} added dot${hints === 1 ? "" : "s"}\n${resultLabel(hints)}!${streakLine()}\n${shareUrl()}`;
+  }
+
+  function streakLine() {
+    if (!IS_DAILY) return "";
+    const history = loadAttempts();
+    const { streak } = history ? dailyStreaks(history) : { streak: 0 };
+    return streak > 1 ? `\n🔥 ${streak}-day streak` : "";
   }
 
   async function share() {
+    trackEvent("share", { content: "result" });
     await shareMessage(shareText(), "Copied results to clipboard");
   }
 
@@ -1697,10 +1757,59 @@
     }
   }
 
+  // Feedback opens the player's email app with the puzzle details filled in; there is no server.
+  function showFeedback() {
+    trackEvent("feedback_opened");
+    openModal(`<h2 id="feedbackTitle">Send feedback</h2>
+       <p>Ideas, bugs or puzzles that felt wrong: we read everything.</p>
+       <label class="visually-hidden" for="feedbackText">Your feedback</label>
+       <textarea id="feedbackText" rows="5" maxlength="1500" placeholder="Your feedback or suggestion"></textarea>
+       <button class="btn" id="feedbackSendBtn">SEND EMAIL</button>
+       <button class="btn ghost" id="feedbackCancelBtn">CANCEL</button>
+       <p class="sub">This opens your email app. You can also write to <b>${FEEDBACK_EMAIL}</b>.</p>`, () => {
+      $("#feedbackCancelBtn").onclick = closeModal;
+      $("#feedbackSendBtn").onclick = () => {
+        const text = $("#feedbackText").value.trim();
+        const details = [`Puzzle: ${PUZZLE_NAME}`, `Level: ${DIFFICULTIES[DIFFICULTY].label}`,
+          `Game version: ${GAME_VERSION}`, `Platform: ${PLATFORM}`, `Browser: ${navigator.userAgent || "unknown"}`];
+        const body = `${text}\n\n---\n${details.join("\n")}`;
+        trackEvent("feedback_sent", { length: text.length });
+        closeModal();
+        location.href = `mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent("Squaroku feedback")}&body=${encodeURIComponent(body)}`;
+      };
+      $("#feedbackText").focus();
+    });
+  }
+
+  // Analytics loads only after the player agrees; the choice can be changed on the privacy page.
+  function setupConsentBanner() {
+    const banner = $("#consentBanner");
+    let choice = null;
+    try {
+      choice = localStorage.getItem(ANALYTICS_CONSENT_KEY);
+    } catch (error) {
+      console.warn("Could not load analytics choice", error);
+    }
+    banner.hidden = PREVIEW || choice === "granted" || choice === "denied";
+    const decide = (value) => {
+      try {
+        localStorage.setItem(ANALYTICS_CONSENT_KEY, value);
+      } catch (error) {
+        console.warn("Could not save analytics choice", error);
+      }
+      banner.hidden = true;
+      if (value === "granted" && typeof window.squarokuLoadAnalytics === "function") window.squarokuLoadAnalytics();
+      layout();
+    };
+    $("#consentOk").onclick = () => decide("granted");
+    $("#consentNo").onclick = () => decide("denied");
+  }
+
   // ---------- boot ----------
   const menuBtn = $("#menuBtn");
+  const dailyBtn = $("#dailyBtn");
   const gameMenu = $("#gameMenu");
-  $("#puzzleNumber").textContent = `Puzzle #${PUZZLE_NO}`;
+  $("#puzzleNumber").textContent = IS_DAILY ? PUZZLE_NAME : `Puzzle #${PUZZLE_NO}`;
   for (const [difficulty, options] of Object.entries(DIFFICULTIES)) {
     const option = document.createElement("option");
     option.value = difficulty;
@@ -1708,7 +1817,10 @@
     difficultySelect.appendChild(option);
   }
   difficultySelect.onchange = () => {
-    if (state === "ready" && difficultySelect.value !== DIFFICULTY) changeGame(MODE, PUZZLE_NO, false, difficultySelect.value);
+    if (state === "ready" && difficultySelect.value !== DIFFICULTY) {
+      trackEvent("level_changed", { from: DIFFICULTY, to: difficultySelect.value });
+      changeGame(MODE, PUZZLE_NO, false, difficultySelect.value);
+    }
     updateControls();
   };
   // A disabled select ignores taps, so its wrapper explains how to unlock it.
@@ -1724,11 +1836,35 @@
       + ($("#puzzleStatus").hidden ? "" : ` · ${$("#puzzleStatus").textContent}`);
   }
   updatePuzzleStatus();
-  $("#prevPuzzleBtn").disabled = PUZZLE_NO <= 1;
-  $("#nextPuzzleBtn").disabled = PUZZLE_NO >= MAX_PUZZLE_NO;
-  $("#prevPuzzleBtn").onclick = () => { if (PUZZLE_NO > 1) changeGame(MODE, PUZZLE_NO - 1); };
+  // On a daily puzzle the arrows move between daily puzzles, up to today's.
+  const firstNo = IS_DAILY ? DAILY_OFFSET + 1 : 1;
+  const lastNo = IS_DAILY ? DAILY_OFFSET + todayDailyNo() : MAX_PUZZLE_NO;
+  $("#prevPuzzleBtn").disabled = PUZZLE_NO <= firstNo;
+  $("#nextPuzzleBtn").disabled = PUZZLE_NO >= lastNo;
+  if (IS_DAILY) {
+    $("#prevPuzzleBtn").setAttribute("aria-label", "Previous daily puzzle");
+    $("#nextPuzzleBtn").setAttribute("aria-label", "Next daily puzzle");
+  }
+  $("#prevPuzzleBtn").onclick = () => { if (PUZZLE_NO > firstNo) changeGame(MODE, PUZZLE_NO - 1); };
   $("#nextPuzzleBtn").onclick = () => {
-    if (PUZZLE_NO < MAX_PUZZLE_NO) changeGame(MODE, PUZZLE_NO + 1);
+    if (PUZZLE_NO < lastNo) changeGame(MODE, PUZZLE_NO + 1);
+  };
+  // The Daily button shows a tick once today's daily is solved at any level.
+  function updateDailyButton() {
+    const today = DAILY_OFFSET + todayDailyNo();
+    const solved = Object.keys(completed).some((key) => key.startsWith(`${MODE}:${VERSION}:`) && key.endsWith(`:${today}`));
+    dailyBtn.classList.toggle("done", solved);
+    dailyBtn.classList.toggle("current", PUZZLE_NO === today);
+    dailyBtn.setAttribute("aria-label", `Daily puzzle${solved ? ", solved today" : ""}`);
+    dailyBtn.title = solved ? "Today's daily puzzle is solved" : "Play today's daily puzzle";
+  }
+  updateDailyButton();
+  dailyBtn.onclick = () => {
+    setMenuOpen(false);
+    const today = DAILY_OFFSET + todayDailyNo();
+    if (PUZZLE_NO === today) return toast(`This is today's daily puzzle`);
+    trackEvent("daily_opened");
+    changeGame(MODE, today);
   };
   function setMenuOpen(open) {
     gameMenu.hidden = !open;
@@ -1756,14 +1892,21 @@
   $("#newGameBtn").onclick = () => { setMenuOpen(false); nextGame(); };
   $("#sharePuzzleBtn").onclick = () => {
     setMenuOpen(false);
-    return shareMessage(`Squaroku #${PUZZLE_NO} · ${DIFFICULTIES[DIFFICULTY].label}\n${shareUrl()}`, "Copied puzzle link to clipboard");
+    trackEvent("share", { content: "puzzle" });
+    return shareMessage(`Squaroku ${PUZZLE_NAME} · ${DIFFICULTIES[DIFFICULTY].label}\n${shareUrl()}`, "Copied puzzle link to clipboard");
   };
   finishedNextBtn.onclick = nextGame;
+  $("#feedbackBtn").onclick = () => { setMenuOpen(false); showFeedback(); };
+  $("#privacyBtn").onclick = () => {
+    setMenuOpen(false);
+    if (state === "running" && !window.confirm("Leave this game? Your progress will be lost.")) return;
+    location.href = new URL("privacy.html", location.href).href;
+  };
   helpBtn.onclick = () => { setMenuOpen(false); showHelp(); };
   helpIconBtn.onclick = showGuide;
   hintBtn.onclick = DIFFICULTY === "beginner" ? showMe : addDot;
   startOverBtn.onclick = startOver;
-  $("#statsBtn").onclick = () => { setMenuOpen(false); showStats(); };
+  $("#statsBtn").onclick = () => { setMenuOpen(false); trackEvent("stats_opened"); showStats(); };
   $("#cbBtn").onclick = () => {
     colorblind = !colorblind;
     try { localStorage.setItem(CB_KEY, colorblind ? "1" : "0"); } catch (error) {
@@ -1771,6 +1914,7 @@
       toast("Colour-blind preference could not be saved");
     }
     applyPalette();
+    trackEvent("colorblind_toggled", { on: colorblind });
   };
   window.addEventListener("storage", (event) => {
     if (event.storageArea !== localStorage) return;
@@ -1779,6 +1923,7 @@
       if (latest) {
         completed = latest;
         updatePuzzleStatus();
+        updateDailyButton();
       }
     }
     if (statsView && (event.key === ATTEMPTS_KEY || event.key === RESULTS_KEY || event.key === null)) {
@@ -1786,11 +1931,19 @@
     }
   });
   window.addEventListener("hashchange", () => location.reload());
+  // Leaving mid-puzzle is the clearest sign a puzzle was too hard or confusing.
+  window.addEventListener("pagehide", () => {
+    if (state === "running") {
+      trackEvent("puzzle_abandoned", { difficulty: DIFFICULTY, added_dots: hints, show_me_hints: showMeHints,
+        filled: filledCount(), duration_s: attemptSeconds() });
+    }
+  });
   window.addEventListener("resize", layout);
   window.visualViewport && window.visualViewport.addEventListener("resize", () => {
     if (window.visualViewport.scale === 1) layout();
   });
 
+  setupConsentBanner();
   applyPalette();
   reset();
   // Help never opens by itself; the ? button is highlighted until a new player opens the guide or solves a puzzle.

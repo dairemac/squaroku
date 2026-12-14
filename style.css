@@ -91,11 +91,52 @@ h1 {
   white-space: nowrap;
 }
 #helpIconBtn.labelled .help-label { display: inline; font-size: 14px; }
-@media (max-width: 359px) {
-  header.help-labelled h1 { font-size: 22px; }
-}
 .hdr-right { display: flex; gap: 6px; justify-self: end; }
-.menu-wrap { position: relative; justify-self: start; }
+.hdr-left { display: flex; align-items: center; gap: 6px; justify-self: start; }
+.menu-wrap { position: relative; }
+#dailyBtn {
+  position: relative;
+  height: 40px;
+  padding: 0 11px;
+  border: 2px solid #c0761a;
+  border-radius: 20px;
+  background: #fff;
+  color: #9a5a0c;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+#dailyBtn.current { background: #c0761a; color: #fff; }
+/* A green tick badge once today's daily puzzle is solved. */
+#dailyBtn.done::after {
+  content: "✓";
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--green);
+  color: #fff;
+  font-size: 12px;
+  line-height: 18px;
+  text-align: center;
+}
+/* The header holds ☰, Daily, the title and "How to play ?", so narrow phones shrink each a little. */
+@media (max-width: 389px) {
+  header { column-gap: 4px; }
+  header h1 { font-size: 22px; }
+  #dailyBtn { padding: 0 7px; font-size: 13px; }
+  .hdr-left { gap: 4px; }
+  #helpIconBtn.labelled { gap: 4px; padding: 0 9px 0 10px; }
+  #helpIconBtn.labelled .help-label { font-size: 13px; }
+}
+@media (max-width: 359px) {
+  header h1, header.help-labelled h1 { font-size: 18px; letter-spacing: 0.02em; }
+  #dailyBtn { padding: 0 5px; font-size: 12px; }
+  #helpIconBtn.labelled { padding: 0 7px 0 8px; }
+  #helpIconBtn.labelled .help-label { font-size: 12px; }
+}
 #gameMenu {
   position: absolute;
   top: 46px;
@@ -1078,4 +1119,49 @@ h1 {
 
 @media (prefers-reduced-motion: reduce) {
   .guide-stage * { animation: none !important; }
+}
+
+.daily-note { color: #9a5a0c; font-weight: 700; }
+
+#consentBanner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 12px;
+  width: 100%;
+  max-width: 720px;
+  flex-shrink: 0;
+  padding: 8px 10px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+#consentBanner[hidden] { display: none; }
+#consentBanner p { margin: 0; }
+#consentBanner a { color: #205da8; }
+.consent-actions { display: flex; gap: 8px; }
+.consent-btn {
+  min-width: 84px;
+  min-height: 36px;
+  border: 2px solid var(--ink);
+  border-radius: 18px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+#feedbackText {
+  display: block;
+  width: 100%;
+  margin: 8px 0 12px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 16px; /* prevents iOS zooming into the text box */
+  resize: vertical;
+  -webkit-user-select: text;
+  user-select: text;
 }

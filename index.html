@@ -3,7 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <script>
-    if (!["1", "preview"].includes(new URLSearchParams(location.search).get("first-run"))) {
+    // Google Analytics loads only after the player taps OK on the analytics banner (never in previews).
+    window.squarokuLoadAnalytics = function () {
+      if (window.gtag || ["1", "preview"].includes(new URLSearchParams(location.search).get("first-run"))) return;
       const script = document.createElement("script");
       script.async = true;
       script.src = "https://www.googletagmanager.com/gtag/js?id=G-M9YTNKC6MT";
@@ -12,7 +14,10 @@
       window.gtag = function(){window.dataLayer.push(arguments);};
       window.gtag("js", new Date());
       window.gtag("config", "G-M9YTNKC6MT");
-    }
+    };
+    try {
+      if (localStorage.getItem("squaroku-analytics-consent") === "granted") window.squarokuLoadAnalytics();
+    } catch (error) {}
   </script>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#ffffff" />
@@ -21,20 +26,25 @@
   <meta property="og:description" content="Fill the square with 9 pieces. Can you solve it?" />
   <title>Squaroku</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'><rect width='2' height='2' fill='%236aaa64'/><rect x='2' width='2' height='2' fill='%23c9b458'/><rect y='2' width='2' height='2' fill='%233d8fd6'/><rect x='2' y='2' width='2' height='2' fill='%23e4664f'/></svg>" />
-  <link rel="stylesheet" href="style.css?v=52" />
+  <link rel="stylesheet" href="style.css?v=53" />
 </head>
 <body>
   <div id="app">
     <header class="help-labelled">
-      <div class="menu-wrap">
-        <button class="icon-btn" id="menuBtn" aria-label="Menu" aria-expanded="false" aria-controls="gameMenu">☰</button>
-        <nav id="gameMenu" aria-label="Game menu" hidden>
-          <button id="newGameBtn">New game</button>
-          <button id="sharePuzzleBtn">Share puzzle</button>
-          <button id="statsBtn">Statistics</button>
-          <button id="helpBtn">How to play</button>
-          <button id="cbBtn" aria-pressed="false">Colour-blind mode</button>
-        </nav>
+      <div class="hdr-left">
+        <div class="menu-wrap">
+          <button class="icon-btn" id="menuBtn" aria-label="Menu" aria-expanded="false" aria-controls="gameMenu">☰</button>
+          <nav id="gameMenu" aria-label="Game menu" hidden>
+            <button id="newGameBtn">New game</button>
+            <button id="sharePuzzleBtn">Share puzzle</button>
+            <button id="statsBtn">Statistics</button>
+            <button id="helpBtn">How to play</button>
+            <button id="cbBtn" aria-pressed="false">Colour-blind mode</button>
+            <button id="feedbackBtn">Send feedback</button>
+            <button id="privacyBtn">Privacy</button>
+          </nav>
+        </div>
+        <button id="dailyBtn" aria-label="Daily puzzle" title="Play today's daily puzzle">Daily</button>
       </div>
       <h1>Squaroku</h1>
       <div class="hdr-right">
@@ -64,6 +74,14 @@
       <div id="board"></div>
       <div id="tray"></div>
     </main>
+
+    <div id="consentBanner" role="region" aria-label="Analytics choice" hidden>
+      <p>Can we count how the game is played, to make it better? <a href="privacy.html">Privacy</a></p>
+      <div class="consent-actions">
+        <button class="consent-btn" id="consentNo">No thanks</button>
+        <button class="consent-btn" id="consentOk">OK</button>
+      </div>
+    </div>
   </div>
 
   <div id="overlay" class="overlay">
@@ -73,6 +91,6 @@
   <div id="toast"></div>
 
   <script src="puzzle.js?v=15"></script>
-  <script src="game.js?v=63"></script>
+  <script src="game.js?v=64"></script>
 </body>
 </html>
