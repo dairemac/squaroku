@@ -563,22 +563,26 @@ test("analytics records attempts, solves and the first second distinct puzzle", 
   assert.deepEqual(events, []);
   first.click("#hintBtn");
   first.click("#hintBtn");
+  first.advanceTime(65000);
   solveGame(first);
+  const context = (number) => ({ puzzle_type: "numbered", puzzle_no: number, platform: "web" });
   assert.deepEqual(events, [
-    ["event", "puzzle_started", { difficulty: "easy" }],
-    ["event", "puzzle_completed", { added_dots: 2, difficulty: "easy", show_me_hints: 0 }],
+    ["event", "puzzle_started", { ...context(7), difficulty: "easy" }],
+    ["event", "dot_added", { ...context(7), difficulty: "easy", added_dots: 1, level: "easy" }],
+    ["event", "dot_added", { ...context(7), difficulty: "easy", added_dots: 2, level: "easy" }],
+    ["event", "puzzle_completed", { ...context(7), added_dots: 2, difficulty: "easy", show_me_hints: 0, level: "easy", duration_s: 65 }],
   ]);
   const replay = startTracked(7);
   solveGame(replay);
-  assert.deepEqual(events.slice(2), [
-    ["event", "puzzle_started", { difficulty: "easy" }],
-    ["event", "puzzle_completed", { added_dots: 0, difficulty: "easy", show_me_hints: 0 }],
+  assert.deepEqual(events.slice(4), [
+    ["event", "puzzle_started", { ...context(7), difficulty: "easy" }],
+    ["event", "puzzle_completed", { ...context(7), added_dots: 0, difficulty: "easy", show_me_hints: 0, level: "easy", duration_s: 0 }],
   ]);
   const second = startTracked(2);
   second.tap(second.game.pieces[0]);
-  assert.deepEqual(events.slice(4), [
-    ["event", "puzzle_started", { difficulty: "easy" }],
-    ["event", "second_puzzle_started", {}],
+  assert.deepEqual(events.slice(6), [
+    ["event", "puzzle_started", { ...context(2), difficulty: "easy" }],
+    ["event", "second_puzzle_started", context(2)],
   ]);
   startTracked(3).click("#hintBtn");
   assert.equal(events.filter((event) => event[1] === "second_puzzle_started").length, 1);
@@ -590,7 +594,7 @@ test("second puzzle analytics uses saved completion history and works without an
   const events = [];
   second.window.gtag = (...args) => events.push(args[1]);
   second.click("#hintBtn");
-  assert.deepEqual(events, ["puzzle_started", "second_puzzle_started"]);
+  assert.deepEqual(events, ["puzzle_started", "second_puzzle_started", "dot_added"]);
   const next = startGame("#4", store);
   next.click("#hintBtn");
   assert.equal(next.game.state, "running");
@@ -976,7 +980,8 @@ test("the ? button opens a six-step picture guide before and during play", () =>
   assert.equal(overlay.classList.contains("show"), false);
   assert.equal(overlay.classList.contains("guide-screen"), false);
   assert.equal(document.querySelector("#app").inert, false);
-  assert.deepEqual(events, [["guide_opened", { difficulty: "easy" }], ["guide_finished", { difficulty: "easy" }]]);
+  const context = { puzzle_type: "numbered", puzzle_no: 1, platform: "web", difficulty: "easy" };
+  assert.deepEqual(events, [["guide_opened", context], ["guide_finished", context]]);
 
   move(game.pieces[1], 0, 0);
   assert.equal(game.state, "running");
@@ -1135,7 +1140,7 @@ test("added dots move the level, and Start over clears the board and dots and un
   click("#hintBtn");
   assert.equal(toastText(), "Extra dot added · now Hard");
   solveGame(session);
-  assert.deepEqual(events, ["puzzle_started", "puzzle_completed"]);
+  assert.deepEqual(events, ["puzzle_started", "dot_added", "start_over", "dot_added", "puzzle_completed"]);
   const attempts = JSON.parse(store.get("squaroku-attempts-v1"));
   assert.deepEqual(attempts.map(({ dots, startDots }) => [dots, startDots]), [[1, 5]]);
   assert.deepEqual(level(), ["Hard", "hard", true]);
@@ -1248,7 +1253,7 @@ test("dot results count every replay while retaining the best result and share a
   assert.match(html, /15 total dots, Easy: 1 solve"/);
   assert.match(html, /16 total dots, Easy: 2 solves"/);
   assert.match(html, /<b>4<\/b><span>Played/);
-  assert.match(html, /<b>1<\/b><span>Max streak/);
+  assert.match(html, /<b>0<\/b><span>Max streak/);
   assert.match(html, /style="width:50%"/);
   assert.match(html, /style="width:100%"/);
   second.runTimeout(900);
@@ -1274,7 +1279,7 @@ test("result titles have individual levels through four dots and grouped levels 
   }
 });
 
-test("abandoned attempts affect win rate but not daily streak", () => {
+test("abandoned attempts affect win rate, and numbered puzzles don't make a daily streak", () => {
   const store = new Map([["squaroku-hide-rotation-tip", "1"]]);
   solveGame(startGame("#1", store));
   solveGame(startGame("#2", store));
@@ -1287,57 +1292,140 @@ test("abandoned attempts affect win rate but not daily streak", () => {
   const html = next.document.querySelector("#modal").innerHTML;
   assert.match(html, /<b>4<\/b><span>Played/);
   assert.match(html, /<b>75%<\/b><span>Win %/);
-  assert.match(html, /<b>1<\/b><span>Daily streak/);
-  assert.match(html, /<b>1<\/b><span>Max streak/);
+  assert.match(html, /<b>0<\/b><span>Daily streak/);
+  assert.match(html, /<b>0<\/b><span>Max streak/);
   assert.match(html, /14 total dots, Easy: 3 solves/);
 });
 
-test("daily streak counts local solve days, expires after a missed day, and keeps its maximum", () => {
+test("daily streak counts daily puzzles solved on their own day, expires after a missed day, and keeps its maximum", () => {
   const store = new Map([["squaroku-hide-rotation-tip", "1"]]);
-  const clock = { now: new Date(2026, 11, 30, 12).getTime() };
+  const clock = { now: new Date(2026, 11, 20, 12).getTime() };
   const setDay = (day) => { clock.now = new Date(2026, 11, day, 12).getTime(); };
-  const session = (number) => startGame(`#${number}`, store, { clock });
+  const daily = (number) => startGame(`#daily-${number}`, store, { clock });
   const stats = () => {
-    const current = session(20);
+    const current = startGame("#20", store, { clock });
     current.click("#statsBtn");
     return current.document.querySelector("#modal").innerHTML;
   };
-  solveGame(session(1));
-  solveGame(session(2));
+  solveGame(daily(7));
+  solveGame(startGame("#1", store, { clock }));
   assert.match(stats(), /<b>1<\/b><span>Daily streak/);
-  setDay(31);
+  setDay(21);
   assert.match(stats(), /<b>1<\/b><span>Daily streak/);
-  solveGame(session(3));
-  setDay(32);
-  solveGame(session(4));
+  solveGame(daily(6)); // an earlier daily solved late doesn't count
+  assert.match(stats(), /<b>1<\/b><span>Daily streak/);
+  solveGame(daily(8));
+  setDay(22);
+  solveGame(daily(9));
   assert.match(stats(), /<b>3<\/b><span>Daily streak/);
   assert.match(stats(), /<b>3<\/b><span>Max streak/);
-  setDay(34);
+  setDay(24);
   assert.match(stats(), /<b>0<\/b><span>Daily streak/);
-  solveGame(session(5));
+  solveGame(daily(11));
   assert.match(stats(), /<b>1<\/b><span>Daily streak/);
   assert.match(stats(), /<b>3<\/b><span>Max streak/);
 });
 
-test("a solve counts on its completion day and undated legacy attempts do not create streaks", () => {
-  const store = new Map([
-    ["squaroku-hide-rotation-tip", "1"],
-    ["squaroku-attempts-v1", JSON.stringify([
-      { id: "old", puzzle: "classic:3:8", dots: 0 },
-    ])],
-  ]);
-  const clock = { now: new Date(2026, 2, 7, 23, 50).getTime() };
-  const active = startGame("#1", store, { clock });
+test("a daily puzzle solved after midnight doesn't count toward the streak", () => {
+  const store = new Map([["squaroku-hide-rotation-tip", "1"]]);
+  const clock = { now: new Date(2026, 11, 20, 23, 50).getTime() };
+  const active = startGame("#daily-7", store, { clock });
   active.click("#hintBtn");
-  clock.now = new Date(2026, 2, 8, 0, 10).getTime();
+  clock.now = new Date(2026, 11, 21, 0, 10).getTime();
   solveGame(active);
   active.runTimeout(900);
-  assert.match(active.document.querySelector("#modal").innerHTML, /<b>1<\/b><span>Daily streak/);
-  clock.now = new Date(2026, 2, 10, 0, 10).getTime();
-  const later = startGame("#2", store, { clock });
-  later.click("#statsBtn");
-  assert.match(later.document.querySelector("#modal").innerHTML, /<b>0<\/b><span>Daily streak/);
-  assert.match(later.document.querySelector("#modal").innerHTML, /<b>1<\/b><span>Max streak/);
+  assert.match(active.document.querySelector("#modal").innerHTML, /<b>0<\/b><span>Daily streak/);
+  assert.match(active.document.querySelector("#modal").innerHTML, /<b>0<\/b><span>Max streak/);
+});
+
+test("daily puzzles have their own links, label, arrows, Daily button and share text", async () => {
+  const store = new Map([["squaroku-hide-rotation-tip", "1"]]);
+  const clock = { now: new Date(2026, 11, 16, 12).getTime() }; // Daily #3
+  const numbered = startGame("?difficulty=hard#5", store, { clock });
+  assert.equal(numbered.document.querySelector("#dailyBtn").classList.contains("done"), false);
+  numbered.click("#dailyBtn");
+  assert.equal(numbered.location.href, "https://example.test/?difficulty=hard#daily-3");
+
+  const daily = startGame("?difficulty=easy#daily-3", store, { clock });
+  const { document } = daily;
+  assert.equal(document.querySelector("#puzzleNumber").textContent, "Daily #3");
+  assert.equal(document.querySelector("#prevPuzzleBtn").disabled, false);
+  assert.equal(document.querySelector("#nextPuzzleBtn").disabled, true);
+  assert.equal(document.querySelector("#dailyBtn").classList.contains("current"), true);
+  assert.notDeepEqual(daily.game.TARGET, startGame("#3", new Map(), { clock }).game.TARGET);
+  solveGame(daily);
+  assert.equal(document.querySelector("#dailyBtn").classList.contains("done"), true);
+  daily.runTimeout(900);
+  assert.match(document.querySelector("#modal").innerHTML, /Daily #3 · New daily puzzle tomorrow/);
+  await daily.click("#shareBtn");
+  assert.equal(daily.getShared(), "Squaroku Daily #3 · Easy ✅ 0 added dots\nDotless Expert!\nhttps://example.test/?difficulty=easy#daily-3");
+  daily.click("#nextBtn");
+  assert.equal(daily.location.href, "https://example.test/?difficulty=easy#1");
+
+  const earlier = startGame("#daily-2", store, { clock });
+  assert.equal(earlier.document.querySelector("#dailyBtn").classList.contains("done"), true);
+  assert.equal(earlier.document.querySelector("#nextPuzzleBtn").disabled, false);
+  earlier.click("#prevPuzzleBtn");
+  assert.equal(earlier.location.href, "https://example.test/?difficulty=easy#daily-1");
+  assert.equal(startGame("#daily-1", store, { clock }).document.querySelector("#prevPuzzleBtn").disabled, true);
+  assert.equal(startGame("#daily-4", store, { clock }).document.querySelector("#puzzleNumber").textContent, "Daily #4");
+  assert.match(startGame("#daily-5", store, { clock }).document.body.textContent, /isn't available yet/);
+  assert.match(startGame("#daily-0", store, { clock }).document.body.textContent, /invalid/);
+
+  clock.now = new Date(2026, 11, 17, 12).getTime();
+  const next = startGame("#daily-4", store, { clock });
+  assert.equal(next.document.querySelector("#dailyBtn").classList.contains("done"), false);
+  solveGame(next);
+  next.runTimeout(900);
+  await next.click("#shareBtn");
+  assert.match(next.getShared(), /Dotless Expert!\n🔥 2-day streak\nhttps:\/\/example\.test\/\?difficulty=easy#daily-4$/);
+});
+
+test("analytics waits for consent, and abandoning a daily puzzle is recorded", () => {
+  const store = new Map();
+  const first = startGame("#1", store);
+  const banner = first.document.querySelector("#consentBanner");
+  assert.equal(banner.hidden, false);
+  let loads = 0;
+  first.window.squarokuLoadAnalytics = () => loads++;
+  first.click("#consentNo");
+  assert.equal(banner.hidden, true);
+  assert.equal(store.get("squaroku-analytics-consent"), "denied");
+  assert.equal(loads, 0);
+  assert.equal(startGame("#1", store).document.querySelector("#consentBanner").hidden, true);
+
+  store.delete("squaroku-analytics-consent");
+  const second = startGame("#1", store);
+  second.window.squarokuLoadAnalytics = () => loads++;
+  second.click("#consentOk");
+  assert.equal(store.get("squaroku-analytics-consent"), "granted");
+  assert.equal(loads, 1);
+  assert.equal(startGame("?first-run=1", new Map()).document.querySelector("#consentBanner").hidden, true);
+
+  const clock = { now: new Date(2026, 11, 16, 12).getTime() };
+  const daily = startGame("#daily-3", store, { clock });
+  const events = [];
+  daily.window.gtag = (...args) => events.push(JSON.parse(JSON.stringify(args.slice(1))));
+  daily.click("#hintBtn");
+  daily.advanceTime(30000);
+  daily.window.dispatch("pagehide");
+  assert.deepEqual(events.at(-1), ["puzzle_abandoned", { puzzle_type: "daily", puzzle_no: 3, platform: "web",
+    difficulty: "easy", added_dots: 1, show_me_hints: 0, filled: 0, duration_s: 30 }]);
+});
+
+test("Send feedback opens an email with the puzzle details, and Privacy opens the privacy page", () => {
+  const session = startGame("?difficulty=medium#4");
+  session.click("#feedbackBtn");
+  assert.match(session.document.querySelector("#modal").innerHTML, /Send feedback/);
+  session.document.querySelector("#feedbackText").value = "  Love it  ";
+  session.click("#feedbackSendBtn");
+  const mail = new URL(session.location.href);
+  assert.equal(mail.protocol + mail.pathname, "mailto:feedback@squaroku.com");
+  assert.equal(mail.searchParams.get("subject"), "Squaroku feedback");
+  assert.match(mail.searchParams.get("body"), /^Love it\n\n---\nPuzzle: #4\nLevel: Medium\nGame version: \d+\nPlatform: web\n/);
+  const privacy = startGame("#4");
+  privacy.click("#privacyBtn");
+  assert.equal(privacy.location.href, "https://example.test/privacy.html");
 });
 
 test("older best results import once without inventing streak history", () => {
@@ -1358,7 +1446,7 @@ test("older best results import once without inventing streak history", () => {
   assert.match(html, /6 total dots, Hard: 1 solve"/);
   assert.match(html, /7 total dots, Hard: 1 solve"/);
   assert.match(html, /15 total dots, Easy: 1 solve"/);
-  assert.match(html, /<b>1<\/b><span>Max streak/);
+  assert.match(html, /<b>0<\/b><span>Max streak/);
 });
 
 test("statistics chart every level's solves by total dots in bands coloured by level, without zero counts", () => {

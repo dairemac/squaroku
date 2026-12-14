@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Privacy · Squaroku</title>
+  <style>
+    body {
+      max-width: 640px;
+      margin: 0 auto;
+      padding: 16px 18px 40px;
+      color: #1a1a1b;
+      font-family: "Helvetica Neue", Arial, system-ui, sans-serif;
+      line-height: 1.5;
+    }
+    a { color: #205da8; }
+    h1 { font-size: 26px; margin: 12px 0 4px; }
+    h2 { font-size: 18px; margin: 24px 0 4px; }
+    .choice {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 12px 0;
+      padding: 12px;
+      border: 1px solid #d3d6da;
+      border-radius: 8px;
+      font-weight: 700;
+    }
+    .choice input { width: 22px; height: 22px; }
+    #choiceStatus { color: #787c7e; font-size: 14px; min-height: 1.5em; }
+  </style>
+</head>
+<body>
+  <p><a href="./">‹ Back to Squaroku</a></p>
+  <h1>Privacy</h1>
+  <p>Squaroku has no accounts and doesn't ask for your name or email address.</p>
+
+  <h2>Your game progress</h2>
+  <p>Your solved puzzles, statistics and settings are saved only on this device, in your browser's storage. They are never sent to us. Clearing your browser data deletes them.</p>
+
+  <h2>Analytics (only if you say OK)</h2>
+  <p>If you tap OK on the analytics banner, Squaroku uses Google Analytics to count how the game is played: for example, when a puzzle is started, finished or abandoned, how many dots were added, the level, and how long it took. Google Analytics also records general information such as device type, browser and approximate country. We use this only to improve the game. If you choose No thanks, analytics never loads.</p>
+  <label class="choice"><input type="checkbox" id="analyticsChoice" /> Allow analytics</label>
+  <p id="choiceStatus" aria-live="polite"></p>
+
+  <h2>Feedback</h2>
+  <p>Send feedback opens your own email app. We receive your email address and anything you write, plus the puzzle, level, game version and browser details added to the message. We use these only to reply and to improve the game.</p>
+
+  <h2>Contact</h2>
+  <p>Questions or requests: <a href="mailto:feedback@squaroku.com">feedback@squaroku.com</a></p>
+
+  <script>
+    (() => {
+      const KEY = "squaroku-analytics-consent";
+      const box = document.getElementById("analyticsChoice");
+      const status = document.getElementById("choiceStatus");
+      try {
+        box.checked = localStorage.getItem(KEY) === "granted";
+      } catch (error) {
+        box.disabled = true;
+        status.textContent = "Your browser's storage isn't available, so analytics stays off.";
+        return;
+      }
+      box.onchange = () => {
+        localStorage.setItem(KEY, box.checked ? "granted" : "denied");
+        if (!box.checked) {
+          // Remove Google Analytics cookies for this site.
+          for (const cookie of document.cookie.split(";")) {
+            const name = cookie.split("=")[0].trim();
+            if (!name.startsWith("_ga")) continue;
+            const domain = location.hostname.replace(/^www\./, "");
+            for (const d of ["", `; domain=${domain}`, `; domain=.${domain}`]) {
+              document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/${d}`;
+            }
+          }
+        }
+        status.textContent = box.checked ? "Analytics is on. Thank you!" : "Analytics is off.";
+      };
+    })();
+  </script>
+</body>
+</html>
