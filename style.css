@@ -303,15 +303,13 @@ h1 {
   #timerWrap #tools { gap: 4px; }
   #tools .tool-btn { min-width: 48px; padding: 0 6px; font-size: 12px; }
   #tools #hintBtn { min-width: 64px; }
-  #tools .tool-btn { flex-direction: column; gap: 1px; line-height: 1; }
-  #tools .tool-btn .ti { width: 15px; height: 15px; }
-  #hintBtn.has-count #dotCount { width: 20px; height: 20px; font-size: 12px; }
 }
 @media (max-width: 340px) {
   #puzzleNav .puzzle-label { position: relative; }
   #puzzleStatus { position: absolute; top: -9px; right: 0; margin: 0; }
-  #tools .tool-btn, #tools #hintBtn { min-width: 52px; width: 52px; padding: 0 2px; font-size: 10.5px; }
-  #difficultyWrap { width: 66px; }
+  #tools #startOverBtn { width: 52px; white-space: normal; line-height: 1.1; }
+  #tools #hintBtn { min-width: 0; padding: 0 8px; }
+  #difficultyWrap { width: 64px; }
 }
 /* A finished board has no tools beside it, so the status shows as a word, not just ✓. */
 #timerWrap.finished #puzzleStatus {
@@ -398,12 +396,12 @@ h1 {
   cursor: pointer;
   transition: transform 0.08s, box-shadow 0.08s, opacity 0.2s;
 }
-/* Icons make the tools recognisable: ↺ for Start over, a lightbulb for help (Add dot / Show me). */
-.tool-btn { gap: 5px; }
-.tool-btn .ti {
+/* Hint keeps its word; a lightbulb marks it as help, and the added-dot count sits in a corner badge. */
+#hintBtn { position: relative; gap: 4px; }
+#hintBtn .ti {
   flex: none;
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   fill: none;
   stroke: currentColor;
   stroke-width: 2.4;
@@ -412,15 +410,23 @@ h1 {
 }
 #hintBtn { background: #205da8; border-color: #194d8b; box-shadow: 0 2px 0 #194d8b; }
 #startOverBtn { background: #b52c35; border-color: #98232b; box-shadow: 0 2px 0 #98232b; }
+#dotCount { display: none; }
 #hintBtn.has-count #dotCount {
-  display: inline-flex;
+  position: absolute;
+  top: -7px;
+  right: -5px;
+  display: flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 4px;
+  border: 2px solid #205da8;
+  border-radius: 10px;
   background: #fff;
   color: #205da8;
+  font-size: 11px;
+  line-height: 1;
 }
 #tools .tool-btn:active:not(:disabled) { transform: translateY(2px); box-shadow: none; }
 .tool-btn:disabled { opacity: 0.4; cursor: default; }
@@ -1053,7 +1059,7 @@ h1 {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 108px;
+  width: 92px;
   height: 38px;
   border: 2px solid #194d8b;
   border-radius: 19px;
@@ -1066,12 +1072,16 @@ h1 {
 }
 .g-btn span { position: absolute; }
 .g6-count {
-  width: 24px;
-  height: 24px;
+  top: -9px;
+  right: -7px;
+  width: 20px;
+  height: 20px;
+  border: 2px solid #205da8;
   border-radius: 50%;
   background: #fff;
   color: #205da8;
-  line-height: 24px;
+  font-size: 11px;
+  line-height: 20px;
   text-align: center;
   opacity: 0;
 }
@@ -1092,7 +1102,6 @@ h1 {
 .guide-slide.active .g6 { animation: g-fade 5s infinite; }
 .guide-slide.active .g6-t { animation: g6-t 5s infinite; }
 .guide-slide.active .g6-btn { animation: g6-btn 5s infinite; }
-.guide-slide.active .g6-label { animation: g6-label 5s infinite; }
 .guide-slide.active .g6-count { animation: g6-count 5s infinite; }
 .guide-slide.active .g6-new { animation: g6-new 5s infinite; }
 .guide-slide.active .g6-y b { animation: g6-outline 5s infinite; }
@@ -1107,11 +1116,6 @@ h1 {
 @keyframes g6-btn {
   0%, 19%, 27%, 100% { transform: none; box-shadow: 0 2px 0 #194d8b; }
   21%, 25% { transform: translateY(2px); box-shadow: none; }
-}
-@keyframes g6-label {
-  0%, 25% { opacity: 1; }
-  26%, 94% { opacity: 0; }
-  95%, 100% { opacity: 1; }
 }
 @keyframes g6-count {
   0%, 25% { opacity: 0; }

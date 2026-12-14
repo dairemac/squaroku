@@ -419,12 +419,12 @@ test("an older cached page with newer game code reloads the current page once in
   assert.match(stillStale.document.body.textContent, /updated\. Please refresh/);
 });
 
-test("beginner Show me highlights the answer, works during a drag, and records its use", async () => {
+test("beginner Hint highlights the answer, works during a drag, and records its use", async () => {
   const store = new Map([["squaroku-hide-rotation-tip", "1"]]);
   const session = startGame("?difficulty=beginner#1", store);
   const { game, document, window } = session;
   assert.equal(game.CLUES.length, 18);
-  assert.equal(document.querySelector("#dotCount").textContent, "Show me");
+  assert.equal(document.querySelector("#dotCount").textContent, "");
   assert.equal(document.querySelector("#hintBtn").disabled, false);
   session.click("#hintBtn");
   const piece = game.pieces[0];
@@ -443,12 +443,12 @@ test("beginner Show me highlights the answer, works during a drag, and records i
   assert.equal(game.CLUES.length, 18);
   solveGame(session);
   session.runTimeout(900);
-  assert.match(document.querySelector("#modal").innerHTML, /<span class="level-name band-beginner">Beginner<\/span> · 2 Show me hints/);
+  assert.match(document.querySelector("#modal").innerHTML, /<span class="level-name band-beginner">Beginner<\/span> · 2 hints/);
   assert.doesNotMatch(document.querySelector("#modal").innerHTML, /Dotless Expert|added dot/);
   assert.match(document.querySelector("#modal").innerHTML, /distribution-row current"[^>]*aria-label="18 total dots, Beginner: 1 solve"/);
   assert.equal(JSON.parse(store.get("squaroku-attempts-v1"))[0].showMeHints, 2);
   await session.click("#shareBtn");
-  assert.match(session.getShared(), /Beginner ✅ 2 Show me hints/);
+  assert.match(session.getShared(), /Beginner ✅ 2 hints/);
 });
 
 test("a puzzle solved at any level is completed at every level, and statistics combine every level", () => {
@@ -864,7 +864,7 @@ test("dismissing the reminder via its backdrop resumes play", () => {
   assert.equal(document.querySelector("#app").inert, false);
   advanceTime(180000);
   assert.equal(game.state, "running");
-  assert.equal(document.querySelector("#dotCount").textContent, "Add dot");
+  assert.equal(document.querySelector("#dotCount").textContent, "");
 });
 
 test("rotating before five pieces prevents the reminder appearing", () => {
@@ -940,9 +940,9 @@ test("a finished board offers the next puzzle or a replay", () => {
   assert.equal(game.state, "ready");
   assert.equal(document.querySelector("#finishedBar").hidden, true);
   assert.equal(document.querySelector("#tools").hidden, false);
-  assert.equal(document.querySelector("#dotCount").textContent, "Add dot");
+  assert.equal(document.querySelector("#dotCount").textContent, "");
   assert.equal(document.querySelector("#hintBtn").classList.contains("has-count"), false);
-  assert.equal(document.querySelector("#hintBtn").attributes["aria-label"], "Add a clue dot; 0 added dots");
+  assert.equal(document.querySelector("#hintBtn").attributes["aria-label"], "Get a hint: adds a clue dot; 0 added dots");
   for (const i of [0, 2, 3, 4]) move(game.pieces[i], 0, 0);
   assert.equal(document.querySelector("#overlay").classList.contains("show"), false);
   move(game.pieces[5], 0, 0);
@@ -1005,7 +1005,7 @@ test("the ? button opens a six-step picture guide before and during play", () =>
   const html = document.querySelector("#modal").innerHTML;
   assert.equal(html.match(/class="guide-slide"/g).length, 6);
   for (const title of ["Drag pieces onto the board", "Fill the whole board", "Match the dots", "Tap to turn",
-    "Right dot, wrong place?", "Stuck? Tap Add dot"]) assert.ok(html.includes(`<h3>${title}</h3>`), title);
+    "Right dot, wrong place?", "Stuck? Tap Hint"]) assert.ok(html.includes(`<h3>${title}</h3>`), title);
   assert.match(html, /<h3>Fill the whole board<\/h3>\s*<p>[^<]*Every Squaroku has <b>exactly one answer<\/b>/);
   assert.equal(document.querySelector("#helpIconBtn").classList.contains("attention"), false);
   assert.equal(store.get("squaroku-guide-seen-v1"), "1");
@@ -1054,12 +1054,13 @@ test("the ? button opens a six-step picture guide before and during play", () =>
   click("#okBtn");
 });
 
-test("the picture guide shows Show me in Beginner and the ? is highlighted only for new players", () => {
+test("the picture guide shows the Beginner hint and the ? is highlighted only for new players", () => {
   const beginner = startGame("?difficulty=beginner#1");
   beginner.click("#helpIconBtn");
   const html = beginner.document.querySelector("#modal").innerHTML;
-  assert.ok(html.includes("<h3>Stuck? Tap Show me</h3>"));
-  assert.doesNotMatch(html, /Add dot/);
+  assert.ok(html.includes("<h3>Stuck? Tap Hint</h3>"));
+  assert.ok(html.includes("outlines a piece"));
+  assert.doesNotMatch(html, /adds a new dot/);
   const attention = (entries) => startGame("#1", new Map(entries), { firstVisit: true })
     .document.querySelector("#helpIconBtn").classList.contains("attention");
   assert.equal(attention([]), true);
@@ -1115,7 +1116,7 @@ test("a stuck new player is told once that a piece on its dot can still be in th
   session.document.querySelector("#toast").textContent = "";
   for (let i = 0; i < 8; i++) shuffle();
   assert.doesNotMatch(toastText(), tip);
-  assert.match(toastText(), /Stuck\? Use Add dot/);
+  assert.match(toastText(), /Stuck\? Tap Hint for an extra dot/);
 
   const experienced = startGame("#1", new Map([
     ["squaroku-hide-rotation-tip", "1"],
@@ -1186,7 +1187,7 @@ test("added dots move the level, and Start over clears the board and dots and un
   assert.ok(game.pieces.every((p) => !p.pos));
   assert.ok(game.occ.flat().every((v) => v < 0));
   assert.equal(game.CLUES.length, 5);
-  assert.equal(document.querySelector("#dotCount").textContent, "Add dot");
+  assert.equal(document.querySelector("#dotCount").textContent, "");
   assert.deepEqual(level(), ["Expert", "expert", false]);
   assert.equal(startOverBtn.disabled, true);
 
@@ -1272,13 +1273,13 @@ test("dot results count every replay while retaining the best result and share a
     ["squaroku-completed-puzzles-v1", JSON.stringify({ "classic:3:9": true })],
   ]);
   const first = startGame("#1", store);
-  assert.equal(first.document.querySelector("#dotCount").textContent, "Add dot");
+  assert.equal(first.document.querySelector("#dotCount").textContent, "");
   assert.equal(first.document.querySelector("#hintBtn").classList.contains("has-count"), false);
   first.click("#hintBtn");
   assert.equal(first.document.querySelector("#dotCount").textContent, "1");
   assert.equal(first.document.querySelector("#hintBtn").classList.contains("has-count"), true);
   assert.equal(first.document.querySelector("#dotAnnouncement").textContent, "1 added dot");
-  assert.equal(first.document.querySelector("#hintBtn").attributes["aria-label"], "Add a clue dot; 1 added dot");
+  assert.equal(first.document.querySelector("#hintBtn").attributes["aria-label"], "Get a hint: adds a clue dot; 1 added dot");
   first.click("#hintBtn");
   assert.equal(first.document.querySelector("#dotCount").textContent, "2");
   assert.equal(first.document.querySelector("#dotAnnouncement").textContent, "2 added dots");
@@ -1588,7 +1589,7 @@ test("stuck reminder appears after repeated non-progress moves only before addin
   const store = new Map([["squaroku-hide-rotation-tip", "1"]]);
   const stuck = startGame("#1", store);
   for (let i = 0; i < 8; i++) stuck.move(stuck.game.pieces[0], 0, i % 2);
-  assert.match(stuck.document.querySelector("#toast").textContent, /Stuck\? Use Add dot to reveal a clue/);
+  assert.match(stuck.document.querySelector("#toast").textContent, /Stuck\? Tap Hint for an extra dot/);
   const helped = startGame("#2", store);
   helped.click("#hintBtn");
   for (let i = 0; i < 8; i++) helped.move(helped.game.pieces[0], 0, i % 2);
