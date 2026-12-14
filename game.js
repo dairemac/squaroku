@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "66";
+  const GAME_VERSION = "67";
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
   if (pageScript && new URL(pageScript.src, location.href).searchParams.get("v") !== GAME_VERSION) {
@@ -164,8 +164,13 @@
       toast("Completed puzzles could not be loaded");
       return null;
     }
-    if (Object.values(value).some((entry) => typeof entry === "string")) {
-      value = Object.fromEntries(Object.keys(value).map((key) => [key, true]));
+    // A puzzle is complete at any level, so completions saved per level are merged.
+    const normalized = Object.fromEntries(Object.keys(value).map((key) => {
+      const parts = key.split(":");
+      return [parts.length === 4 && Object.hasOwn(DIFFICULTIES, parts[2]) ? `${parts[0]}:${parts[1]}:${parts[3]}` : key, true];
+    }));
+    if (JSON.stringify(normalized) !== JSON.stringify(value)) {
+      value = normalized;
       try {
         localStorage.setItem(COMPLETED_KEY, JSON.stringify(value));
       } catch (error) {
@@ -177,9 +182,8 @@
   }
   let completed = loadCompleted() || {};
   const puzzleKey = (mode, version, number, level = DIFFICULTY) => `${mode}:${version}:${level}:${number}`;
-  const legacyPuzzleKey = (mode, version, number) => `${mode}:${version}:${number}`;
-  const isCompleted = (mode, version, number, level = DIFFICULTY) =>
-    Object.prototype.hasOwnProperty.call(completed, puzzleKey(mode, version, number, level));
+  const completionKey = (mode, version, number) => `${mode}:${version}:${number}`;
+  const isCompleted = (mode, version, number) => Object.hasOwn(completed, completionKey(mode, version, number));
   const play = $("#play");
   const boardEl = $("#board");
   const trayEl = $("#tray");
@@ -376,9 +380,9 @@
     }
   }
 
-  function findUncompleted(mode, start, level = DIFFICULTY) {
+  function findUncompleted(mode, start) {
     for (let number = start; number <= MAX_PUZZLE_NO; number++) {
-      if (!isCompleted(mode, CURRENT_VERSION, number, level)) return number;
+      if (!isCompleted(mode, CURRENT_VERSION, number)) return number;
     }
     throw new Error("No more puzzle numbers are available");
   }
@@ -1105,7 +1109,7 @@
     const storedCompleted = loadCompleted();
     if (storedCompleted) {
       completed = storedCompleted;
-      completed[puzzleKey(MODE, VERSION, PUZZLE_NO)] = true;
+      completed[completionKey(MODE, VERSION, PUZZLE_NO)] = true;
       try {
         localStorage.setItem(COMPLETED_KEY, JSON.stringify(completed));
       } catch (error) {
@@ -1113,7 +1117,7 @@
         toast("Completed puzzle could not be saved");
       }
     } else {
-      completed[puzzleKey(MODE, VERSION, PUZZLE_NO)] = true;
+      completed[completionKey(MODE, VERSION, PUZZLE_NO)] = true;
       toast("Completed puzzle could not be saved");
     }
     updatePuzzleStatus();
@@ -1823,7 +1827,7 @@
 
   const todaySolved = () => {
     const today = DAILY_OFFSET + todayDailyNo();
-    return Object.keys(completed).some((key) => key.startsWith(`${MODE}:${VERSION}:`) && key.endsWith(`:${today}`));
+    return isCompleted(MODE, VERSION, today);
   };
 
   let homeLevel = DIFFICULTY;
@@ -1834,7 +1838,7 @@
     const { played, wins, streak, maxStreak } = statsSummary(history);
     const daily = todayDailyNo();
     const solved = todaySolved();
-    const next = findUncompleted(MODE, 1, homeLevel);
+    const next = findUncompleted(MODE, 1);
     const levels = Object.entries(DIFFICULTIES).map(([level, options]) =>
       `<option value="${level}"${level === homeLevel ? " selected" : ""}>${options.label}</option>`).join("");
     $("#home").innerHTML = `
@@ -1894,9 +1898,7 @@
     if (state !== "ready") toast(state === "won" ? "Start a new game to change the level" : "Tap Start over to change the level");
   };
   function updatePuzzleStatus() {
-    const current = state === "won" || isCompleted(MODE, VERSION, PUZZLE_NO);
-    const legacy = Object.hasOwn(completed, legacyPuzzleKey(MODE, VERSION, PUZZLE_NO));
-    $("#puzzleStatus").hidden = !current && !legacy;
+    $("#puzzleStatus").hidden = state !== "won" && !isCompleted(MODE, VERSION, PUZZLE_NO);
     $("#puzzleStatus").textContent = "Completed";
     $(".puzzle-label").title = $("#puzzleNumber").textContent
       + ($("#puzzleStatus").hidden ? "" : ` · ${$("#puzzleStatus").textContent}`);

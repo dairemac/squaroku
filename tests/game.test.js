@@ -205,7 +205,7 @@ test("previously saved data migrates without overwriting newer data", () => {
   ]);
   const first = startGame("", store);
   assert.equal(first.location.href, "https://example.test/");
-  assert.equal(homeNext("", store), "https://example.test/?difficulty=easy#1");
+  assert.equal(homeNext("", store), "https://example.test/?difficulty=easy#2");
   for (const suffix of suffixes) {
     assert.equal(store.get(`squaroku-${suffix}`), store.get(`squzzler-${suffix}`));
   }
@@ -320,6 +320,18 @@ test("a number whose first puzzle needed more than 5 dots gets a new 5-dot puzzl
   assert.equal(homeNext("?difficulty=expert", store), "https://example.test/?difficulty=expert#6");
 });
 
+test("completions saved per level merge into one completion per puzzle", () => {
+  const store = new Map([
+    ["squaroku-hide-rotation-tip", "1"],
+    ["squaroku-replaced-puzzles-cleared-v1", "1"],
+    ["squaroku-completed-puzzles-v1", JSON.stringify({ "classic:3:easy:1": true, "classic:3:hard:1": true, "classic:3:expert:2": true })],
+  ]);
+  const session = startGame("?difficulty=medium#2", store);
+  assert.equal(session.document.querySelector("#puzzleStatus").hidden, false);
+  assert.deepEqual(JSON.parse(store.get("squaroku-completed-puzzles-v1")), { "classic:3:1": true, "classic:3:2": true });
+  assert.equal(homeNext("", store), "https://example.test/?difficulty=easy#3");
+});
+
 test("results saved for replaced puzzle numbers are cleared once", () => {
   const store = new Map([
     ["squaroku-hide-rotation-tip", "1"],
@@ -331,14 +343,14 @@ test("results saved for replaced puzzle numbers are cleared once", () => {
     ])],
   ]);
   startGame("?difficulty=easy#8", store);
-  assert.deepEqual(Object.keys(JSON.parse(store.get("squaroku-completed-puzzles-v1"))), ["classic:3:easy:7", "classic:2:6"]);
+  assert.deepEqual(Object.keys(JSON.parse(store.get("squaroku-completed-puzzles-v1"))), ["classic:3:7", "classic:2:6"]);
   assert.deepEqual(JSON.parse(store.get("squaroku-dot-results-v1")), { "classic:3:hard:7": 1 });
   assert.deepEqual(JSON.parse(store.get("squaroku-attempts-v1")).map((entry) => entry.id), ["b"]);
   assert.equal(store.has("squaroku-dot-results-v1") && store.get("squaroku-replaced-puzzles-cleared-v1"), "1");
 
   solveGame(startGame("?difficulty=expert#6", store));
   startGame("?difficulty=expert#8", store);
-  assert.equal(JSON.parse(store.get("squaroku-completed-puzzles-v1"))["classic:3:expert:6"], true);
+  assert.equal(JSON.parse(store.get("squaroku-completed-puzzles-v1"))["classic:3:6"], true);
 
   const fresh = new Map([["squaroku-hide-rotation-tip", "1"]]);
   startGame("?difficulty=easy#8", fresh);
@@ -439,7 +451,7 @@ test("beginner Show me highlights the answer, works during a drag, and records i
   assert.match(session.getShared(), /Beginner ✅ 2 Show me hints/);
 });
 
-test("progress and puzzle navigation are separated by difficulty while statistics combine every level", () => {
+test("a puzzle solved at any level is completed at every level, and statistics combine every level", () => {
   const store = new Map([
     ["squaroku-hide-rotation-tip", "1"],
     ["squaroku-completed-puzzles-v1", JSON.stringify({ "classic:3:8": true })],
@@ -447,7 +459,7 @@ test("progress and puzzle navigation are separated by difficulty while statistic
   ]);
   solveGame(startGame("?difficulty=easy#1", store));
   const hard = startGame("?difficulty=hard#1", store);
-  assert.equal(hard.document.querySelector("#puzzleStatus").hidden, true);
+  assert.equal(hard.document.querySelector("#puzzleStatus").hidden, false);
   hard.click("#statsBtn");
   const stats = hard.document.querySelector("#modal").innerHTML;
   assert.doesNotMatch(stats, /Before difficulty levels|<h3>Hard<\/h3>/);
@@ -457,12 +469,11 @@ test("progress and puzzle navigation are separated by difficulty while statistic
   hard.click("#okBtn");
   solveGame(hard);
   assert.equal(homeNext("?difficulty=easy", store), "https://example.test/?difficulty=easy#2");
-  assert.equal(homeNext("?difficulty=hard", store), "https://example.test/?difficulty=hard#2");
-  assert.equal(homeNext("?difficulty=medium", store), "https://example.test/?difficulty=medium#1");
+  assert.equal(homeNext("?difficulty=medium", store), "https://example.test/?difficulty=medium#2");
   const legacy = startGame("?difficulty=hard#8", store);
   assert.equal(legacy.document.querySelector("#puzzleStatus").textContent, "Completed");
   const completed = JSON.parse(store.get("squaroku-completed-puzzles-v1"));
-  assert.deepEqual(completed, { "classic:3:8": true, "classic:3:easy:1": true, "classic:3:hard:1": true });
+  assert.deepEqual(completed, { "classic:3:8": true, "classic:3:1": true });
 });
 
 test("playing the same puzzle at another level is not a second distinct puzzle", () => {
@@ -621,7 +632,7 @@ test("solved puzzle history resumes at an unsolved puzzle and supports replay an
   assert.equal(first.document.querySelector("#prevPuzzleBtn").disabled, true);
   solveGame(first);
   assert.equal(first.document.querySelector("#puzzleStatus").hidden, false);
-  assert.deepEqual(JSON.parse(store.get("squaroku-completed-puzzles-v1")), { "classic:3:easy:1": true });
+  assert.deepEqual(JSON.parse(store.get("squaroku-completed-puzzles-v1")), { "classic:3:1": true });
 
   assert.equal(homeNext("", store), "https://example.test/?difficulty=easy#2");
   const home = startGame("?difficulty=easy#2", store);
@@ -662,8 +673,8 @@ test("solves in another open tab are retained and shared links use the puzzle fr
   solveGame(first);
   solveGame(second);
   const progress = JSON.parse(store.get("squaroku-completed-puzzles-v1"));
-  assert.ok(progress["classic:3:easy:1"]);
-  assert.ok(progress["classic:3:easy:2"]);
+  assert.ok(progress["classic:3:1"]);
+  assert.ok(progress["classic:3:2"]);
   second.runTimeout(900);
   await second.click("#shareBtn");
   assert.match(second.getShared(), /https:\/\/example\.test\/\?difficulty=easy#2/);
@@ -731,7 +742,7 @@ test("legacy fingerprints migrate to identifiers and only matching numbers are m
   assert.equal(startGame("?mode=blocked&p=2", store).document.querySelector("#puzzleStatus").hidden, true);
   const second = startGame("?v=3&p=2", store);
   second.click("#newGameBtn");
-  assert.equal(String(second.location.href), "https://example.test/?difficulty=easy#3");
+  assert.equal(String(second.location.href), "https://example.test/?difficulty=easy#4");
 });
 
 test("failed migration keeps old history and reports the storage error", () => {
@@ -743,7 +754,7 @@ test("failed migration keeps old history and reports the storage error", () => {
     return Map.prototype.set.call(store, name, value);
   };
   const session = startGame("", store);
-  assert.match(session.document.querySelector("#home").innerHTML, />Puzzle #1</);
+  assert.match(session.document.querySelector("#home").innerHTML, />Puzzle #2</);
   assert.equal(store.get(key), original);
   assert.match(session.document.querySelector("#toast").textContent, /could not be updated/);
 });
@@ -1588,9 +1599,9 @@ test("opening the site shows a home screen with today's puzzle, the next puzzle 
   level.value = "hard";
   level.onchange();
   assert.equal(store.get("squaroku-difficulty-v1"), "hard");
-  assert.match(back.document.querySelector("#home").innerHTML, />Puzzle #1</);
+  assert.match(back.document.querySelector("#home").innerHTML, />Puzzle #2</);
   back.click("#homeNextBtn");
-  assert.equal(String(back.location.href), "https://example.test/?difficulty=hard#1");
+  assert.equal(String(back.location.href), "https://example.test/?difficulty=hard#2");
 });
 
 test("Home in the menu returns to the home screen, asking first during a game", () => {
