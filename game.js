@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "68";
+  const GAME_VERSION = "69";
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
   if (pageScript && new URL(pageScript.src, location.href).searchParams.get("v") !== GAME_VERSION) {
@@ -121,7 +121,7 @@
   }
   // One day of leeway lets a player in a later time zone open a shared daily link.
   if (IS_DAILY && Number(REQUESTED_NUMBER) > todayDailyNo() + 1) {
-    document.body.textContent = "This daily puzzle isn't available yet.";
+    document.body.textContent = "This daily Squaroku isn't available yet.";
     return;
   }
   // Game version 59 gave new puzzles to the numbers whose old puzzle needed more than 5 dots
@@ -1670,7 +1670,7 @@
   }
 
   function resultVerdict() {
-    const daily = IS_DAILY ? `<p class="daily-note">${PUZZLE_NAME}${DAILY_NO === todayDailyNo() ? " · New daily puzzle tomorrow" : ""}</p>` : "";
+    const daily = IS_DAILY ? `<p class="daily-note">${PUZZLE_NAME}${DAILY_NO === todayDailyNo() ? " · New Squaroku tomorrow" : ""}</p>` : "";
     if (DIFFICULTY === "beginner") {
       return `<div class="result-verdict"><h2>Well done!</h2>
         <p>${levelName("beginner")} · ${showMeHints} Show me hint${showMeHints === 1 ? "" : "s"}</p>${daily}</div>`;
@@ -1853,16 +1853,16 @@
       <h2 class="home-welcome">${played ? "Welcome back!" : "Welcome!"}</h2>
       <label class="home-level"><span>Level</span><select id="homeLevel">${levels}</select></label>
       <button class="home-tile daily" id="homeDailyBtn">${CALENDAR_ICON}
-        <span><span class="tile-title">Today's puzzle</span>
-        <span class="tile-sub">${solved ? "✓ Solved · new one tomorrow" : "Same puzzle for everyone today"}</span></span>
+        <span><span class="tile-title">Today's Squaroku</span>
+        <span class="tile-sub">${solved ? "✓ Solved · new one tomorrow" : "The same for everyone today"}</span></span>
         ${streak ? `<span class="tile-badge" aria-label="${streak}-day streak">🔥 ${streak}</span>` : ""}
       </button>
       <button class="home-tile next" id="homeNextBtn">${PIECES_ICON}
         <span><span class="tile-title">Puzzle #${next}</span>
         <span class="tile-sub">Your next puzzle</span></span>
       </button>
-      <button class="home-stats daily" id="homeDailyStatsBtn" aria-label="Daily puzzle statistics">
-        <span class="panel-title">Daily puzzles</span>
+      <button class="home-stats daily" id="homeDailyStatsBtn" aria-label="Daily Squaroku statistics">
+        <span class="panel-title">Daily Squaroku</span>
         <div><b>${dailiesDone}</b><span>Completed</span></div>
         <div><b>${streak}</b><span>Current streak</span></div>
         <div><b>${maxStreak}</b><span>Max streak</span></div>
@@ -2026,7 +2026,7 @@
     renderHome();
     trackEvent("home_opened", { returning: (loadAttempts() || []).length > 0 });
   } else if (IS_DAILY && DAILY_NO === todayDailyNo()) {
-    toast("Today's puzzle: the same puzzle for everyone today", 3500);
+    toast("Today's Squaroku: the same for everyone today", 3500);
   }
   // Help never opens by itself; the ? button is highlighted until a new player opens the guide or solves a puzzle.
   let guideSeen = false;
