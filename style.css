@@ -1214,5 +1214,10 @@ h1 {
   text-align: center;
   cursor: pointer;
 }
+.home-stats .panel-title { grid-column: 1 / -1; margin-bottom: 6px; font-size: 15px; font-weight: 800; }
+.home-stats.daily { border-color: #e7c08f; }
+.home-stats.daily .panel-title { color: #9a5a0c; }
+.home-stats.next { border-color: #a9c3e6; }
+.home-stats.next .panel-title { color: #205da8; }
 .home-stats b { display: block; font-size: 26px; }
 .home-stats span { font-size: 13px; color: #555; }

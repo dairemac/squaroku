@@ -1591,8 +1591,14 @@ test("opening the site shows a home screen with today's puzzle, the next puzzle 
   assert.match(again, /Welcome back!/);
   assert.match(again, /✓ Solved · new one tomorrow/);
   assert.match(again, /aria-label="1-day streak">🔥 1</);
-  assert.match(again, /<b>2<\/b><span>Solved/);
-  assert.match(again, /<b>1<\/b><span>Streak/);
+  assert.match(again, /Daily puzzles<\/span>\s*<div><b>1<\/b><span>Completed<\/span><\/div>\s*<div><b>1<\/b><span>Current streak<\/span><\/div>\s*<div><b>1<\/b><span>Max streak/);
+  assert.match(again, /Puzzles<\/span>\s*<div><b>1<\/b><span>Tried<\/span><\/div>\s*<div><b>1<\/b><span>Completed<\/span><\/div>\s*<div><b>100%<\/b>/);
+  const tried = startGame("?difficulty=easy#2", store, { clock });
+  tried.click("#hintBtn");
+  tried.click("#startOverBtn");
+  tried.click("#hintBtn");
+  assert.match(startGame("", store, { clock }).document.querySelector("#home").innerHTML,
+    /<b>2<\/b><span>Tried<\/span><\/div>\s*<div><b>1<\/b><span>Completed<\/span><\/div>\s*<div><b>50%<\/b>/);
   assert.match(again, />Puzzle #2</);
 
   const level = back.document.querySelector("#homeLevel");
