@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "65";
+  const GAME_VERSION = "66";
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
   if (pageScript && new URL(pageScript.src, location.href).searchParams.get("v") !== GAME_VERSION) {
@@ -1827,49 +1827,33 @@
   };
 
   let homeLevel = DIFFICULTY;
+  const CALENDAR_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>`;
+  const PIECES_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4z"/><path d="M13 13h7v7h-7z" stroke-dasharray="2.5 2"/></svg>`;
   function renderHome() {
     const history = loadAttempts() || [];
     const { played, wins, streak, maxStreak } = statsSummary(history);
     const daily = todayDailyNo();
     const solved = todaySolved();
     const next = findUncompleted(MODE, 1, homeLevel);
-    const date = new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
-    const streakText = solved
-      ? `✓ Solved today. A new puzzle arrives tomorrow.${streak ? ` 🔥 ${streak}-day streak` : ""}`
-      : streak ? `🔥 Solve it today to keep your ${streak}-day streak.` : "Solve it today to start a streak.";
     const levels = Object.entries(DIFFICULTIES).map(([level, options]) =>
-      `<option value="${level}"${level === homeLevel ? " selected" : ""}>${options.label} · ${options.clues} starting dots</option>`).join("");
+      `<option value="${level}"${level === homeLevel ? " selected" : ""}>${options.label}</option>`).join("");
     $("#home").innerHTML = `
-      <div class="home-welcome">
-        <h2>${played ? "Welcome back!" : "Welcome to Squaroku!"}</h2>
-        <p>Fit all 9 pieces into the square. Every puzzle has exactly one answer.</p>
-        ${played ? "" : `<button class="home-link" id="homeGuideBtn">New here? See how to play</button>`}
-      </div>
-      <label class="home-level"><span>Your level</span><select id="homeLevel">${levels}</select></label>
-      <section class="home-card daily-card" aria-labelledby="homeDailyTitle">
-        <h3 id="homeDailyTitle">Today's puzzle</h3>
-        <p class="home-title">Daily #${daily} · ${date}</p>
-        <p class="home-note">One new puzzle every day, the same for everyone. ${streakText}</p>
-        <button class="home-play${solved ? " secondary" : ""}" id="homeDailyBtn">${solved ? "Play today's puzzle again" : "Play today's puzzle"}</button>
-      </section>
-      <section class="home-card puzzles-card" aria-labelledby="homePuzzlesTitle">
-        <h3 id="homePuzzlesTitle">More puzzles</h3>
-        <p class="home-note">Play numbered puzzles at your own pace. This is your next unsolved one at ${DIFFICULTIES[homeLevel].label}.</p>
-        <button class="home-play" id="homeNextBtn">Play puzzle #${next}</button>
-      </section>
-      <section class="home-card stats-card" aria-labelledby="homeStatsTitle">
-        <h3 id="homeStatsTitle">Your stats</h3>
-        <div class="home-stats">
-          <div><b>${wins}</b><span>Solved</span></div>
-          <div><b>${streak}</b><span>Daily streak</span></div>
-          <div><b>${maxStreak}</b><span>Max streak</span></div>
-        </div>
-        <button class="home-link" id="homeStatsBtn">All statistics</button>
-      </section>
-      <div class="home-links">
-        <button class="home-link" id="homeFeedbackBtn">Send feedback</button>
-        <a class="home-link" href="privacy.html">Privacy</a>
-      </div>`;
+      <h2 class="home-welcome">${played ? "Welcome back!" : "Welcome!"}</h2>
+      <label class="home-level"><span>Level</span><select id="homeLevel">${levels}</select></label>
+      <button class="home-tile daily" id="homeDailyBtn">${CALENDAR_ICON}
+        <span><span class="tile-title">Today's puzzle</span>
+        <span class="tile-sub">${solved ? "✓ Solved · new one tomorrow" : "Same puzzle for everyone today"}</span></span>
+        ${streak ? `<span class="tile-badge" aria-label="${streak}-day streak">🔥 ${streak}</span>` : ""}
+      </button>
+      <button class="home-tile next" id="homeNextBtn">${PIECES_ICON}
+        <span><span class="tile-title">Puzzle #${next}</span>
+        <span class="tile-sub">Your next puzzle</span></span>
+      </button>
+      <button class="home-stats" id="homeStatsBtn" aria-label="Statistics">
+        <div><b>${wins}</b><span>Solved</span></div>
+        <div><b>${streak}</b><span>Streak</span></div>
+        <div><b>${maxStreak}</b><span>Best streak</span></div>
+      </button>`;
     const action = (name) => trackEvent("home_action", { action: name, difficulty: homeLevel });
     $("#homeLevel").onchange = () => {
       const level = $("#homeLevel").value;
@@ -1886,13 +1870,10 @@
     $("#homeDailyBtn").onclick = () => { action("daily"); changeGame(MODE, DAILY_OFFSET + daily, true, homeLevel); };
     $("#homeNextBtn").onclick = () => { action("next"); changeGame(MODE, next, true, homeLevel); };
     $("#homeStatsBtn").onclick = () => { action("stats"); showStats(); };
-    $("#homeFeedbackBtn").onclick = showFeedback;
-    if (!played) $("#homeGuideBtn").onclick = () => { action("guide"); showGuide(); };
   }
 
   // ---------- boot ----------
   const menuBtn = $("#menuBtn");
-  const homeBtn = $("#homeBtn");
   const gameMenu = $("#gameMenu");
   $("#puzzleNumber").textContent = IS_DAILY ? PUZZLE_NAME : `Puzzle #${PUZZLE_NO}`;
   for (const [difficulty, options] of Object.entries(DIFFICULTIES)) {
@@ -2017,8 +1998,8 @@
   $("#home").hidden = !IS_HOME;
   $("#timerWrap").hidden = IS_HOME;
   play.hidden = IS_HOME;
-  homeBtn.hidden = IS_HOME;
-  homeBtn.onclick = () => { setMenuOpen(false); goHome(); };
+  $("#homeMenuBtn").hidden = IS_HOME;
+  $("#homeMenuBtn").onclick = () => { setMenuOpen(false); goHome(); };
   $("#newGameBtn").hidden = IS_HOME;
   $("#sharePuzzleBtn").hidden = IS_HOME;
   if (IS_HOME) {
