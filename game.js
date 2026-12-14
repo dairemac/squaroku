@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "70";
+  const GAME_VERSION = "71";
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
   if (pageScript && new URL(pageScript.src, location.href).searchParams.get("v") !== GAME_VERSION) {
@@ -198,6 +198,7 @@
   const toolsEl = $("#tools");
   const finishedNextBtn = $("#finishedNextBtn");
   const finishedBar = $("#finishedBar");
+  const timerWrap = $("#timerWrap");
 
   // ---------- geometry helpers ----------
   const normalize = (cells) => {
@@ -1106,6 +1107,7 @@
     trackEvent("puzzle_completed", { added_dots: hints, difficulty: DIFFICULTY, show_me_hints: showMeHints,
       level: currentLevel(), duration_s: attemptSeconds() });
     toolsEl.hidden = true;
+    timerWrap.classList.add("finished");
     helpIconBtn.classList.remove("attention");
     const storedCompleted = loadCompleted();
     if (storedCompleted) {
@@ -1129,7 +1131,7 @@
     setTimeout(showResult, 900);
   }
 
-  // A Squaroku solved before (at any level) opens showing its answer until Try again.
+  // A Squaroku solved before (at any level) opens showing its answer until Play again.
   function showSolved() {
     pieces.forEach((p) => {
       const cells = TARGET[p.i];
@@ -1138,6 +1140,7 @@
     });
     state = "solved";
     toolsEl.hidden = true;
+    timerWrap.classList.add("finished");
     finishedBar.hidden = false;
     boardEl.classList.add("solved");
     refresh();
@@ -1150,6 +1153,7 @@
     attemptId = null;
     attemptStartedAt = null;
     toolsEl.hidden = false;
+    timerWrap.classList.remove("finished");
     finishedBar.hidden = true;
     occ = Array.from({ length: N }, () => Array(N).fill(-1));
     BLOCKED_CELLS.forEach(([r, c]) => (occ[r][c] = -2));
@@ -1701,7 +1705,7 @@
       `<div id="statisticsContent">${statsHTML(resultVerdict())}</div>
        <div class="result-actions"><button class="btn" id="shareBtn">SHARE 📤</button>
        <button class="btn alt" id="nextBtn">NEXT SQUAROKU ▶</button>
-       <button class="btn ghost" id="againBtn">TRY AGAIN</button>
+       <button class="btn ghost" id="againBtn">PLAY AGAIN</button>
        <button class="btn ghost" id="viewBoardBtn">VIEW BOARD</button>
        <button class="btn ghost" id="resultHomeBtn">HOME</button></div>`,
       () => {
@@ -1710,7 +1714,7 @@
         $("#viewBoardBtn").onclick = closeModal;
         $("#resultHomeBtn").onclick = goHome;
         $("#againBtn").onclick = () => {
-          trackEvent("try_again", { from: "result" });
+          trackEvent("play_again", { from: "result" });
           reset();
           closeModal();
         };
@@ -1927,7 +1931,7 @@
   };
   // A disabled select ignores taps, so its wrapper explains how to unlock it.
   difficultyWrap.onclick = () => {
-    if (state !== "ready") toast(state === "running" ? "Tap Start over to change the level" : "Tap Try again to change the level");
+    if (state !== "ready") toast(state === "running" ? "Tap Start over to change the level" : "Tap Play again to change the level");
   };
   function updatePuzzleStatus() {
     $("#puzzleStatus").hidden = state !== "won" && !isCompleted(MODE, VERSION, PUZZLE_NO);
@@ -1979,8 +1983,8 @@
     return shareMessage(`Squaroku ${PUZZLE_NAME} · ${DIFFICULTIES[DIFFICULTY].label}\n${shareUrl()}`, "Copied Squaroku link to clipboard");
   };
   finishedNextBtn.onclick = nextGame;
-  $("#tryAgainBtn").onclick = () => {
-    trackEvent("try_again", { from: state });
+  $("#playAgainBtn").onclick = () => {
+    trackEvent("play_again", { from: state });
     reset();
   };
   $("#feedbackBtn").onclick = () => { setMenuOpen(false); showFeedback(); };
