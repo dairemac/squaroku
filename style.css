@@ -38,7 +38,7 @@ header {
   max-width: 720px;
   height: 52px;
   display: grid;
-  grid-template-columns: 1fr auto 1fr; /* keeps the title centred while the sides fit */
+  grid-template-columns: auto 1fr auto; /* the title sits midway between ☰ and How to play */
   column-gap: 8px;
   align-items: center;
   border-bottom: 1px solid var(--line);
@@ -47,6 +47,8 @@ header {
 
 h1 {
   margin: 0;
+  justify-self: center;
+  white-space: nowrap;
   font-size: 28px;
   font-weight: 800;
   letter-spacing: 0.04em;
