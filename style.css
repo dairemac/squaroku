@@ -303,11 +303,15 @@ h1 {
   #timerWrap #tools { gap: 4px; }
   #tools .tool-btn { min-width: 48px; padding: 0 6px; font-size: 12px; }
   #tools #hintBtn { min-width: 64px; }
+  #tools .tool-btn { flex-direction: column; gap: 1px; line-height: 1; }
+  #tools .tool-btn .ti { width: 15px; height: 15px; }
+  #hintBtn.has-count #dotCount { width: 20px; height: 20px; font-size: 12px; }
 }
 @media (max-width: 340px) {
   #puzzleNav .puzzle-label { position: relative; }
   #puzzleStatus { position: absolute; top: -9px; right: 0; margin: 0; }
-  #tools #startOverBtn { width: 52px; white-space: normal; line-height: 1.1; }
+  #tools .tool-btn, #tools #hintBtn { min-width: 52px; width: 52px; padding: 0 2px; font-size: 10.5px; }
+  #difficultyWrap { width: 66px; }
 }
 /* A finished board has no tools beside it, so the status shows as a word, not just ✓. */
 #timerWrap.finished #puzzleStatus {
@@ -393,6 +397,18 @@ h1 {
   white-space: nowrap;
   cursor: pointer;
   transition: transform 0.08s, box-shadow 0.08s, opacity 0.2s;
+}
+/* Icons make the tools recognisable: ↺ for Start over, a lightbulb for help (Add dot / Show me). */
+.tool-btn { gap: 5px; }
+.tool-btn .ti {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 #hintBtn { background: #205da8; border-color: #194d8b; box-shadow: 0 2px 0 #194d8b; }
 #startOverBtn { background: #b52c35; border-color: #98232b; box-shadow: 0 2px 0 #98232b; }
@@ -1037,7 +1053,7 @@ h1 {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 92px;
+  width: 108px;
   height: 38px;
   border: 2px solid #194d8b;
   border-radius: 19px;
