@@ -325,6 +325,7 @@ h1 {
   background: #fff;
 }
 #board.won { border-color: var(--green); animation: pop 0.4s ease; }
+#board.solved { border-color: var(--green); }
 
 .bcell {
   margin: 2px;
@@ -396,13 +397,16 @@ h1 {
 #tools .tool-btn:active:not(:disabled) { transform: translateY(2px); box-shadow: none; }
 .tool-btn:disabled { opacity: 0.4; cursor: default; }
 .tool-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-#finishedNextBtn {
+#finishedBar {
+  display: flex;
+  gap: 10px;
   width: 100%;
   max-width: 420px;
   flex-shrink: 0;
-  min-height: 44px;
   margin: 8px 0;
 }
+#finishedBar[hidden] { display: none; }
+#finishedBar .hint-btn { flex: 1; min-height: 44px; }
 
 .dead-swatch {
   display: inline-block;
