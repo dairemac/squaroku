@@ -467,7 +467,7 @@ test("a puzzle solved at any level is completed at every level, and statistics c
   assert.match(stats, /aria-label="7 total dots, Hard: 1 solve"/);
   assert.match(stats, /aria-label="14 total dots, Easy: 1 solve"/);
   hard.click("#okBtn");
-  hard.click("#tryAgainBtn");
+  hard.click("#playAgainBtn");
   solveGame(hard);
   assert.equal(homeNext("?difficulty=easy", store), "https://example.test/?difficulty=easy#2");
   assert.equal(homeNext("?difficulty=medium", store), "https://example.test/?difficulty=medium#2");
@@ -598,10 +598,10 @@ test("analytics records attempts, solves and the first second distinct puzzle", 
     ["event", "puzzle_completed", { ...context(7), added_dots: 2, difficulty: "easy", show_me_hints: 0, level: "easy", duration_s: 65 }],
   ]);
   const replay = startTracked(7);
-  replay.click("#tryAgainBtn");
+  replay.click("#playAgainBtn");
   solveGame(replay);
   assert.deepEqual(events.slice(4), [
-    ["event", "try_again", { ...context(7), from: "solved" }],
+    ["event", "play_again", { ...context(7), from: "solved" }],
     ["event", "puzzle_started", { ...context(7), difficulty: "easy" }],
     ["event", "puzzle_completed", { ...context(7), added_dots: 0, difficulty: "easy", show_me_hints: 0, level: "easy", duration_s: 0 }],
   ]);
@@ -930,7 +930,7 @@ test("a finished board offers the next puzzle or a replay", () => {
   assert.equal(document.querySelector("#tools").hidden, true);
   runTimeout(900);
   assert.match(document.querySelector("#modal").innerHTML, /id="nextBtn">NEXT SQUAROKU ▶</);
-  assert.match(document.querySelector("#modal").innerHTML, /id="againBtn">TRY AGAIN</);
+  assert.match(document.querySelector("#modal").innerHTML, /id="againBtn">PLAY AGAIN</);
   click("#viewBoardBtn");
   assert.equal(document.querySelector("#overlay").classList.contains("show"), false);
   assert.equal(document.querySelector("#finishedBar").hidden, false);
@@ -948,7 +948,7 @@ test("a finished board offers the next puzzle or a replay", () => {
   move(game.pieces[5], 0, 0);
   assert.equal(document.querySelector("#overlay").classList.contains("show"), true);
 });
-test("a solved Squaroku reopens showing its answer until Try again", () => {
+test("a solved Squaroku reopens showing its answer until Play again", () => {
   const store = new Map([["squaroku-hide-rotation-tip", "1"]]);
   solveGame(startGame("?difficulty=easy#2", store));
   const { game, document, click, move } = startGame("?difficulty=hard#2", store);
@@ -959,17 +959,19 @@ test("a solved Squaroku reopens showing its answer until Try again", () => {
   assert.equal(document.querySelector("#tools").hidden, true);
   assert.equal(document.querySelector("#finishedBar").hidden, false);
   assert.equal(document.querySelector("#puzzleStatus").hidden, false);
+  assert.equal(document.querySelector("#timerWrap").classList.contains("finished"), true, "Solved shows as a word");
   const before = game.pieces[0].pos;
   move(game.pieces[0], 0, 0);
   assert.equal(game.pieces[0].pos, before, "the answer can't be dragged");
   click("#hintBtn");
   assert.equal(game.state, "solved");
-  click("#tryAgainBtn");
+  click("#playAgainBtn");
   assert.equal(game.state, "ready");
   assert.ok(game.pieces.every((piece) => piece.pos === null));
   assert.equal(document.querySelector("#tools").hidden, false);
   assert.equal(document.querySelector("#finishedBar").hidden, true);
   assert.equal(document.querySelector("#board").classList.contains("solved"), false);
+  assert.equal(document.querySelector("#timerWrap").classList.contains("finished"), false);
   solveGame({ game, document, click, move });
 });
 test("games open ready without a splash and instructions remain in the menu", () => {
@@ -1202,7 +1204,7 @@ test("added dots move the level, and Start over clears the board and dots and un
   await click("#shareBtn");
   assert.match(session.getShared(), /^Squaroku #1 · Expert → Hard ✅ 1 added dot\n/);
   click("#difficultyWrap");
-  assert.equal(toastText(), "Tap Try again to change the level");
+  assert.equal(toastText(), "Tap Play again to change the level");
   click("#againBtn");
   assert.deepEqual(level(), ["Expert", "expert", false]);
 
@@ -1289,12 +1291,12 @@ test("dot results count every replay while retaining the best result and share a
   assert.match(first.getShared(), /Squaroku #1 · Easy ✅ 2 added dots\nSharp Thinker!\nhttps:\/\/example\.test\/\?difficulty=easy#1/);
 
   const replay = startGame("#1", store);
-  replay.click("#tryAgainBtn");
+  replay.click("#playAgainBtn");
   replay.click("#hintBtn");
   solveGame(replay);
   assert.equal(JSON.parse(store.get(key))["classic:3:easy:1"], 1);
   const worse = startGame("#1", store);
-  worse.click("#tryAgainBtn");
+  worse.click("#playAgainBtn");
   worse.click("#hintBtn"); worse.click("#hintBtn");
   solveGame(worse);
   assert.equal(JSON.parse(store.get(key))["classic:3:easy:1"], 1);
