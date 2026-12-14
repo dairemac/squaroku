@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "64";
+  const GAME_VERSION = "65";
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
   if (pageScript && new URL(pageScript.src, location.href).searchParams.get("v") !== GAME_VERSION) {
@@ -55,8 +55,10 @@
   const MODE = BLOCKED_MODE ? "blocked" : "classic";
   const HASH_NUMBER = location.hash ? location.hash.slice(1) : null;
   const IS_DAILY = !START_PREVIEW && /^daily-/.test(HASH_NUMBER || "");
-  const REQUESTED_NUMBER = START_PREVIEW ? "1" : IS_DAILY ? HASH_NUMBER.slice(6) : HASH_NUMBER || QUERY.get("p");
-  const AUTO_PUZZLE = REQUESTED_NUMBER === null;
+  const REQUESTED_NUMBER = START_PREVIEW ? null : IS_DAILY ? HASH_NUMBER.slice(6) : HASH_NUMBER || QUERY.get("p");
+  // Opening the site or app without a puzzle link shows the home screen.
+  const IS_HOME = REQUESTED_NUMBER === null;
+  const AUTO_PUZZLE = IS_HOME;
   const VERSION = CURRENT_VERSION;
 
   let localStorage;
@@ -174,10 +176,10 @@
     return value;
   }
   let completed = loadCompleted() || {};
-  const puzzleKey = (mode, version, number) => `${mode}:${version}:${DIFFICULTY}:${number}`;
+  const puzzleKey = (mode, version, number, level = DIFFICULTY) => `${mode}:${version}:${level}:${number}`;
   const legacyPuzzleKey = (mode, version, number) => `${mode}:${version}:${number}`;
-  const isCompleted = (mode, version, number) =>
-    Object.prototype.hasOwnProperty.call(completed, puzzleKey(mode, version, number));
+  const isCompleted = (mode, version, number, level = DIFFICULTY) =>
+    Object.prototype.hasOwnProperty.call(completed, puzzleKey(mode, version, number, level));
   const play = $("#play");
   const boardEl = $("#board");
   const trayEl = $("#tray");
@@ -374,9 +376,9 @@
     }
   }
 
-  function findUncompleted(mode, start) {
+  function findUncompleted(mode, start, level = DIFFICULTY) {
     for (let number = start; number <= MAX_PUZZLE_NO; number++) {
-      if (!isCompleted(mode, CURRENT_VERSION, number)) return number;
+      if (!isCompleted(mode, CURRENT_VERSION, number, level)) return number;
     }
     throw new Error("No more puzzle numbers are available");
   }
@@ -393,9 +395,10 @@
   canonical.searchParams.delete("mode");
   canonical.searchParams.delete("level-change");
   canonical.searchParams.delete("updated");
-  canonical.searchParams.set("difficulty", DIFFICULTY);
+  if (IS_HOME) canonical.searchParams.delete("difficulty");
+  else canonical.searchParams.set("difficulty", DIFFICULTY);
   if (PREVIEW) canonical.searchParams.set("first-run", "preview");
-  canonical.hash = puzzleHash(PUZZLE_NO);
+  canonical.hash = IS_HOME ? "" : puzzleHash(PUZZLE_NO);
   history.replaceState(null, "", canonical);
 
   // ---------- state ----------
@@ -461,6 +464,7 @@
 
   // ---------- layout ----------
   function layout() {
+    if (IS_HOME) return; // the board is hidden behind the home screen
     const PW = play.clientWidth;
     const PH = play.clientHeight;
     const gap = 6;
@@ -1042,10 +1046,10 @@
   function trackEvent(name, parameters = {}) {
     if (PREVIEW || typeof window.gtag !== "function") return;
     try {
-      window.gtag("event", name, {
-        puzzle_type: IS_DAILY ? "daily" : "numbered", puzzle_no: IS_DAILY ? DAILY_NO : PUZZLE_NO,
-        platform: PLATFORM, ...parameters,
-      });
+      const context = IS_HOME ? { platform: PLATFORM } : {
+        puzzle_type: IS_DAILY ? "daily" : "numbered", puzzle_no: IS_DAILY ? DAILY_NO : PUZZLE_NO, platform: PLATFORM,
+      };
+      window.gtag("event", name, { ...context, ...parameters });
     } catch (error) {
       console.warn("Could not send analytics event", error);
     }
@@ -1113,7 +1117,6 @@
       toast("Completed puzzle could not be saved");
     }
     updatePuzzleStatus();
-    updateDailyButton();
     recordResult();
     boardEl.classList.add("won");
     confetti();
@@ -1278,19 +1281,21 @@
     return Object.hasOwn(LEGACY_START_DOTS, level) ? LEGACY_START_DOTS[level] : PUZZLE.clues;
   }
 
+  function statsSummary(history) {
+    const attempts = history.filter((entry) => entry.puzzle.startsWith(`${MODE}:${VERSION}:`));
+    const { streak, max } = dailyStreaks(attempts);
+    return { played: attempts.length, wins: attempts.filter((entry) => entry.dots !== null).length, streak, maxStreak: max };
+  }
+
   function statsHTML(verdict = "") {
     const history = loadAttempts();
     if (!history) return `<p class="stats-note">Statistics are unavailable.</p>${verdict}`;
     const attempts = history.filter((entry) => entry.puzzle.startsWith(`${MODE}:${VERSION}:`));
     const counts = Array(MAX_DOTS + 1).fill(0);
-    let wins = 0;
     attempts.forEach((entry) => {
-      if (entry.dots !== null) {
-        counts[Math.min(MAX_DOTS, startingDots(entry) + entry.dots)]++;
-        wins++;
-      }
+      if (entry.dots !== null) counts[Math.min(MAX_DOTS, startingDots(entry) + entry.dots)]++;
     });
-    const { streak, max: maxStreak } = dailyStreaks(attempts);
+    const { wins, streak, maxStreak } = statsSummary(history);
     const peak = Math.max(1, ...counts);
     const fewest = Math.min(...Object.values(DIFFICULTIES).map((level) => level.clues));
     const firstSolved = counts.findIndex((count) => count > 0);
@@ -1677,11 +1682,13 @@
        <div class="result-actions"><button class="btn" id="shareBtn">SHARE 📤</button>
        <button class="btn alt" id="nextBtn">NEXT PUZZLE ▶</button>
        <button class="btn ghost" id="againBtn">PLAY AGAIN</button>
-       <button class="btn ghost" id="viewBoardBtn">VIEW PUZZLE</button></div>`,
+       <button class="btn ghost" id="viewBoardBtn">VIEW PUZZLE</button>
+       <button class="btn ghost" id="resultHomeBtn">HOME</button></div>`,
       () => {
         $("#shareBtn").onclick = share;
         $("#nextBtn").onclick = nextGame;
         $("#viewBoardBtn").onclick = closeModal;
+        $("#resultHomeBtn").onclick = goHome;
         $("#againBtn").onclick = () => {
           reset();
           closeModal();
@@ -1805,9 +1812,87 @@
     $("#consentNo").onclick = () => decide("denied");
   }
 
+  // ---------- home ----------
+  function goHome() {
+    if (state === "running" && !window.confirm("Leave this game? Your progress will be lost.")) return;
+    const home = new URL(location.href);
+    for (const param of ["difficulty", "p", "v", "mode"]) home.searchParams.delete(param);
+    home.hash = "";
+    location.href = home.href;
+  }
+
+  const todaySolved = () => {
+    const today = DAILY_OFFSET + todayDailyNo();
+    return Object.keys(completed).some((key) => key.startsWith(`${MODE}:${VERSION}:`) && key.endsWith(`:${today}`));
+  };
+
+  let homeLevel = DIFFICULTY;
+  function renderHome() {
+    const history = loadAttempts() || [];
+    const { played, wins, streak, maxStreak } = statsSummary(history);
+    const daily = todayDailyNo();
+    const solved = todaySolved();
+    const next = findUncompleted(MODE, 1, homeLevel);
+    const date = new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
+    const streakText = solved
+      ? `✓ Solved today. A new puzzle arrives tomorrow.${streak ? ` 🔥 ${streak}-day streak` : ""}`
+      : streak ? `🔥 Solve it today to keep your ${streak}-day streak.` : "Solve it today to start a streak.";
+    const levels = Object.entries(DIFFICULTIES).map(([level, options]) =>
+      `<option value="${level}"${level === homeLevel ? " selected" : ""}>${options.label} · ${options.clues} starting dots</option>`).join("");
+    $("#home").innerHTML = `
+      <div class="home-welcome">
+        <h2>${played ? "Welcome back!" : "Welcome to Squaroku!"}</h2>
+        <p>Fit all 9 pieces into the square. Every puzzle has exactly one answer.</p>
+        ${played ? "" : `<button class="home-link" id="homeGuideBtn">New here? See how to play</button>`}
+      </div>
+      <label class="home-level"><span>Your level</span><select id="homeLevel">${levels}</select></label>
+      <section class="home-card daily-card" aria-labelledby="homeDailyTitle">
+        <h3 id="homeDailyTitle">Today's puzzle</h3>
+        <p class="home-title">Daily #${daily} · ${date}</p>
+        <p class="home-note">One new puzzle every day, the same for everyone. ${streakText}</p>
+        <button class="home-play${solved ? " secondary" : ""}" id="homeDailyBtn">${solved ? "Play today's puzzle again" : "Play today's puzzle"}</button>
+      </section>
+      <section class="home-card puzzles-card" aria-labelledby="homePuzzlesTitle">
+        <h3 id="homePuzzlesTitle">More puzzles</h3>
+        <p class="home-note">Play numbered puzzles at your own pace. This is your next unsolved one at ${DIFFICULTIES[homeLevel].label}.</p>
+        <button class="home-play" id="homeNextBtn">Play puzzle #${next}</button>
+      </section>
+      <section class="home-card stats-card" aria-labelledby="homeStatsTitle">
+        <h3 id="homeStatsTitle">Your stats</h3>
+        <div class="home-stats">
+          <div><b>${wins}</b><span>Solved</span></div>
+          <div><b>${streak}</b><span>Daily streak</span></div>
+          <div><b>${maxStreak}</b><span>Max streak</span></div>
+        </div>
+        <button class="home-link" id="homeStatsBtn">All statistics</button>
+      </section>
+      <div class="home-links">
+        <button class="home-link" id="homeFeedbackBtn">Send feedback</button>
+        <a class="home-link" href="privacy.html">Privacy</a>
+      </div>`;
+    const action = (name) => trackEvent("home_action", { action: name, difficulty: homeLevel });
+    $("#homeLevel").onchange = () => {
+      const level = $("#homeLevel").value;
+      if (!Object.hasOwn(DIFFICULTIES, level)) return;
+      homeLevel = level;
+      try {
+        localStorage.setItem(DIFFICULTY_KEY, level);
+      } catch (error) {
+        console.warn("Could not save difficulty preference", error);
+      }
+      action("level");
+      renderHome();
+    };
+    $("#homeDailyBtn").onclick = () => { action("daily"); changeGame(MODE, DAILY_OFFSET + daily, true, homeLevel); };
+    $("#homeNextBtn").onclick = () => { action("next"); changeGame(MODE, next, true, homeLevel); };
+    $("#homeStatsBtn").onclick = () => { action("stats"); showStats(); };
+    $("#homeFeedbackBtn").onclick = showFeedback;
+    if (!played) $("#homeGuideBtn").onclick = () => { action("guide"); showGuide(); };
+  }
+
   // ---------- boot ----------
   const menuBtn = $("#menuBtn");
-  const dailyBtn = $("#dailyBtn");
+  const homeBtn = $("#homeBtn");
   const gameMenu = $("#gameMenu");
   $("#puzzleNumber").textContent = IS_DAILY ? PUZZLE_NAME : `Puzzle #${PUZZLE_NO}`;
   for (const [difficulty, options] of Object.entries(DIFFICULTIES)) {
@@ -1848,23 +1933,6 @@
   $("#prevPuzzleBtn").onclick = () => { if (PUZZLE_NO > firstNo) changeGame(MODE, PUZZLE_NO - 1); };
   $("#nextPuzzleBtn").onclick = () => {
     if (PUZZLE_NO < lastNo) changeGame(MODE, PUZZLE_NO + 1);
-  };
-  // The Daily button shows a tick once today's daily is solved at any level.
-  function updateDailyButton() {
-    const today = DAILY_OFFSET + todayDailyNo();
-    const solved = Object.keys(completed).some((key) => key.startsWith(`${MODE}:${VERSION}:`) && key.endsWith(`:${today}`));
-    dailyBtn.classList.toggle("done", solved);
-    dailyBtn.classList.toggle("current", PUZZLE_NO === today);
-    dailyBtn.setAttribute("aria-label", `Daily puzzle${solved ? ", solved today" : ""}`);
-    dailyBtn.title = solved ? "Today's daily puzzle is solved" : "Play today's daily puzzle";
-  }
-  updateDailyButton();
-  dailyBtn.onclick = () => {
-    setMenuOpen(false);
-    const today = DAILY_OFFSET + todayDailyNo();
-    if (PUZZLE_NO === today) return toast(`This is today's daily puzzle`);
-    trackEvent("daily_opened");
-    changeGame(MODE, today);
   };
   function setMenuOpen(open) {
     gameMenu.hidden = !open;
@@ -1923,7 +1991,7 @@
       if (latest) {
         completed = latest;
         updatePuzzleStatus();
-        updateDailyButton();
+        if (IS_HOME) renderHome();
       }
     }
     if (statsView && (event.key === ATTEMPTS_KEY || event.key === RESULTS_KEY || event.key === null)) {
@@ -1946,6 +2014,22 @@
   setupConsentBanner();
   applyPalette();
   reset();
+  $("#home").hidden = !IS_HOME;
+  $("#timerWrap").hidden = IS_HOME;
+  play.hidden = IS_HOME;
+  homeBtn.hidden = IS_HOME;
+  homeBtn.onclick = () => { setMenuOpen(false); goHome(); };
+  $("#newGameBtn").hidden = IS_HOME;
+  $("#sharePuzzleBtn").hidden = IS_HOME;
+  if (IS_HOME) {
+    if (requestedDifficulty !== null) {
+      try { localStorage.setItem(DIFFICULTY_KEY, DIFFICULTY); } catch (error) { console.warn("Could not save difficulty preference", error); }
+    }
+    renderHome();
+    trackEvent("home_opened", { returning: (loadAttempts() || []).length > 0 });
+  } else if (IS_DAILY && DAILY_NO === todayDailyNo()) {
+    toast("Today's puzzle: the same puzzle for everyone today", 3500);
+  }
   // Help never opens by itself; the ? button is highlighted until a new player opens the guide or solves a puzzle.
   let guideSeen = false;
   try {

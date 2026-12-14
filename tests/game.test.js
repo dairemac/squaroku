@@ -204,7 +204,8 @@ test("previously saved data migrates without overwriting newer data", () => {
     ["squzzler-blocked-stats-v1", JSON.stringify({ played: 1, wins: 1 })],
   ]);
   const first = startGame("", store);
-  assert.equal(first.location.href, "https://example.test/?difficulty=easy#1");
+  assert.equal(first.location.href, "https://example.test/");
+  assert.equal(homeNext("", store), "https://example.test/?difficulty=easy#1");
   for (const suffix of suffixes) {
     assert.equal(store.get(`squaroku-${suffix}`), store.get(`squzzler-${suffix}`));
   }
@@ -316,7 +317,7 @@ test("a number whose first puzzle needed more than 5 dots gets a new 5-dot puzzl
   before.click("#nextPuzzleBtn");
   assert.equal(before.location.hash, "#6");
   for (let number = 1; number <= 5; number++) solveGame(startGame(`?difficulty=expert#${number}`, store));
-  assert.equal(startGame("?difficulty=expert", store).location.hash, "#6");
+  assert.equal(homeNext("?difficulty=expert", store), "https://example.test/?difficulty=expert#6");
 });
 
 test("results saved for replaced puzzle numbers are cleared once", () => {
@@ -381,7 +382,7 @@ test("difficulty selection is accessible, locks during play until Start over, re
   assert.equal(switched.document.querySelector("#overlay").classList.contains("show"), false);
   const oldSwitchLink = startGame("?difficulty=hard&level-change=1#3", store, { firstVisit: true });
   assert.equal(oldSwitchLink.location.href, "https://example.test/?difficulty=hard#3");
-  assert.equal(startGame("", store).location.href, "https://example.test/?difficulty=hard#1");
+  assert.equal(homeNext("", store), "https://example.test/?difficulty=hard#1");
   const linked = startGame("?difficulty=medium#3", store);
   await linked.click("#sharePuzzleBtn");
   assert.equal(linked.getShared(), "Squaroku #3 · Medium\nhttps://example.test/?difficulty=medium#3");
@@ -455,9 +456,9 @@ test("progress and puzzle navigation are separated by difficulty while statistic
   assert.match(stats, /aria-label="14 total dots, Easy: 1 solve"/);
   hard.click("#okBtn");
   solveGame(hard);
-  assert.equal(startGame("?difficulty=easy", store).location.hash, "#2");
-  assert.equal(startGame("?difficulty=hard", store).location.hash, "#2");
-  assert.equal(startGame("?difficulty=medium", store).location.hash, "#1");
+  assert.equal(homeNext("?difficulty=easy", store), "https://example.test/?difficulty=easy#2");
+  assert.equal(homeNext("?difficulty=hard", store), "https://example.test/?difficulty=hard#2");
+  assert.equal(homeNext("?difficulty=medium", store), "https://example.test/?difficulty=medium#1");
   const legacy = startGame("?difficulty=hard#8", store);
   assert.equal(legacy.document.querySelector("#puzzleStatus").textContent, "Completed");
   const completed = JSON.parse(store.get("squaroku-completed-puzzles-v1"));
@@ -484,11 +485,17 @@ test("legacy completion records do not count as completed current-version puzzle
   assert.equal(old.document.querySelector("#puzzleStatus").hidden, true);
   old.click("#newGameBtn");
   assert.equal(String(old.location.href), "https://example.test/?difficulty=easy#2");
-  const home = startGame("", store);
-  assert.equal(home.location.href, "https://example.test/?difficulty=easy#1");
-  assert.equal(home.document.querySelector("#puzzleStatus").hidden, true);
+  assert.equal(homeNext("", store), "https://example.test/?difficulty=easy#1");
   assert.deepEqual(JSON.parse(store.get("squaroku-completed-puzzles-v1")), { "classic:2:1": true });
 });
+
+// Opens the home screen and taps "Play puzzle #N", returning where it goes.
+function homeNext(search, store, options) {
+  const home = startGame(search, store, options);
+  assert.equal(home.document.querySelector("#home").hidden, false);
+  home.click("#homeNextBtn");
+  return String(home.location.href);
+}
 
 function solveGame(session) {
   session.game.pieces.forEach((piece, i) => {
@@ -510,8 +517,12 @@ test("first-run preview isolates progress, persists across puzzles, and restarts
   ]);
   const before = [...store];
   const previewStore = new Map([["unrelated", "keep"], ["squaroku-first-run-preview-v1", "old preview"]]);
-  const preview = startGame("?first-run=1#99", store, { firstVisit: true, previewStore });
-  assert.equal(preview.location.href, "https://example.test/?first-run=preview&difficulty=easy#1");
+  const welcome = startGame("?first-run=1#99", store, { firstVisit: true, previewStore });
+  assert.equal(welcome.location.href, "https://example.test/?first-run=preview");
+  assert.match(welcome.document.querySelector("#home").innerHTML, /Welcome to Squaroku!/);
+  welcome.click("#homeNextBtn");
+  assert.equal(String(welcome.location.href), "https://example.test/?first-run=preview&difficulty=easy#1");
+  const preview = startGame("?first-run=preview&difficulty=easy#1", store, { firstVisit: true, previewStore });
   assert.equal(preview.document.querySelector("#overlay").classList.contains("show"), false);
   assert.equal(preview.document.querySelector("#helpIconBtn").classList.contains("attention"), true);
   assert.equal(preview.document.querySelector("#puzzleStatus").hidden, true);
@@ -532,7 +543,9 @@ test("first-run preview isolates progress, persists across puzzles, and restarts
   assert.equal(next.document.querySelector("#helpIconBtn").classList.contains("attention"), false);
   next.click("#statsBtn");
   assert.match(next.document.querySelector("#modal").innerHTML, /<b>1<\/b><span>Played/);
-  const restarted = startGame("?first-run=1", store, { firstVisit: true, previewStore });
+  assert.equal(homeNext("?first-run=1", store, { firstVisit: true, previewStore }),
+    "https://example.test/?first-run=preview&difficulty=easy#1");
+  const restarted = startGame("?first-run=preview&difficulty=easy#1", store, { firstVisit: true, previewStore });
   assert.equal(restarted.document.querySelector("#puzzleNumber").textContent, "Puzzle #1");
   assert.equal(restarted.document.querySelector("#puzzleStatus").hidden, true);
   assert.equal(restarted.document.querySelector("#helpIconBtn").classList.contains("attention"), true);
@@ -610,8 +623,8 @@ test("solved puzzle history resumes at an unsolved puzzle and supports replay an
   assert.equal(first.document.querySelector("#puzzleStatus").hidden, false);
   assert.deepEqual(JSON.parse(store.get("squaroku-completed-puzzles-v1")), { "classic:3:easy:1": true });
 
-  const home = startGame("", store);
-  assert.equal(home.location.href, "https://example.test/?difficulty=easy#2");
+  assert.equal(homeNext("", store), "https://example.test/?difficulty=easy#2");
+  const home = startGame("?difficulty=easy#2", store);
   assert.equal(home.document.querySelector("#puzzleStatus").hidden, true);
   home.click("#prevPuzzleBtn");
   assert.equal(String(home.location.href), "https://example.test/?difficulty=easy#1");
@@ -627,8 +640,8 @@ test("solved puzzle history resumes at an unsolved puzzle and supports replay an
   unfinished.advanceTime(600000);
   assert.equal(unfinished.game.state, "running");
   assert.equal(unfinished.document.querySelector("#puzzleStatus").hidden, true);
-  assert.equal(startGame("", store).location.href, "https://example.test/?difficulty=easy#3");
-  assert.equal(startGame("?mode=blocked", store).location.href, "https://example.test/?difficulty=easy#3");
+  assert.equal(homeNext("", store), "https://example.test/?difficulty=easy#3");
+  assert.equal(homeNext("?mode=blocked", store), "https://example.test/?difficulty=easy#3");
 });
 
 test("browsing confirms before abandoning an active puzzle", () => {
@@ -710,10 +723,9 @@ test("legacy fingerprints migrate to identifiers and only matching numbers are m
   });
   first.click("#newGameBtn");
   assert.equal(String(first.location.href), "https://example.test/?difficulty=easy#2");
-  const home = startGame("", store);
-  assert.equal(home.location.href, "https://example.test/?difficulty=easy#1");
-  solveGame(home);
-  assert.equal(startGame("", store).location.href, "https://example.test/?difficulty=easy#2");
+  assert.equal(homeNext("", store), "https://example.test/?difficulty=easy#1");
+  solveGame(startGame("?difficulty=easy#1", store));
+  assert.equal(homeNext("", store), "https://example.test/?difficulty=easy#2");
   assert.equal(startGame("?v=3&p=2", store).document.querySelector("#puzzleStatus").hidden, true);
   assert.equal(startGame("?v=3&p=99", store).document.querySelector("#puzzleStatus").hidden, false);
   assert.equal(startGame("?mode=blocked&p=2", store).document.querySelector("#puzzleStatus").hidden, true);
@@ -731,7 +743,7 @@ test("failed migration keeps old history and reports the storage error", () => {
     return Map.prototype.set.call(store, name, value);
   };
   const session = startGame("", store);
-  assert.equal(session.location.href, "https://example.test/?difficulty=easy#1");
+  assert.match(session.document.querySelector("#home").innerHTML, /Play puzzle #1</);
   assert.equal(store.get(key), original);
   assert.match(session.document.querySelector("#toast").textContent, /could not be updated/);
 });
@@ -1338,23 +1350,18 @@ test("a daily puzzle solved after midnight doesn't count toward the streak", () 
   assert.match(active.document.querySelector("#modal").innerHTML, /<b>0<\/b><span>Max streak/);
 });
 
-test("daily puzzles have their own links, label, arrows, Daily button and share text", async () => {
+test("daily puzzles have their own links, label, arrows and share text", async () => {
   const store = new Map([["squaroku-hide-rotation-tip", "1"]]);
   const clock = { now: new Date(2026, 11, 16, 12).getTime() }; // Daily #3
-  const numbered = startGame("?difficulty=hard#5", store, { clock });
-  assert.equal(numbered.document.querySelector("#dailyBtn").classList.contains("done"), false);
-  numbered.click("#dailyBtn");
-  assert.equal(numbered.location.href, "https://example.test/?difficulty=hard#daily-3");
 
   const daily = startGame("?difficulty=easy#daily-3", store, { clock });
   const { document } = daily;
   assert.equal(document.querySelector("#puzzleNumber").textContent, "Daily #3");
   assert.equal(document.querySelector("#prevPuzzleBtn").disabled, false);
   assert.equal(document.querySelector("#nextPuzzleBtn").disabled, true);
-  assert.equal(document.querySelector("#dailyBtn").classList.contains("current"), true);
+  assert.match(document.querySelector("#toast").textContent, /same puzzle for everyone/);
   assert.notDeepEqual(daily.game.TARGET, startGame("#3", new Map(), { clock }).game.TARGET);
   solveGame(daily);
-  assert.equal(document.querySelector("#dailyBtn").classList.contains("done"), true);
   daily.runTimeout(900);
   assert.match(document.querySelector("#modal").innerHTML, /Daily #3 · New daily puzzle tomorrow/);
   await daily.click("#shareBtn");
@@ -1363,7 +1370,6 @@ test("daily puzzles have their own links, label, arrows, Daily button and share 
   assert.equal(daily.location.href, "https://example.test/?difficulty=easy#1");
 
   const earlier = startGame("#daily-2", store, { clock });
-  assert.equal(earlier.document.querySelector("#dailyBtn").classList.contains("done"), true);
   assert.equal(earlier.document.querySelector("#nextPuzzleBtn").disabled, false);
   earlier.click("#prevPuzzleBtn");
   assert.equal(earlier.location.href, "https://example.test/?difficulty=easy#daily-1");
@@ -1374,7 +1380,6 @@ test("daily puzzles have their own links, label, arrows, Daily button and share 
 
   clock.now = new Date(2026, 11, 17, 12).getTime();
   const next = startGame("#daily-4", store, { clock });
-  assert.equal(next.document.querySelector("#dailyBtn").classList.contains("done"), false);
   solveGame(next);
   next.runTimeout(900);
   await next.click("#shareBtn");
@@ -1545,4 +1550,65 @@ test("stuck reminder appears after repeated non-progress moves only before addin
   helped.click("#hintBtn");
   for (let i = 0; i < 8; i++) helped.move(helped.game.pieces[0], 0, i % 2);
   assert.doesNotMatch(helped.document.querySelector("#toast").textContent, /Stuck/);
+});
+
+test("opening the site shows a home screen with today's puzzle, the next puzzle and stats", () => {
+  const store = new Map([["squaroku-hide-rotation-tip", "1"]]);
+  const clock = { now: new Date(2026, 11, 16, 12).getTime() }; // Daily #3
+  const events = [];
+  const home = startGame("", store, { clock });
+  const { document } = home;
+  assert.equal(document.querySelector("#play").hidden, true);
+  assert.equal(document.querySelector("#timerWrap").hidden, true);
+  assert.equal(document.querySelector("#homeBtn").hidden, true);
+  assert.equal(document.querySelector("#newGameBtn").hidden, true);
+  const html = document.querySelector("#home").innerHTML;
+  assert.match(html, /Welcome to Squaroku!/);
+  assert.match(html, /Daily #3/);
+  assert.match(html, /same for everyone/);
+  assert.match(html, />Play today's puzzle</);
+  assert.match(html, />Play puzzle #1</);
+  home.window.gtag = (...args) => events.push(JSON.parse(JSON.stringify(args.slice(1))));
+  home.click("#homeDailyBtn");
+  assert.equal(String(home.location.href), "https://example.test/?difficulty=easy#daily-3");
+  assert.deepEqual(events.at(-1), ["home_action", { platform: "web", action: "daily", difficulty: "easy" }]);
+
+  solveGame(startGame("?difficulty=easy#daily-3", store, { clock }));
+  solveGame(startGame("?difficulty=easy#1", store, { clock }));
+  const back = startGame("", store, { clock });
+  const again = back.document.querySelector("#home").innerHTML;
+  assert.match(again, /Welcome back!/);
+  assert.match(again, /Solved today/);
+  assert.match(again, /<b>2<\/b><span>Solved/);
+  assert.match(again, /<b>1<\/b><span>Daily streak/);
+  assert.match(again, />Play today's puzzle again</);
+  assert.match(again, />Play puzzle #2</);
+
+  const level = back.document.querySelector("#homeLevel");
+  level.value = "hard";
+  level.onchange();
+  assert.equal(store.get("squaroku-difficulty-v1"), "hard");
+  assert.match(back.document.querySelector("#home").innerHTML, />Play puzzle #1</);
+  back.click("#homeNextBtn");
+  assert.equal(String(back.location.href), "https://example.test/?difficulty=hard#1");
+});
+
+test("the Home button returns to the home screen, asking first during a game", () => {
+  const store = new Map([["squaroku-hide-rotation-tip", "1"]]);
+  const game = startGame("?difficulty=medium#4", store);
+  assert.equal(game.document.querySelector("#home").hidden, true);
+  assert.equal(game.document.querySelector("#homeBtn").hidden, false);
+  game.click("#hintBtn");
+  game.window.confirm = () => false;
+  game.click("#homeBtn");
+  assert.equal(String(game.location.href), "https://example.test/?difficulty=medium#4");
+  game.window.confirm = () => true;
+  game.click("#homeBtn");
+  assert.equal(String(game.location.href), "https://example.test/");
+
+  const solved = startGame("?difficulty=medium#5", store);
+  solveGame(solved);
+  solved.runTimeout(900);
+  solved.click("#resultHomeBtn");
+  assert.equal(String(solved.location.href), "https://example.test/");
 });

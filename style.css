@@ -94,46 +94,19 @@ h1 {
 .hdr-right { display: flex; gap: 6px; justify-self: end; }
 .hdr-left { display: flex; align-items: center; gap: 6px; justify-self: start; }
 .menu-wrap { position: relative; }
-#dailyBtn {
-  position: relative;
-  height: 40px;
-  padding: 0 11px;
-  border: 2px solid #c0761a;
-  border-radius: 20px;
-  background: #fff;
-  color: #9a5a0c;
-  font-size: 14px;
-  font-weight: 800;
-  cursor: pointer;
-}
-#dailyBtn.current { background: #c0761a; color: #fff; }
-/* A green tick badge once today's daily puzzle is solved. */
-#dailyBtn.done::after {
-  content: "✓";
-  position: absolute;
-  top: -6px;
-  right: -6px;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: var(--green);
-  color: #fff;
-  font-size: 12px;
-  line-height: 18px;
-  text-align: center;
-}
-/* The header holds ☰, Daily, the title and "How to play ?", so narrow phones shrink each a little. */
+#homeBtn { display: grid; place-items: center; padding: 0; }
+#homeBtn svg { display: block; }
+#home[hidden], #timerWrap[hidden], #play[hidden], #homeBtn[hidden], #gameMenu button[hidden] { display: none; }
+/* The header holds ☰, Home, the title and "How to play ?", so narrow phones shrink each a little. */
 @media (max-width: 389px) {
   header { column-gap: 4px; }
   header h1 { font-size: 22px; }
-  #dailyBtn { padding: 0 7px; font-size: 13px; }
   .hdr-left { gap: 4px; }
   #helpIconBtn.labelled { gap: 4px; padding: 0 9px 0 10px; }
   #helpIconBtn.labelled .help-label { font-size: 13px; }
 }
 @media (max-width: 359px) {
   header h1, header.help-labelled h1 { font-size: 18px; letter-spacing: 0.02em; }
-  #dailyBtn { padding: 0 5px; font-size: 12px; }
   #helpIconBtn.labelled { padding: 0 7px 0 8px; }
   #helpIconBtn.labelled .help-label { font-size: 12px; }
 }
@@ -1165,3 +1138,66 @@ h1 {
   -webkit-user-select: text;
   user-select: text;
 }
+
+/* Home screen */
+#home {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  max-width: 460px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0 auto;
+  padding: 10px 12px 24px;
+  box-sizing: border-box;
+}
+.home-welcome { text-align: center; }
+.home-welcome h2 { margin: 4px 0 6px; font-size: 24px; }
+.home-welcome p { margin: 0 0 4px; color: #444; line-height: 1.4; }
+.home-level { display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 700; }
+.home-level span { white-space: nowrap; }
+.home-level select { min-width: 0; font: inherit; font-weight: 600; padding: 6px 8px; border-radius: 8px; border: 2px solid #205da8; background: #fff; }
+.home-card {
+  border-radius: 14px;
+  padding: 14px 16px;
+  background: #fff;
+  border: 2px solid #ddd;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+}
+.home-card h3 { margin: 0 0 4px; font-size: 18px; }
+.home-title { margin: 0 0 4px; font-weight: 700; }
+.home-note { margin: 0 0 10px; color: #444; line-height: 1.4; font-size: 15px; }
+.daily-card { border-color: #c0761a; background: #fff7ec; }
+.daily-card h3 { color: #9a5a0c; }
+.puzzles-card { border-color: #205da8; background: #eef4fc; }
+.puzzles-card h3 { color: #205da8; }
+.home-play {
+  width: 100%;
+  min-height: 46px;
+  border: none;
+  border-radius: 23px;
+  background: #205da8;
+  color: #fff;
+  font-size: 17px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.daily-card .home-play { background: #c0761a; }
+.daily-card .home-play.secondary { background: #fff; color: #9a5a0c; border: 2px solid #c0761a; }
+.home-stats { display: grid; grid-template-columns: repeat(3, 1fr); text-align: center; margin: 6px 0 8px; }
+.home-stats b { display: block; font-size: 26px; }
+.home-stats span { font-size: 13px; color: #555; }
+.home-link {
+  background: none;
+  border: none;
+  padding: 4px;
+  color: #205da8;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.stats-card .home-link { display: block; margin: 0 auto; }
+.home-links { display: flex; justify-content: center; gap: 18px; }

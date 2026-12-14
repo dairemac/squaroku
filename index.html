@@ -26,7 +26,7 @@
   <meta property="og:description" content="Fill the square with 9 pieces. Can you solve it?" />
   <title>Squaroku</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'><rect width='2' height='2' fill='%236aaa64'/><rect x='2' width='2' height='2' fill='%23c9b458'/><rect y='2' width='2' height='2' fill='%233d8fd6'/><rect x='2' y='2' width='2' height='2' fill='%23e4664f'/></svg>" />
-  <link rel="stylesheet" href="style.css?v=53" />
+  <link rel="stylesheet" href="style.css?v=54" />
 </head>
 <body>
   <div id="app">
@@ -44,7 +44,7 @@
             <button id="privacyBtn">Privacy</button>
           </nav>
         </div>
-        <button id="dailyBtn" aria-label="Daily puzzle" title="Play today's daily puzzle">Daily</button>
+        <button class="icon-btn" id="homeBtn" aria-label="Home" title="Home"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5M6 10v9.5h4.5v-5h3v5H18V10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       </div>
       <h1>Squaroku</h1>
       <div class="hdr-right">
@@ -69,6 +69,7 @@
       <span class="visually-hidden" id="dotAnnouncement" aria-live="polite"></span>
     </div>
 
+    <div id="home" hidden></div>
     <button class="hint-btn" id="finishedNextBtn" hidden>Next puzzle</button>
     <main id="play">
       <div id="board"></div>
@@ -91,6 +92,6 @@
   <div id="toast"></div>
 
   <script src="puzzle.js?v=15"></script>
-  <script src="game.js?v=64"></script>
+  <script src="game.js?v=65"></script>
 </body>
 </html>
