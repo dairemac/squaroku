@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "67";
+  const GAME_VERSION = "68";
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
   if (pageScript && new URL(pageScript.src, location.href).searchParams.get("v") !== GAME_VERSION) {
@@ -1835,7 +1835,15 @@
   const PIECES_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4z"/><path d="M13 13h7v7h-7z" stroke-dasharray="2.5 2"/></svg>`;
   function renderHome() {
     const history = loadAttempts() || [];
-    const { played, wins, streak, maxStreak } = statsSummary(history);
+    const { played, streak, maxStreak } = statsSummary(history);
+    const numberOf = (key) => key.startsWith(`${MODE}:${VERSION}:`) ? Number(key.split(":").pop()) : NaN;
+    const completedNos = Object.keys(completed).map(numberOf).filter(Number.isInteger);
+    const dailiesDone = completedNos.filter((number) => number > DAILY_OFFSET).length;
+    const puzzlesDone = new Set(completedNos.filter((number) => number <= MAX_PUZZLE_NO));
+    // Tried counts each numbered puzzle once, however many times or levels it was played.
+    const tried = new Set([...puzzlesDone, ...history.map((entry) => numberOf(entry.puzzle))
+      .filter((number) => Number.isInteger(number) && number <= MAX_PUZZLE_NO)]);
+    const percent = tried.size ? Math.round((100 * puzzlesDone.size) / tried.size) : 0;
     const daily = todayDailyNo();
     const solved = todaySolved();
     const next = findUncompleted(MODE, 1);
@@ -1853,10 +1861,17 @@
         <span><span class="tile-title">Puzzle #${next}</span>
         <span class="tile-sub">Your next puzzle</span></span>
       </button>
-      <button class="home-stats" id="homeStatsBtn" aria-label="Statistics">
-        <div><b>${wins}</b><span>Solved</span></div>
-        <div><b>${streak}</b><span>Streak</span></div>
-        <div><b>${maxStreak}</b><span>Best streak</span></div>
+      <button class="home-stats daily" id="homeDailyStatsBtn" aria-label="Daily puzzle statistics">
+        <span class="panel-title">Daily puzzles</span>
+        <div><b>${dailiesDone}</b><span>Completed</span></div>
+        <div><b>${streak}</b><span>Current streak</span></div>
+        <div><b>${maxStreak}</b><span>Max streak</span></div>
+      </button>
+      <button class="home-stats next" id="homeStatsBtn" aria-label="Puzzle statistics">
+        <span class="panel-title">Puzzles</span>
+        <div><b>${tried.size}</b><span>Tried</span></div>
+        <div><b>${puzzlesDone.size}</b><span>Completed</span></div>
+        <div><b>${percent}%</b><span>Completion rate</span></div>
       </button>`;
     const action = (name) => trackEvent("home_action", { action: name, difficulty: homeLevel });
     $("#homeLevel").onchange = () => {
@@ -1873,7 +1888,7 @@
     };
     $("#homeDailyBtn").onclick = () => { action("daily"); changeGame(MODE, DAILY_OFFSET + daily, true, homeLevel); };
     $("#homeNextBtn").onclick = () => { action("next"); changeGame(MODE, next, true, homeLevel); };
-    $("#homeStatsBtn").onclick = () => { action("stats"); showStats(); };
+    $("#homeStatsBtn").onclick = $("#homeDailyStatsBtn").onclick = () => { action("stats"); showStats(); };
   }
 
   // ---------- boot ----------
