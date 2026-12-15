@@ -420,6 +420,10 @@ body.beginner #helpIconBtn.labelled { background: #205da8; color: #fff; }
 #tools .tool-btn:active:not(:disabled) { transform: translateY(2px); }
 .tool-btn:disabled { opacity: 0.4; cursor: default; }
 .tool-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+/* The Android app has more room than a browser, so its buttons are kept a little smaller. */
+.app .tool-btn { min-width: 70px; height: 30px; padding: 0 10px; border-radius: 15px; font-size: 12px; }
+.app .tool-btn .ti { font-size: 13px; }
+.app .hint-btn { padding: 5px 10px; font-size: 13px; }
 #finishedBar {
   display: flex;
   gap: 10px;

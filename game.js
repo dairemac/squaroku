@@ -1,7 +1,8 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "83";
+  const GAME_VERSION = "84";
+  const IS_APP = Boolean(window.Capacitor);
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
   if (pageScript && new URL(pageScript.src, location.href).searchParams.get("v") !== GAME_VERSION) {
@@ -481,19 +482,24 @@
     const gap = 6;
     const trayGap = 12;
     const pieceCount = pieces.length;
-    let chosen = null;
-    for (let cell = 76; cell >= 22; cell--) {
+    const fit = (cell) => {
       const tcell = Math.floor(cell * 0.48);
       const slot = 4 * tcell + 8;
       const boardOuter = N * cell + 12;
       let cols = Math.min(5, Math.floor((PW + gap) / (slot + gap)));
-      if (cols < 3 || boardOuter > PW) continue;
+      if (cols < 3 || boardOuter > PW) return null;
       const rows = Math.ceil(pieceCount / cols);
       cols = Math.ceil(pieceCount / rows);
       const total = boardOuter + trayGap + rows * slot + (rows - 1) * gap;
-      chosen = { cell, tcell, slot, boardOuter, cols, rows, gap, total };
-      if (total <= PH) break;
+      return { cell, tcell, slot, boardOuter, cols, rows, gap, total };
+    };
+    let chosen = null;
+    for (let cell = 76; cell >= 22; cell--) {
+      chosen = fit(cell) || chosen;
+      if (chosen && chosen.cell === cell && chosen.total <= PH) break;
     }
+    // The app has no browser bars, so the same fit comes out bigger than on a phone browser; keep it a little smaller.
+    if (IS_APP && chosen.cell > 22) chosen = fit(Math.max(22, Math.round(chosen.cell * 0.85))) || chosen;
     const { cell, tcell, slot, boardOuter, cols, rows, total } = chosen;
     const top = Math.max(0, Math.floor((PH - total) / 3));
     const boardLeft = Math.round((PW - boardOuter) / 2);
@@ -1076,7 +1082,7 @@
   }
 
   // Every event says which kind of puzzle and app it came from; puzzle numbers help find hard puzzles.
-  const PLATFORM = window.Capacitor ? "android-app" : "web";
+  const PLATFORM = IS_APP ? "android-app" : "web";
   function trackEvent(name, parameters = {}) {
     if (PREVIEW || typeof window.gtag !== "function") return;
     try {
