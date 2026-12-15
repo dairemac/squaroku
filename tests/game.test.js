@@ -1063,8 +1063,8 @@ test("games open ready without a splash and instructions remain in the menu", ()
     click("#newGameBtn");
     assert.equal(game.state, "ready");
     click("#helpBtn");
-    assert.match(document.querySelector("#modal").innerHTML, /How to play/);
-    click("#okBtn");
+    assert.match(document.querySelector("#modal").innerHTML, /id="guideTitle">How to play/);
+    click("#guideClose");
     move(game.pieces[1], 0, 0);
     assert.equal(game.state, "running");
   }
@@ -1130,9 +1130,9 @@ test("the ? button opens a six-step picture guide before and during play", () =>
   assert.equal(game.state, "running");
   assert.deepEqual(events.map(([name]) => name), ["guide_opened", "guide_finished", "guide_opened", "guide_opened"]);
   click("#helpBtn");
-  assert.match(document.querySelector("#modal").innerHTML, /<h2 id="helpTitle">How to play<\/h2>/);
-  assert.equal(overlay.classList.contains("guide-screen"), false);
-  click("#okBtn");
+  assert.equal(overlay.classList.contains("guide-screen"), true);
+  assert.deepEqual(activeSteps(), [0]);
+  click("#guideClose");
 });
 
 test("the picture guide shows the Beginner hint and the ? is highlighted only for new players", () => {
@@ -1299,7 +1299,7 @@ test("added dots move the level, and Start over clears the board and dots and un
   assert.equal(easy.document.querySelector("#difficultyLabel").textContent, "Beginner");
 });
 
-test("How to play never opens by itself, keeps the full rules in the menu, and colour-blind mode starts on until turned off", () => {
+test("How to play never opens by itself, opens the picture guide from the menu, and colour-blind mode starts on until turned off", () => {
   const opensItself = (n) => {
     const s = new Map([["squaroku-completed-puzzles-v1", JSON.stringify(Object.fromEntries(Array.from({ length: n }, (_, i) => [`classic:3:easy:${i + 2}`, true])))]]);
     return startGame("", s, { firstVisit: true }).document.querySelector("#overlay").classList.contains("show");
@@ -1309,16 +1309,9 @@ test("How to play never opens by itself, keeps the full rules in the menu, and c
   const first = startGame("", store, { firstVisit: true });
   first.click("#helpBtn");
   const help = first.document.querySelector("#modal").innerHTML;
-  assert.match(help, /9 pieces/);
-  assert.match(help, /exactly one correct answer/);
-  assert.match(help, /Easier levels have more starting dots/);
-  assert.match(help, /Tap <b>\?<\/b> at the top for a picture guide/);
-  assert.match(help, /cover its dot and still be in the wrong place/);
-  assert.match(help, /<b>Start over<\/b> clears the board and added dots, and lets you change the difficulty/);
-  assert.match(help, /rotate/);
-  assert.match(help, /add a clue dot/);
-  assert.match(help, /example-board/);
-  first.click("#okBtn");
+  assert.match(help, /id="guideTitle">How to play/);
+  assert.doesNotMatch(help, /helpTitle|example-board/);
+  first.click("#guideClose");
   assert.equal(first.document.querySelector("#overlay").classList.contains("show"), false);
   assert.equal(first.document.querySelector("#cbBtn").attributes["aria-pressed"], "true");
   assert.equal(first.document.body.classList.contains("cb"), true);

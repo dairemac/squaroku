@@ -221,14 +221,6 @@ body.beginner #helpIconBtn.labelled { background: #205da8; color: #fff; }
 @media (prefers-reduced-motion: reduce) {
   .clue.shimmer { animation: none; }
 }
-.clue-swatch {
-  display: inline-block;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: #f070ea;
-  vertical-align: -1px;
-}
 .pc {
   display: flex;
   align-items: center;
@@ -452,14 +444,6 @@ body.beginner #helpIconBtn.labelled { background: #205da8; color: #fff; }
 .result-actions .btn:has(.bi) { display: inline-flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; font-size: clamp(12px, 3.7vw, 17px); }
 .btn .bi { width: 1em; height: 1em; }
 
-.dead-swatch {
-  display: inline-block;
-  width: 14px;
-  height: 14px;
-  border-radius: 3px;
-  background: repeating-linear-gradient(45deg, #c2c6cb 0 2px, #fff 2px 4px);
-  vertical-align: -2px;
-}
 .blocked-swatch {
   display: inline-block;
   width: 14px;
@@ -575,14 +559,6 @@ body.beginner #helpIconBtn.labelled { background: #205da8; color: #fff; }
 .stats div { min-width: 54px; }
 .stats b { display: block; font-size: 28px; }
 .stats span { font-size: 11px; color: var(--muted); }
-.example-board {
-  display: grid;
-  grid-template-columns: repeat(6, 12px);
-  gap: 2px;
-  justify-content: center;
-  margin: 12px auto;
-}
-.example-board i { width: 12px; height: 12px; border-radius: 2px; }
 .stats-note { font-size: 13px; color: var(--muted); }
 .results-screen { padding: 0; background: #fff; }
 .results-screen .modal {
