@@ -308,7 +308,7 @@ h1 {
   #puzzleNav .puzzle-label { position: relative; }
   #puzzleStatus { position: absolute; top: -9px; right: 0; margin: 0; }
   #tools #startOverBtn { width: 52px; white-space: normal; line-height: 1.1; }
-  #startOverBtn .ti { display: none; }
+  #tools #startOverBtn .ti { display: none; }
   #tools #hintBtn { min-width: 0; padding: 0 8px; }
   #difficultyWrap { width: 64px; }
 }
@@ -402,6 +402,8 @@ h1 {
 #hintBtn { position: relative; }
 #tools .tool-btn { gap: 4px; }
 .tool-btn .ti { flex: none; font-size: 15px; line-height: 1; }
+/* The broom's dark red handle disappears on the red button, so it sits on a white circle. */
+#startOverBtn .ti { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; background: #fff; font-size: 13px; }
 #hintBtn { background: #205da8; }
 #startOverBtn { background: #b52c35; }
 #dotCount { display: none; }
