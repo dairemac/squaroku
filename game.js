@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "82";
+  const GAME_VERSION = "83";
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
   if (pageScript && new URL(pageScript.src, location.href).searchParams.get("v") !== GAME_VERSION) {
@@ -1923,13 +1923,13 @@
       <h2 class="home-welcome">${greeting(played ? "Welcome back" : "Welcome")}</h2>
       <button class="home-tile daily" id="homeDailyBtn">${CALENDAR_ICON}
         <span><span class="tile-title">Today's Squaroku</span>
-        ${solved ? `${SOLVED_PILL}<span class="tile-sub">New one tomorrow</span>` : `<span class="tile-sub">🌍 Same puzzle for everyone</span>`}</span>
-        ${solved ? "" : TILE_ARROW}
+        <span class="tile-sub">🌍 Everyone · ${new Date().toLocaleDateString(undefined, { day: "numeric", month: "short" })}</span></span>
+        ${solved ? SOLVED_PILL : TILE_ARROW}
       </button>
       ${statsPanelHTML("daily", "homeDailyStatsBtn", counts)}
       <button class="home-tile next" id="homeNextBtn">${PIECES_ICON}
         <span><span class="tile-title">Squaroku #${next}</span>
-        <span class="tile-sub">Your next unsolved Squaroku</span></span>
+        <span class="tile-sub">📚 Library</span></span>
         ${TILE_ARROW}
       </button>
       ${statsPanelHTML("next", "homeStatsBtn", counts)}

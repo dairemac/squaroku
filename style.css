@@ -1208,7 +1208,7 @@ body.beginner #helpIconBtn.labelled { background: #205da8; color: #fff; }
 .home-tile.next { background: #205da8; }
 .home-tile svg { width: 52px; height: 52px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .home-tile .tile-arrow { width: 28px; height: 28px; stroke-width: 2.6; }
-.tile-title { display: block; font-size: 21px; font-weight: 800; }
+.tile-title { display: block; font-size: clamp(17px, 5.4vw, 21px); font-weight: 800; }
 .tile-sub { display: block; margin-top: 3px; font-size: 14px; opacity: 0.92; }
 /* A white pill with a green tick makes a solved puzzle stand out on its tile. */
 .solved-pill {
@@ -1224,6 +1224,13 @@ body.beginner #helpIconBtn.labelled { background: #205da8; color: #fff; }
   font-weight: 800;
 }
 .home-tile .solved-pill .tick { width: 22px; height: 22px; }
+/* Beside the title, the tick sits above the word so the title stays on one line. */
+.home-tile > .solved-pill { flex-direction: column; gap: 2px; margin: 0; padding: 6px 8px 4px; border-radius: 12px; font-size: 12px; }
+.home-tile > .solved-pill .tick { width: 26px; height: 26px; }
+@media (max-width: 380px) {
+  .home-tile { grid-template-columns: 42px 1fr auto; column-gap: 10px; padding: 14px 14px; }
+  .home-tile svg { width: 42px; height: 42px; }
+}
 .tile-badge {
   position: absolute;
   top: 10px;
