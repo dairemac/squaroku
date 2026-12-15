@@ -402,10 +402,8 @@ h1 {
 #hintBtn { position: relative; }
 #tools .tool-btn { gap: 4px; }
 .tool-btn .ti { flex: none; font-size: 15px; line-height: 1; }
-/* The broom's dark red handle disappears on the red button, so it sits on a white circle. */
-#startOverBtn .ti { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; background: #fff; font-size: 13px; }
 #hintBtn { background: #205da8; }
-#startOverBtn { background: #b52c35; }
+#startOverBtn { background: #11806a; }
 #dotCount { display: none; }
 #hintBtn.has-count #dotCount {
   position: absolute;
@@ -1215,7 +1213,7 @@ h1 {
 .home-tile {
   position: relative;
   display: grid;
-  grid-template-columns: 52px 1fr;
+  grid-template-columns: 52px 1fr auto;
   align-items: center;
   column-gap: 14px;
   width: 100%;
@@ -1233,6 +1231,7 @@ h1 {
 .home-tile.daily { background: #c0761a; }
 .home-tile.next { background: #205da8; }
 .home-tile svg { width: 52px; height: 52px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.home-tile .tile-arrow { width: 28px; height: 28px; stroke-width: 2.6; }
 .tile-title { display: block; font-size: 21px; font-weight: 800; }
 .tile-sub { display: block; margin-top: 3px; font-size: 14px; opacity: 0.92; }
 /* A white pill with a green tick makes a solved puzzle stand out on its tile. */
@@ -1274,12 +1273,17 @@ h1 {
   cursor: pointer;
 }
 .home-stats .panel-title { grid-column: 1 / -1; margin-bottom: 6px; font-size: 15px; font-weight: 800; }
+/* Each stats panel sits close under its own tile; the pairs are spaced apart. */
+#home .home-tile + .home-stats { margin-top: -6px; }
+#home .home-stats + .home-tile { margin-top: 8px; }
 .home-stats.daily { border-color: #e7c08f; }
 .home-stats.daily .panel-title { color: #9a5a0c; }
 .home-stats.next { border-color: #a9c3e6; }
 .home-stats.next .panel-title { color: #205da8; }
-.home-stats b { display: block; font-size: 26px; }
-.home-stats span { font-size: 13px; color: #555; }
+.home-stats div { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; column-gap: 5px; }
+.home-stats i { font-style: normal; font-size: 18px; }
+.home-stats b { font-size: 26px; }
+.home-stats div span { flex-basis: 100%; font-size: 13px; color: #555; }
 
 /* Optional sign-in (cloud.js). The Home link only shows once sign-in has loaded and nobody is signed in. */
 .home-signin {

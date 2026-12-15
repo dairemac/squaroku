@@ -757,7 +757,7 @@ test("open statistics and result screens update when another tab records an atte
   const updated = stats.document.querySelector("#statisticsContent").innerHTML;
   assert.match(updated, /<b>2<\/b><span>Played/);
   assert.match(updated, /14 total dots, Easy: 2 solves/);
-  assert.match(result.document.querySelector("#statisticsContent").innerHTML, /<b>2<\/b><span>Tried<\/span><\/div>\s*<div><b>2<\/b><span>Solved/);
+  assert.match(result.document.querySelector("#statisticsContent").innerHTML, /<b>2<\/b><span>Tried<\/span><\/div>\s*<div><i[^>]*>[^<]*<\/i><b>2<\/b><span>Solved/);
   assert.equal(typeof result.document.querySelector("#againBtn").onclick, "function");
   assert.equal(typeof result.document.querySelector("#resultStatsBtn").onclick, "function");
   stats.click("#okBtn");
@@ -1461,7 +1461,7 @@ test("daily puzzles have their own links, label, arrows and share text", async (
   daily.runTimeout(900);
   const result = document.querySelector("#modal").innerHTML;
   assert.match(result, /result-tile daily[\s\S]*Today's Squaroku[\s\S]*solved-pill[\s\S]*new one tomorrow[\s\S]*🔥 1/);
-  assert.match(result, /Daily Squaroku<\/span>\s*<div><b>1<\/b><span>Solved/);
+  assert.match(result, /Daily Squaroku<\/span>\s*<div><i[^>]*>✅<\/i><b>1<\/b><span>Solved/);
   assert.doesNotMatch(result, /Squarokus</);
   await daily.click("#shareBtn");
   assert.equal(daily.getShared(), "Squaroku Daily #3 · Easy ✅ 0 added dots\nDotless Expert!\nhttps://example.test/?difficulty=easy#daily-3");
@@ -1674,8 +1674,11 @@ test("opening the site shows a home screen with today's puzzle, the next puzzle 
   const html = document.querySelector("#home").innerHTML;
   assert.match(html, /Welcome!/);
   assert.match(html, /Today's Squaroku/);
-  assert.match(html, /The same for everyone today/);
+  assert.match(html, /🌍 Same puzzle for everyone/);
   assert.doesNotMatch(html, /tile-badge/);
+  assert.equal(html.match(/tile-arrow/g).length, 2);
+  assert.ok(html.indexOf("homeDailyBtn") < html.indexOf("homeDailyStatsBtn") && html.indexOf("homeDailyStatsBtn") < html.indexOf("homeNextBtn")
+    && html.indexOf("homeNextBtn") < html.indexOf('id="homeStatsBtn"'));
   assert.match(html, />Squaroku #1</);
   home.window.gtag = (...args) => events.push(JSON.parse(JSON.stringify(args.slice(1))));
   home.click("#homeDailyBtn");
@@ -1688,15 +1691,16 @@ test("opening the site shows a home screen with today's puzzle, the next puzzle 
   const again = back.document.querySelector("#home").innerHTML;
   assert.match(again, /Welcome back!/);
   assert.match(again, /Solved<\/span><span class="tile-sub">New one tomorrow/);
-  assert.match(again, /aria-label="1-day streak">🔥 1</);
-  assert.match(again, /Daily Squaroku<\/span>\s*<div><b>1<\/b><span>Solved<\/span><\/div>\s*<div><b>1<\/b><span>Current streak<\/span><\/div>\s*<div><b>1<\/b><span>Max streak/);
-  assert.match(again, /Squarokus<\/span>\s*<div><b>1<\/b><span>Tried<\/span><\/div>\s*<div><b>1<\/b><span>Solved<\/span><\/div>\s*<div><b>100%<\/b>/);
+  assert.match(again, /🔥<\/i><b>1<\/b><span>Current streak/);
+  assert.equal(again.match(/tile-arrow/g).length, 1);
+  assert.match(again, /Daily Squaroku<\/span>\s*<div><i[^>]*>✅<\/i><b>1<\/b><span>Solved<\/span><\/div>\s*<div><i[^>]*>[^<]*<\/i><b>1<\/b><span>Current streak<\/span><\/div>\s*<div><i[^>]*>[^<]*<\/i><b>1<\/b><span>Max streak/);
+  assert.match(again, /Squarokus<\/span>\s*<div><i[^>]*>🧩<\/i><b>1<\/b><span>Tried<\/span><\/div>\s*<div><i[^>]*>[^<]*<\/i><b>1<\/b><span>Solved<\/span><\/div>\s*<div><i[^>]*>[^<]*<\/i><b>100%<\/b>/);
   const tried = startGame("?difficulty=easy#2", store, { clock });
   tried.click("#hintBtn");
   tried.click("#startOverBtn");
   tried.click("#hintBtn");
   assert.match(startGame("", store, { clock }).document.querySelector("#home").innerHTML,
-    /<b>2<\/b><span>Tried<\/span><\/div>\s*<div><b>1<\/b><span>Solved<\/span><\/div>\s*<div><b>50%<\/b>/);
+    /<b>2<\/b><span>Tried<\/span><\/div>\s*<div><i[^>]*>[^<]*<\/i><b>1<\/b><span>Solved<\/span><\/div>\s*<div><i[^>]*>[^<]*<\/i><b>50%<\/b>/);
   assert.match(again, />Squaroku #2</);
 
   const level = back.document.querySelector("#homeLevel");
