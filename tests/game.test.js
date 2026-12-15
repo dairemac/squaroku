@@ -1704,7 +1704,8 @@ test("opening the site shows a home screen with today's puzzle, the next puzzle 
   const html = document.querySelector("#home").innerHTML;
   assert.match(html, /Welcome!/);
   assert.match(html, /Today's Squaroku/);
-  assert.match(html, /🌍 Same puzzle for everyone/);
+  assert.match(html, /🌍 Everyone · /);
+  assert.match(html, /📚 Library/);
   assert.doesNotMatch(html, /tile-badge/);
   assert.equal(html.match(/tile-arrow/g).length, 2);
   assert.ok(html.indexOf("homeDailyBtn") < html.indexOf("homeDailyStatsBtn") && html.indexOf("homeDailyStatsBtn") < html.indexOf("homeNextBtn")
@@ -1720,7 +1721,7 @@ test("opening the site shows a home screen with today's puzzle, the next puzzle 
   const back = startGame("", store, { clock });
   const again = back.document.querySelector("#home").innerHTML;
   assert.match(again, /Welcome back!/);
-  assert.match(again, /Solved<\/span><span class="tile-sub">New one tomorrow/);
+  assert.match(again, /🌍 Everyone · [^<]*<\/span><\/span>\s*<span class="solved-pill">/);
   assert.match(again, /🔥<\/i><b>1<\/b><span>Current streak/);
   assert.equal(again.match(/tile-arrow/g).length, 1);
   assert.match(again, /Daily Squaroku<\/span>\s*<div><i[^>]*><svg class="tick"[\s\S]*?<\/svg><\/i><b>1<\/b><span>Solved<\/span><\/div>\s*<div><i[^>]*>(?:<svg class="tick"[\s\S]*?<\/svg>|[^<]*)<\/i><b>1<\/b><span>Current streak<\/span><\/div>\s*<div><i[^>]*>(?:<svg class="tick"[\s\S]*?<\/svg>|[^<]*)<\/i><b>1<\/b><span>Max streak/);
