@@ -1733,18 +1733,13 @@ test("opening the site shows a home screen with today's puzzle, the next puzzle 
     /<b>2<\/b><span>Tried<\/span><\/div>\s*<div><i[^>]*>(?:<svg class="tick"[\s\S]*?<\/svg>|[^<]*)<\/i><b>1<\/b><span>Solved<\/span><\/div>\s*<div><i[^>]*>(?:<svg class="tick"[\s\S]*?<\/svg>|[^<]*)<\/i><b>50%<\/b>/);
   assert.match(again, />Squaroku #2</);
 
-  const level = back.document.querySelector("#homeLevel");
-  level.value = "hard";
-  level.onchange();
-  assert.equal(store.get("squaroku-difficulty-v1"), "hard");
-  assert.match(back.document.querySelector("#home").innerHTML, />Squaroku #2</);
+  assert.doesNotMatch(again, /homeLevel|Level</);
   back.click("#homeNextBtn");
-  assert.equal(String(back.location.href), "https://example.test/?difficulty=hard#2");
+  assert.equal(String(back.location.href), "https://example.test/?difficulty=easy#2");
   back.click("#homeBeginnerBtn");
   assert.equal(String(back.location.href), "https://example.test/?difficulty=beginner#2");
-  level.value = "beginner";
-  level.onchange();
-  assert.doesNotMatch(back.document.querySelector("#home").innerHTML, /homeBeginnerBtn/);
+  store.set("squaroku-difficulty-v1", "beginner");
+  assert.doesNotMatch(startGame("", store, { clock }).document.querySelector("#home").innerHTML, /homeBeginnerBtn/);
 });
 
 test("Home in the menu returns to the home screen, asking first during a game", () => {
