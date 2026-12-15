@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "78";
+  const GAME_VERSION = "79";
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
   if (pageScript && new URL(pageScript.src, location.href).searchParams.get("v") !== GAME_VERSION) {
@@ -1913,22 +1913,24 @@
   }
 
   function statsPanelHTML(kind, id, counts) {
+    const stat = (icon, value, label) => `<div><i aria-hidden="true">${icon}</i><b>${value}</b><span>${label}</span></div>`;
     return kind === "daily" ? `<button class="home-stats daily" id="${id}" aria-label="Daily Squaroku statistics">
         <span class="panel-title">Daily Squaroku</span>
-        <div><b>${counts.dailiesDone}</b><span>Solved</span></div>
-        <div><b>${counts.streak}</b><span>Current streak</span></div>
-        <div><b>${counts.maxStreak}</b><span>Max streak</span></div>
+        ${stat("✅", counts.dailiesDone, "Solved")}
+        ${stat("🔥", counts.streak, "Current streak")}
+        ${stat("🏆", counts.maxStreak, "Max streak")}
       </button>` : `<button class="home-stats next" id="${id}" aria-label="Squaroku statistics">
         <span class="panel-title">Squarokus</span>
-        <div><b>${counts.tried}</b><span>Tried</span></div>
-        <div><b>${counts.solved}</b><span>Solved</span></div>
-        <div><b>${counts.percent}%</b><span>Solve rate</span></div>
+        ${stat("🧩", counts.tried, "Tried")}
+        ${stat("✅", counts.solved, "Solved")}
+        ${stat("🎯", `${counts.percent}%`, "Solve rate")}
       </button>`;
   }
+  const TILE_ARROW = `<svg class="tile-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>`;
 
   function renderHome() {
     const counts = progressCounts();
-    const { played, streak } = counts;
+    const { played } = counts;
     const daily = todayDailyNo();
     const solved = todaySolved();
     const next = findUncompleted(MODE, 1);
@@ -1939,14 +1941,15 @@
       <label class="home-level"><span>Level</span><select id="homeLevel">${levels}</select></label>
       <button class="home-tile daily" id="homeDailyBtn">${CALENDAR_ICON}
         <span><span class="tile-title">Today's Squaroku</span>
-        ${solved ? `${SOLVED_PILL}<span class="tile-sub">New one tomorrow</span>` : `<span class="tile-sub">The same for everyone today</span>`}</span>
-        ${streak ? `<span class="tile-badge" aria-label="${streak}-day streak">🔥 ${streak}</span>` : ""}
+        ${solved ? `${SOLVED_PILL}<span class="tile-sub">New one tomorrow</span>` : `<span class="tile-sub">🌍 Same puzzle for everyone</span>`}</span>
+        ${solved ? "" : TILE_ARROW}
       </button>
+      ${statsPanelHTML("daily", "homeDailyStatsBtn", counts)}
       <button class="home-tile next" id="homeNextBtn">${PIECES_ICON}
         <span><span class="tile-title">Squaroku #${next}</span>
         <span class="tile-sub">Your next unsolved Squaroku</span></span>
+        ${TILE_ARROW}
       </button>
-      ${statsPanelHTML("daily", "homeDailyStatsBtn", counts)}
       ${statsPanelHTML("next", "homeStatsBtn", counts)}
       <button class="home-signin" id="homeSignInBtn">${ACCOUNT_ICON}Save your progress on any device</button>`;
     const action = (name) => trackEvent("home_action", { action: name, difficulty: homeLevel });
