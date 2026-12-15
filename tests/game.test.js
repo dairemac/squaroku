@@ -470,7 +470,7 @@ test("beginner Hint highlights the answer, works during a drag, and records its 
   assert.equal(game.CLUES.length, 18);
   solveGame(session);
   session.runTimeout(900);
-  assert.match(document.querySelector("#modal").innerHTML, /solved-pill[\s\S]*Solved<\/span>\s*<span class="tile-sub">Beginner · 2 hints/);
+  assert.match(document.querySelector("#modal").innerHTML, /<span class="tile-sub">Beginner · 2 hints<\/span><\/span>\s*<span class="solved-pill">/);
   assert.doesNotMatch(document.querySelector("#modal").innerHTML, /Dotless Expert|added dot|result-rating/);
   session.click("#resultStatsBtn");
   assert.match(document.querySelector("#modal").innerHTML, /distribution-row current"[^>]*aria-label="18 total dots, Beginner: 1 solve"/);
@@ -1281,7 +1281,7 @@ test("added dots move the level, and Start over clears the board and dots and un
   assert.deepEqual(level(), ["Hard", "hard", true]);
   session.runTimeout(900);
   assert.match(document.querySelector("#modal").innerHTML,
-    /Solved<\/span>\s*<span class="tile-sub">Expert → Hard · 1 hint</);
+    /<span class="tile-sub">Expert → Hard · 1 hint<\/span><\/span>\s*<span class="solved-pill">/);
   click("#resultStatsBtn");
   assert.match(document.querySelector("#modal").innerHTML, /aria-label="6 total dots, Hard: 1 solve"/);
   click("#okBtn");
@@ -1490,7 +1490,8 @@ test("daily puzzles have their own links, label, arrows and share text", async (
   solveGame(daily);
   daily.runTimeout(900);
   const result = document.querySelector("#modal").innerHTML;
-  assert.match(result, /result-tile daily[\s\S]*Today's Squaroku[\s\S]*solved-pill[\s\S]*new one tomorrow[\s\S]*🔥 1/);
+  assert.match(result, /result-tile daily[\s\S]*Today's Squaroku[\s\S]*new one tomorrow<\/span><\/span>\s*<span class="solved-pill">[\s\S]*🔥<\/i><b>1<\/b><span>Current streak/);
+  assert.doesNotMatch(result, /tile-badge/);
   assert.match(result, /Daily Squaroku<\/span>\s*<div><i[^>]*><svg class="tick"[\s\S]*?<\/svg><\/i><b>1<\/b><span>Solved/);
   assert.doesNotMatch(result, /Squarokus</);
   await daily.click("#shareBtn");
@@ -1519,7 +1520,7 @@ test("daily puzzles have their own links, label, arrows and share text", async (
   const next = startGame("#daily-4", store, { clock });
   solveGame(next);
   next.runTimeout(900);
-  assert.match(next.document.querySelector("#modal").innerHTML, /🔥 2/);
+  assert.match(next.document.querySelector("#modal").innerHTML, /🔥<\/i><b>2<\/b><span>Current streak/);
   await next.click("#shareBtn");
   assert.match(next.getShared(), /Dotless Expert!\n🔥 2-day streak\nhttps:\/\/example\.test\/\?difficulty=easy#daily-4$/);
 });

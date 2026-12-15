@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "84";
+  const GAME_VERSION = "85";
   const IS_APP = Boolean(window.Capacitor);
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
@@ -1694,9 +1694,8 @@
       ${beginner ? "" : `<p class="result-rating">⭐ ${resultLabel(hints)}</p>`}
       <div class="home-tile result-tile ${IS_DAILY ? "daily" : "next"}">${IS_DAILY ? CALENDAR_ICON : PIECES_ICON}
         <span><span class="tile-title">${today ? "Today's Squaroku" : IS_DAILY ? PUZZLE_NAME : `Squaroku ${PUZZLE_NAME}`}</span>
-        ${SOLVED_PILL}
         <span class="tile-sub">${levelText()} · ${used ? `${used} hint${used === 1 ? "" : "s"}` : "no hints"}${today ? " · new one tomorrow" : ""}</span></span>
-        ${IS_DAILY && counts.streak ? `<span class="tile-badge" aria-label="${counts.streak}-day streak">🔥 ${counts.streak}</span>` : ""}
+        ${SOLVED_PILL}
       </div>
       ${statsPanelHTML(IS_DAILY ? "daily" : "next", "resultStatsBtn", counts)}`;
   }
