@@ -1,4 +1,5 @@
 :root {
+  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='12' fill='%233a8f3f'/%3E%3Cpath d='M6.6 12.3l3.6 3.6 7.2-7.4' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --bg: #ffffff;
   --ink: #1a1a1b;
   --muted: #787c7e;
@@ -93,6 +94,8 @@ h1 {
   white-space: nowrap;
 }
 #helpIconBtn.labelled .help-label { display: inline; font-size: 14px; }
+/* Beginner games make How to play a solid button. */
+body.beginner #helpIconBtn.labelled { background: #205da8; color: #fff; }
 .hdr-right { display: flex; gap: 6px; justify-self: end; }
 .hdr-left { display: flex; align-items: center; gap: 6px; justify-self: start; }
 .menu-wrap { position: relative; }
@@ -297,7 +300,7 @@ h1 {
   #puzzleNav { gap: 0; font-size: 11px; }
   #puzzleNav button { width: 22px; }
   #puzzleStatus { font-size: 0; }
-  #puzzleStatus::after { content: "✓"; font-size: 11px; }
+  #puzzleStatus::after { content: ""; display: inline-block; width: 13px; height: 13px; background: var(--tick) center / contain no-repeat; vertical-align: -2px; }
   #difficultyWrap { width: 76px; }
   .difficulty-display { padding: 0 5px; font-size: 12px; }
   #timerWrap #tools { gap: 4px; }
@@ -322,7 +325,7 @@ h1 {
   font-size: 13px;
 }
 #timerWrap.finished #puzzleStatus::after { content: none; }
-#timerWrap.finished #puzzleStatus::before { content: "✓ "; font-weight: 800; }
+#timerWrap.finished #puzzleStatus::before { content: ""; width: 14px; height: 14px; margin-right: 4px; background: var(--tick) center / contain no-repeat; vertical-align: -2px; display: inline-block; }
 
 #play {
   position: relative;
@@ -490,12 +493,17 @@ h1 {
 .piece .pc {
   position: absolute;
   border-radius: 4px;
-  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.18), inset 0 2px 0 rgba(255, 255, 255, 0.25);
   transition: left 0.14s ease, top 0.14s ease, width 0.14s ease, height 0.14s ease;
 }
 .piece.dragging .pc { transition: none; }
 .piece.shake { animation: shake 0.3s; }
 .piece.bumping { opacity: 0.35; }
+/* A piece placed by a Beginner hint blinks for 2 seconds. */
+.piece.hint-placed .pc { animation: piece-blink 0.5s ease-in-out 4; }
+@keyframes piece-blink { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) {
+  .piece.hint-placed .pc { animation: none; }
+}
 .piece.show-me-piece .pc { outline: 3px solid #111; outline-offset: -3px; }
 
 @keyframes shake {
@@ -777,7 +785,6 @@ h1 {
   background: var(--pc);
   color: var(--pf);
   font-size: 14px;
-  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.18), inset 0 2px 0 rgba(255, 255, 255, 0.25);
 }
 .gd {
   position: absolute;
@@ -823,14 +830,9 @@ h1 {
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  background: #387431;
-  color: #fff;
-  font-size: 17px;
-  font-weight: 800;
-  line-height: 28px;
-  text-align: center;
   box-shadow: 0 0 0 2px #fff;
 }
+.g-check .tick { display: block; width: 100%; height: 100%; }
 /* Each looping scene fades out briefly while its pieces jump back to the start. */
 @keyframes g-fade {
   0%, 90% { opacity: 1; }
@@ -1247,8 +1249,7 @@ h1 {
   font-size: 15px;
   font-weight: 800;
 }
-.home-tile .solved-pill svg { width: 22px; height: 22px; stroke: #fff; stroke-width: 3; }
-.solved-pill circle { fill: #3a8f3f; stroke: none; }
+.home-tile .solved-pill .tick { width: 22px; height: 22px; }
 .tile-badge {
   position: absolute;
   top: 10px;
@@ -1282,6 +1283,7 @@ h1 {
 .home-stats.next .panel-title { color: #205da8; }
 .home-stats div { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; column-gap: 5px; }
 .home-stats i { font-style: normal; font-size: 18px; }
+.home-stats .tick { width: 19px; height: 19px; vertical-align: -3px; }
 .home-stats b { font-size: 26px; }
 .home-stats div span { flex-basis: 100%; font-size: 13px; color: #555; }
 
@@ -1302,6 +1304,18 @@ h1 {
   text-underline-offset: 3px;
   cursor: pointer;
 }
+.home-beginner {
+  width: 100%;
+  margin-top: 10px;
+  padding: 10px;
+  border: none;
+  border-radius: 12px;
+  background: #e8f4e6;
+  font: inherit;
+  color: #2f6b2a;
+  cursor: pointer;
+}
+.home-beginner b { text-decoration: underline; text-underline-offset: 3px; }
 body.cloud-out .home-signin { display: flex; }
 .home-signin svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .btn.account-google {
@@ -1321,3 +1335,7 @@ body.cloud-out .home-signin { display: flex; }
 .account-email .btn { width: 100%; margin: 0 0 6px; padding: 12px 16px; font-size: 15px; }
 .account-email input { margin-bottom: 8px; padding: 12px; }
 .account-delete { border: none; background: none; padding: 6px; font: inherit; font-size: 14px; color: #b3261e; text-decoration: underline; cursor: pointer; }
+
+.tick { display: inline-block; flex: none; width: 1em; height: 1em; }
+.tick circle, .home-tile .tick circle { fill: #3a8f3f; stroke: none; }
+.tick path, .home-tile .tick path { fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }

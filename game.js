@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "79";
+  const GAME_VERSION = "80";
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
   if (pageScript && new URL(pageScript.src, location.href).searchParams.get("v") !== GAME_VERSION) {
@@ -104,7 +104,11 @@
   }
 
   let colorblind = localStorage.getItem(CB_KEY) !== "0"; // on unless turned off
-  const pal = (i) => PUZZLE.palettes[colorblind ? "colorblind" : "normal"][i];
+  // One tick everywhere: a white check centred in a green circle.
+  const TICK_ICON = `<svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12"/><path d="M6.6 12.3l3.6 3.6 7.2-7.4"/></svg>`;
+  // Each puzzle deals the colours to its pieces in its own shuffled order.
+  let colourOrder = PUZZLE.palettes.normal.map((_, i) => i);
+  const pal = (i) => PUZZLE.palettes[colorblind ? "colorblind" : "normal"][colourOrder[i]];
 
   const $ = (s) => document.querySelector(s);
   const requestedDifficulty = QUERY.get("difficulty");
@@ -395,6 +399,7 @@
   const PUZZLE_NAME = IS_DAILY ? `Daily #${DAILY_NO}` : `#${PUZZLE_NO}`;
   const { defs: PIECE_DEFS, blocked: BLOCKED_CELLS, blockedKeys: BLOCKED_KEYS, answer: ANSWER } = puzzleAt(PUZZLE_NO);
   const PLAYABLE_CELLS = N * N - BLOCKED_CELLS.length;
+  colourOrder = shuffle(colourOrder.slice(), mulberry32(puzzleSeed(PUZZLE_NO, 0, 71)));
   const canonical = new URL(location.href);
   canonical.searchParams.delete("p");
   canonical.searchParams.delete("v");
@@ -783,10 +788,33 @@
     shownPiece = null;
   }
 
+  const misplaced = (p) => !p.pos || absCells(p).some(([r, c]) => ANSWER.owner[r * N + c] !== p.i);
+
+  // Beginner: a second Hint on the outlined piece puts it in its answer squares.
+  function placeForYou(piece) {
+    clearShowMe();
+    const cells = TARGET[piece.i];
+    const keys = new Set(cells.map(([r, c]) => r * N + c));
+    lift(piece);
+    pieces.filter((q) => q !== piece && q.pos && absCells(q).some(([r, c]) => keys.has(r * N + c))).forEach(sendToTray);
+    piece.cells = normalize(cells);
+    place(piece, { r: Math.min(...cells.map(([r]) => r)), c: Math.min(...cells.map(([, c]) => c)) });
+    moves++;
+    showMeHints++;
+    trackEvent("piece_placed_for_you", { show_me_hints: showMeHints });
+    piece.el.classList.add("hint-placed");
+    setTimeout(() => piece.el.classList.remove("hint-placed"), 2000);
+    render(piece);
+    refresh();
+    layout();
+    checkWin();
+  }
+
   function showMe() {
     if (pausedAt !== null || drag || state === "won" || state === "solved") return;
     if (state === "ready") startGame();
-    const piece = pieces.find((p) => !p.pos || absCells(p).some(([r, c]) => ANSWER.owner[r * N + c] !== p.i));
+    if (shownPiece && misplaced(shownPiece)) return placeForYou(shownPiece);
+    const piece = pieces.find(misplaced);
     if (!piece) return;
     clearShowMe();
     shownPiece = piece;
@@ -800,7 +828,7 @@
     showMeHints++;
     trackEvent("show_me_used", { show_me_hints: showMeHints });
     layout();
-    toast("Place the outlined piece in the outlined squares");
+    toast("Drag the outlined piece to the outlined squares, or tap Hint again to place it");
   }
 
   // Reveal one more clue dot. Prefer a piece that has no dot yet and isn't already placed correctly.
@@ -1491,7 +1519,7 @@
       <li>Cover each clue dot <span class="clue-swatch"></span> with the matching coloured piece. An outlined circle means it matches; a red ✕ means the colour is wrong.</li>
       <li>A piece can cover its dot and still be in the wrong place. If other pieces won't fit, move it.</li>
       <li>Stuck? Tap <b>Hint</b> to add a clue dot. The button then shows how many you have added; tap it again to add another. Enough added dots move you to an easier level. You can have up to ${MAX_DOTS} dots in total.</li>
-      <li>In Beginner, <b>Hint</b> shows where a piece belongs.</li>
+      <li>In Beginner, <b>Hint</b> shows where a piece belongs; tap it again to place the piece.</li>
       <li><span class="dead-swatch"></span> Stripes mark gaps that can't be filled. Move pieces to fix them.</li>
       <li><b>Start over</b> clears the board and added dots, and lets you change the difficulty.</li>
       <li>Colour-blind colours and symbols are available in the menu.</li>
@@ -1542,13 +1570,13 @@
   const guideBoard = (cls = "", marks = {}) => `<div class="gb ${cls}">${Array.from({ length: 16 },
     (_, i) => `<i${marks[i] ? ` class="${marks[i]}"` : ""}></i>`).join("")}</div>`;
   const guideTouch = (cls) => `<div class="gt ${cls}"></div>`;
-  const guideCheck = (cls) => `<div class="g-check ${cls}">✓</div>`;
+  const guideCheck = (cls) => `<div class="g-check ${cls}">${TICK_ICON}</div>`;
 
   function guideSlides() {
     const stuck = DIFFICULTY === "beginner" ? {
       title: "Stuck? Tap Hint",
-      text: "It outlines a piece and the squares where it goes.",
-      label: "A hint outlines a piece and the squares where it goes.",
+      text: "It outlines a piece and the squares where it goes. Tap again to place it.",
+      label: "A hint outlines a piece and the squares where it goes; tapping again places it.",
       scene: guideBoard() + guidePiece("g6-i", "i", 0) + guideDot("", 1, 2, 1) + guidePiece("g6-y", "o", 1)
         + [[2, 0], [2, 1], [3, 0], [3, 1]].map(([r, c]) =>
           `<div class="g6-sq" style="left:${56 + c * 32}px;top:${18 + r * 32}px"></div>`).join("")
@@ -1894,7 +1922,7 @@
     if (statsView === "result") renderResult();
   }
 
-  const SOLVED_PILL = `<span class="solved-pill"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11"/><path d="m7 12.5 3.2 3.2L17 9"/></svg>Solved</span>`;
+  const SOLVED_PILL = `<span class="solved-pill">${TICK_ICON}Solved</span>`;
   const greeting = (words) => `${words}${playerName ? `, ${playerName.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)}` : ""}!`;
 
   // Counts shown on Home and the solve screen.
@@ -1916,13 +1944,13 @@
     const stat = (icon, value, label) => `<div><i aria-hidden="true">${icon}</i><b>${value}</b><span>${label}</span></div>`;
     return kind === "daily" ? `<button class="home-stats daily" id="${id}" aria-label="Daily Squaroku statistics">
         <span class="panel-title">Daily Squaroku</span>
-        ${stat("✅", counts.dailiesDone, "Solved")}
+        ${stat(TICK_ICON, counts.dailiesDone, "Solved")}
         ${stat("🔥", counts.streak, "Current streak")}
         ${stat("🏆", counts.maxStreak, "Max streak")}
       </button>` : `<button class="home-stats next" id="${id}" aria-label="Squaroku statistics">
         <span class="panel-title">Squarokus</span>
         ${stat("🧩", counts.tried, "Tried")}
-        ${stat("✅", counts.solved, "Solved")}
+        ${stat(TICK_ICON, counts.solved, "Solved")}
         ${stat("🎯", `${counts.percent}%`, "Solve rate")}
       </button>`;
   }
@@ -1951,6 +1979,7 @@
         ${TILE_ARROW}
       </button>
       ${statsPanelHTML("next", "homeStatsBtn", counts)}
+      ${homeLevel === "beginner" ? "" : `<button class="home-beginner" id="homeBeginnerBtn">🌱 New to Squaroku? <b>Try Beginner</b></button>`}
       <button class="home-signin" id="homeSignInBtn">${ACCOUNT_ICON}Save your progress on any device</button>`;
     const action = (name) => trackEvent("home_action", { action: name, difficulty: homeLevel });
     $("#homeSignInBtn").onclick = () => window.squarokuCloud?.open();
@@ -1968,6 +1997,8 @@
     };
     $("#homeDailyBtn").onclick = () => { action("daily"); changeGame(MODE, DAILY_OFFSET + daily, true, homeLevel); };
     $("#homeNextBtn").onclick = () => { action("next"); changeGame(MODE, next, true, homeLevel); };
+    const beginnerBtn = $("#homeBeginnerBtn");
+    if (beginnerBtn) beginnerBtn.onclick = () => { action("beginner"); changeGame(MODE, next, true, "beginner"); };
     $("#homeStatsBtn").onclick = $("#homeDailyStatsBtn").onclick = () => { action("stats"); showStats(); };
   }
 
@@ -2126,7 +2157,9 @@
   } catch (error) {
     console.warn("Could not check whether the picture guide was seen", error);
   }
-  helpIconBtn.classList.toggle("attention", !guideSeen && Object.keys(completed).length === 0);
+  const beginnerPlay = DIFFICULTY === "beginner" && !IS_HOME;
+  document.body.classList.toggle("beginner", beginnerPlay);
+  helpIconBtn.classList.toggle("attention", !guideSeen && (beginnerPlay || Object.keys(completed).length === 0));
 
   // What the optional sign-in (cloud.js) needs from the game.
   window.squarokuGame = { openModal, closeModal, toast, track: trackEvent, closeMenu: () => setMenuOpen(false), setPlayerName, preview: PREVIEW };
