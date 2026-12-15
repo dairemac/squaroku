@@ -1,5 +1,6 @@
 // App-only: connects the web game to native Android vibration and sharing.
 (() => {
+  document.documentElement.classList.add("app");
   const plugins = (window.Capacitor && window.Capacitor.Plugins) || {};
   const { Haptics, Share } = plugins;
   const SITE = "https://squaroku.com";
