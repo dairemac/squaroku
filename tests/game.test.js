@@ -73,6 +73,7 @@ function startGame(search, store = new Map(), { blackSquares = false, firstVisit
   const localStorage = {
     getItem: (key) => store.has(key) ? store.get(key) : null,
     setItem: (key, value) => store.set(key, value),
+    removeItem: (key) => store.delete(key),
   };
   window.localStorage = localStorage;
   window.sessionStorage = {
@@ -444,9 +445,11 @@ test("beginner Hint highlights the answer, works during a drag, and records its 
   assert.equal(game.CLUES.length, 18);
   solveGame(session);
   session.runTimeout(900);
-  assert.match(document.querySelector("#modal").innerHTML, /<span class="level-name band-beginner">Beginner<\/span> · 2 hints/);
-  assert.doesNotMatch(document.querySelector("#modal").innerHTML, /Dotless Expert|added dot/);
+  assert.match(document.querySelector("#modal").innerHTML, /✓ Solved · Beginner · 2 hints/);
+  assert.doesNotMatch(document.querySelector("#modal").innerHTML, /Dotless Expert|added dot|result-rating/);
+  session.click("#resultStatsBtn");
   assert.match(document.querySelector("#modal").innerHTML, /distribution-row current"[^>]*aria-label="18 total dots, Beginner: 1 solve"/);
+  session.click("#okBtn");
   assert.equal(JSON.parse(store.get("squaroku-attempts-v1"))[0].showMeHints, 2);
   await session.click("#shareBtn");
   assert.match(session.getShared(), /Beginner ✅ 2 hints/);
@@ -724,6 +727,16 @@ test("saved progress is announced for sign-in sync, and progress arriving from t
   home.window.dispatch("squaroku:synced", {});
   assert.match(home.document.querySelector("#home").innerHTML, /<b>1<\/b><span>Solved<\/span>/);
 
+  assert.match(home.document.querySelector("#home").innerHTML, /Welcome!/);
+  home.window.squarokuGame.setPlayerName("Daire");
+  assert.match(home.document.querySelector("#home").innerHTML, /Welcome, Daire!/);
+  assert.match(startGame("", homeStore).document.querySelector("#home").innerHTML, /Welcome, Daire!/, "the name is remembered");
+  home.window.squarokuGame.setPlayerName("<b>");
+  assert.match(home.document.querySelector("#home").innerHTML, /Welcome, &#60;b&#62;!/);
+  home.window.squarokuGame.setPlayerName("");
+  assert.equal(homeStore.has("squaroku-player-name"), false);
+  assert.match(home.document.querySelector("#home").innerHTML, /Welcome!/);
+
   let opened = 0;
   home.window.squarokuCloud = { open: () => opened++ };
   home.click("#accountBtn");
@@ -739,14 +752,14 @@ test("open statistics and result screens update when another tab records an atte
   solveGame(result);
   result.runTimeout(900);
   solveGame(startGame("#3", store));
-  for (const session of [stats, result]) {
-    session.window.dispatch("storage", { key: "squaroku-attempts-v1", storageArea: session.localStorage });
-    const updated = session.document.querySelector("#statisticsContent").innerHTML;
-    assert.match(updated, /<b>2<\/b><span>Played/);
-    assert.match(updated, /14 total dots, Easy: 2 solves/);
-  }
-  assert.match(result.document.querySelector("#statisticsContent").innerHTML, /You used/);
+  for (const session of [stats, result]) session.window.dispatch("storage", { key: "squaroku-attempts-v1", storageArea: session.localStorage });
+  result.window.dispatch("storage", { key: "squaroku-completed-puzzles-v1", storageArea: result.localStorage });
+  const updated = stats.document.querySelector("#statisticsContent").innerHTML;
+  assert.match(updated, /<b>2<\/b><span>Played/);
+  assert.match(updated, /14 total dots, Easy: 2 solves/);
+  assert.match(result.document.querySelector("#statisticsContent").innerHTML, /<b>2<\/b><span>Tried<\/span><\/div>\s*<div><b>2<\/b><span>Solved/);
   assert.equal(typeof result.document.querySelector("#againBtn").onclick, "function");
+  assert.equal(typeof result.document.querySelector("#resultStatsBtn").onclick, "function");
   stats.click("#okBtn");
   stats.document.querySelector("#statisticsContent").innerHTML = "closed";
   stats.window.dispatch("storage", { key: "squaroku-attempts-v1", storageArea: stats.localStorage });
@@ -1231,8 +1244,10 @@ test("added dots move the level, and Start over clears the board and dots and un
   assert.deepEqual(level(), ["Hard", "hard", true]);
   session.runTimeout(900);
   assert.match(document.querySelector("#modal").innerHTML,
-    /<p><span class="level-name band-expert">Expert<\/span> → <span class="level-name band-hard">Hard<\/span><\/p>/);
+    /✓ Solved · Expert → Hard · 1 hint</);
+  click("#resultStatsBtn");
   assert.match(document.querySelector("#modal").innerHTML, /aria-label="6 total dots, Hard: 1 solve"/);
+  click("#okBtn");
   await click("#shareBtn");
   assert.match(session.getShared(), /^Squaroku #1 · Expert → Hard ✅ 1 added dot\n/);
   click("#difficultyWrap");
@@ -1316,9 +1331,11 @@ test("dot results count every replay while retaining the best result and share a
   assert.equal(first.document.querySelector("#dotAnnouncement").textContent, "2 added dots");
   solveGame(first);
   first.runTimeout(900);
-  assert.match(first.document.querySelector("#modal").innerHTML, /You used <strong class="result-dot-count">2<\/strong> added dots/);
+  assert.match(first.document.querySelector("#modal").innerHTML, /⭐ Sharp Thinker[\s\S]*Squaroku #1<\/span>[\s\S]*· 2 hints</);
+  assert.doesNotMatch(first.document.querySelector("#modal").innerHTML, /distribution-row|Daily Squaroku/);
+  first.click("#resultStatsBtn");
   assert.match(first.document.querySelector("#modal").innerHTML, /distribution-row current"[^>]*16 total dots, Easy: 1 solve"/);
-  assert.doesNotMatch(first.document.querySelector("#modal").innerHTML, /Each finished attempt|Fewer dots is better|Squaroku #1 solved/);
+  first.click("#okBtn");
   await first.click("#shareBtn");
   assert.match(first.getShared(), /Squaroku #1 · Easy ✅ 2 added dots\nSharp Thinker!\nhttps:\/\/example\.test\/\?difficulty=easy#1/);
 
@@ -1335,6 +1352,7 @@ test("dot results count every replay while retaining the best result and share a
   const second = startGame("#2", store);
   solveGame(second);
   second.runTimeout(900);
+  second.click("#resultStatsBtn");
   const html = second.document.querySelector("#modal").innerHTML;
   assert.match(html, /14 total dots, Easy: 1 solve"/);
   assert.match(html, /15 total dots, Easy: 1 solve"/);
@@ -1343,6 +1361,7 @@ test("dot results count every replay while retaining the best result and share a
   assert.match(html, /<b>0<\/b><span>Max streak/);
   assert.match(html, /style="width:50%"/);
   assert.match(html, /style="width:100%"/);
+  second.click("#okBtn");
   second.runTimeout(900);
   assert.equal(JSON.parse(store.get("squaroku-attempts-v1")).length, 4);
 });
@@ -1357,7 +1376,7 @@ test("result titles have individual levels through four dots and grouped levels 
     for (let i = 0; i < dots; i++) session.click("#hintBtn");
     solveGame(session);
     session.runTimeout(900);
-    assert.match(session.document.querySelector("#modal").innerHTML, new RegExp(`<h2>${title}!</h2>`));
+    assert.match(session.document.querySelector("#modal").innerHTML, new RegExp(`⭐ ${title}</p>`));
     assert.equal(session.document.querySelector("#overlay").classList.contains("results-screen"), true);
     assert.equal(session.document.querySelector("#app").inert, true);
     session.click("#viewBoardBtn");
@@ -1376,6 +1395,7 @@ test("abandoned attempts affect win rate, and numbered puzzles don't make a dail
   const next = startGame("#4", store);
   solveGame(next);
   next.runTimeout(900);
+  next.click("#resultStatsBtn");
   const html = next.document.querySelector("#modal").innerHTML;
   assert.match(html, /<b>4<\/b><span>Played/);
   assert.match(html, /<b>75%<\/b><span>Win %/);
@@ -1421,8 +1441,9 @@ test("a daily puzzle solved after midnight doesn't count toward the streak", () 
   clock.now = new Date(2026, 11, 21, 0, 10).getTime();
   solveGame(active);
   active.runTimeout(900);
-  assert.match(active.document.querySelector("#modal").innerHTML, /<b>0<\/b><span>Daily streak/);
+  assert.match(active.document.querySelector("#modal").innerHTML, /<b>0<\/b><span>Current streak/);
   assert.match(active.document.querySelector("#modal").innerHTML, /<b>0<\/b><span>Max streak/);
+  assert.doesNotMatch(active.document.querySelector("#modal").innerHTML, /tile-badge/);
 });
 
 test("daily puzzles have their own links, label, arrows and share text", async () => {
@@ -1438,14 +1459,25 @@ test("daily puzzles have their own links, label, arrows and share text", async (
   assert.notDeepEqual(daily.game.TARGET, startGame("#3", new Map(), { clock }).game.TARGET);
   solveGame(daily);
   daily.runTimeout(900);
-  assert.match(document.querySelector("#modal").innerHTML, /Daily #3 · New Squaroku tomorrow/);
+  const result = document.querySelector("#modal").innerHTML;
+  assert.match(result, /result-tile daily[\s\S]*Today's Squaroku[\s\S]*New Squaroku tomorrow[\s\S]*🔥 1/);
+  assert.match(result, /Daily Squaroku<\/span>\s*<div><b>1<\/b><span>Solved/);
+  assert.doesNotMatch(result, /Squarokus</);
   await daily.click("#shareBtn");
   assert.equal(daily.getShared(), "Squaroku Daily #3 · Easy ✅ 0 added dots\nDotless Expert!\nhttps://example.test/?difficulty=easy#daily-3");
   daily.click("#nextBtn");
   assert.equal(daily.location.href, "https://example.test/?difficulty=easy#1");
 
+  store.set("squaroku-player-name", "Daire");
   const earlier = startGame("#daily-2", store, { clock });
   assert.equal(earlier.document.querySelector("#nextPuzzleBtn").disabled, false);
+  solveGame(earlier);
+  earlier.runTimeout(900);
+  const past = earlier.document.querySelector("#modal").innerHTML;
+  assert.match(past, /Well done, Daire!/);
+  assert.match(past, /tile-title">Daily #2</);
+  assert.doesNotMatch(past, /Today's|tomorrow/);
+  earlier.click("#viewBoardBtn");
   earlier.click("#prevPuzzleBtn");
   assert.equal(earlier.location.href, "https://example.test/?difficulty=easy#daily-1");
   assert.equal(startGame("#daily-1", store, { clock }).document.querySelector("#prevPuzzleBtn").disabled, true);
@@ -1457,6 +1489,7 @@ test("daily puzzles have their own links, label, arrows and share text", async (
   const next = startGame("#daily-4", store, { clock });
   solveGame(next);
   next.runTimeout(900);
+  assert.match(next.document.querySelector("#modal").innerHTML, /🔥 2/);
   await next.click("#shareBtn");
   assert.match(next.getShared(), /Dotless Expert!\n🔥 2-day streak\nhttps:\/\/example\.test\/\?difficulty=easy#daily-4$/);
 });
@@ -1545,6 +1578,7 @@ test("statistics chart every level's solves by total dots in bands coloured by l
   solveGame(expert);
   expert.runTimeout(900);
   assert.equal(JSON.parse(store.get("squaroku-attempts-v1")).at(-1).startDots, 5);
+  expert.click("#resultStatsBtn");
   let html = expert.document.querySelector("#modal").innerHTML;
   assert.match(html, /<b>6<\/b><span>Played/);
   assert.match(html, /<b>83%<\/b><span>Win %/);
