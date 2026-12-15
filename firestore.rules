@@ -1,6 +1,7 @@
 rules_version = '2';
 // Paste into Firebase console → Firestore Database → Rules, then Publish.
 // Each signed-in player can only read and change their own progress document.
+// Sign-in hand-offs are explained below.
 service cloud.firestore {
   match /databases/{database}/documents {
     match /users/{uid} {
@@ -9,6 +10,16 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['progress', 'updatedAt'])
         && request.resource.data.progress is map
         && request.resource.data.updatedAt == request.time;
+    }
+    // A sign-in link passed from the browser that opened the email back to the page that asked for it.
+    // The document name is a random 32-character code known only from that email, so it can't be listed or replaced.
+    match /signinHandoffs/{id} {
+      allow get, delete: if id.matches('^[A-Za-z0-9_-]{32}$');
+      allow create: if id.matches('^[A-Za-z0-9_-]{32}$')
+        && request.resource.data.keys().hasOnly(['link', 'createdAt'])
+        && request.resource.data.link is string
+        && request.resource.data.link.size() < 2000
+        && request.resource.data.createdAt == request.time;
     }
   }
 }

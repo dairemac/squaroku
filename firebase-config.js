@@ -7,7 +7,7 @@ export const FIREBASE_CONFIG = {
   messagingSenderId: "872810141212",
   appId: "1:872810141212:web:379f61b4595ef22b6931d9",
 };
-export const FIREBASE_SDK = "./vendor/firebase.js?v=13.5.0-2";
+export const FIREBASE_SDK = "./vendor/firebase.js?v=13.5.0-3";
 // The Android app's package and the link scheme that hands a browser sign-in back to it.
 export const APP_PACKAGE = "com.squaroku.app";
 export const APP_SIGNIN_SCHEME = "squaroku";
