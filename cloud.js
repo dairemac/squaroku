@@ -13,6 +13,14 @@ const CONFIG = {
 const EMAIL_KEY = "squaroku-signin-email";
 const LINK_PARAMS = ["apiKey", "oobCode", "mode", "lang", "continueUrl", "tenantId"];
 const SAVE_DELAY = 1500;
+const EMAIL_ERRORS = {
+  "auth/invalid-email": "Please check your email address.",
+  "auth/missing-email": "Please enter your email address.",
+  "auth/quota-exceeded": "Too many sign-in emails were sent today. Please continue with Google, or try email again tomorrow.",
+  "auth/too-many-requests": "Too many tries. Please wait a few minutes, or continue with Google.",
+  "auth/network-request-failed": "You seem to be offline. Please check your connection and try again.",
+  "auth/operation-not-allowed": "Email sign-in isn't available yet. Please continue with Google.",
+};
 
 const game = window.squarokuGame;
 // The game tidies the address bar as it starts, so index.html keeps the address the page opened with.
@@ -102,7 +110,7 @@ async function start() {
   const close = () => game.closeModal();
   const failed = (method, error, message) => {
     game.track("sign_in_failed", { method, code: error?.code || "unknown" });
-    game.toast(message, 3500);
+    game.toast(message, 6000);
   };
 
   function showSignIn() {
@@ -145,8 +153,9 @@ async function start() {
             document.querySelector("#accountCloseBtn").onclick = close;
           });
         } catch (error) {
-          failed("email", error, error?.code === "auth/invalid-email"
-            ? "Please check your email address." : "The email couldn't be sent. Please try again.");
+          console.warn("Could not send sign-in email", error);
+          failed("email", error, EMAIL_ERRORS[error?.code]
+            || `The email couldn't be sent (${error?.code || "unknown error"}). Please try again or continue with Google.`);
         }
       };
     });
@@ -207,6 +216,8 @@ async function start() {
     document.body.classList.toggle("cloud-out", !user);
     accountBtn.querySelector(".label").textContent = user ? "Account" : "Sign in";
     accountBtn.hidden = false;
+    // Email sign-ins have no name, so Home keeps its plain greeting for them.
+    game.setPlayerName(user?.displayName?.trim().split(/\s+/)[0] || "");
     if (user) sync();
   });
 

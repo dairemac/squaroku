@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "75";
+  const GAME_VERSION = "76";
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
   if (pageScript && new URL(pageScript.src, location.href).searchParams.get("v") !== GAME_VERSION) {
@@ -1314,9 +1314,9 @@
     return { played: attempts.length, wins: attempts.filter((entry) => entry.dots !== null).length, streak, maxStreak: max };
   }
 
-  function statsHTML(verdict = "") {
+  function statsHTML() {
     const history = loadAttempts();
-    if (!history) return `<p class="stats-note">Statistics are unavailable.</p>${verdict}`;
+    if (!history) return `<p class="stats-note">Statistics are unavailable.</p>`;
     const attempts = history.filter((entry) => entry.puzzle.startsWith(`${MODE}:${VERSION}:`));
     const counts = Array(MAX_DOTS + 1).fill(0);
     attempts.forEach((entry) => {
@@ -1347,7 +1347,6 @@
         <div title="Daily Squarokus solved on their day, in a row"><b>${streak}</b><span>Daily streak</span></div>
         <div title="Longest run of daily Squarokus solved on their day"><b>${maxStreak}</b><span>Max streak</span></div>
       </div>
-      ${verdict}
       <h3>Total dots per solve</h3>
       <div class="distribution" role="list" aria-label="Solves by total dots, coloured by level">${chart}</div>`;
   }
@@ -1674,9 +1673,9 @@
     }
   }
 
-  function showStats() {
-    openModal(`<h2>Statistics</h2><div id="statisticsContent">${statsHTML()}</div><button class="btn alt" id="okBtn">CLOSE</button>`, () => {
-      $("#okBtn").onclick = closeModal;
+  function showStats(back) {
+    openModal(`<h2>Statistics</h2><div id="statisticsContent">${statsHTML()}</div><button class="btn alt" id="okBtn">${back ? "BACK" : "CLOSE"}</button>`, () => {
+      $("#okBtn").onclick = back || closeModal;
     });
     statsView = "stats";
     showFullScreen("Statistics");
@@ -1694,26 +1693,37 @@
     modal.focus();
   }
 
-  function resultVerdict() {
-    const daily = IS_DAILY ? `<p class="daily-note">${PUZZLE_NAME}${DAILY_NO === todayDailyNo() ? " · New Squaroku tomorrow" : ""}</p>` : "";
-    if (DIFFICULTY === "beginner") {
-      return `<div class="result-verdict"><h2>Well done!</h2>
-        <p>${levelName("beginner")} · ${showMeHints} hint${showMeHints === 1 ? "" : "s"}</p>${daily}</div>`;
-    }
-    return `<div class="result-verdict"><h2>${resultLabel(hints)}!</h2>
-       <p>${levelText(levelName)}</p>
-       <p>You used <strong class="result-dot-count">${hints}</strong> added dot${hints === 1 ? "" : "s"}</p>${daily}</div>`;
+  // The solve screen, styled like Home: a greeting, the puzzle just solved, and its matching statistics.
+  function resultHTML() {
+    const counts = progressCounts();
+    const beginner = DIFFICULTY === "beginner";
+    const used = beginner ? showMeHints : hints;
+    const today = IS_DAILY && DAILY_NO === todayDailyNo();
+    return `<h2 class="result-title">${greeting("Well done")}</h2>
+      ${beginner ? "" : `<p class="result-rating">⭐ ${resultLabel(hints)}</p>`}
+      <div class="home-tile result-tile ${IS_DAILY ? "daily" : "next"}">${IS_DAILY ? CALENDAR_ICON : PIECES_ICON}
+        <span><span class="tile-title">${today ? "Today's Squaroku" : IS_DAILY ? PUZZLE_NAME : `Squaroku ${PUZZLE_NAME}`}</span>
+        <span class="tile-sub">✓ Solved · ${levelText()} · ${used ? `${used} hint${used === 1 ? "" : "s"}` : "no hints"}</span>
+        ${today ? `<span class="tile-sub">New Squaroku tomorrow</span>` : ""}</span>
+        ${IS_DAILY && counts.streak ? `<span class="tile-badge" aria-label="${counts.streak}-day streak">🔥 ${counts.streak}</span>` : ""}
+      </div>
+      ${statsPanelHTML(IS_DAILY ? "daily" : "next", "resultStatsBtn", counts)}`;
+  }
+  function renderResult(html = true) {
+    if (html) $("#statisticsContent").innerHTML = resultHTML();
+    $("#resultStatsBtn").onclick = () => { trackEvent("stats_opened"); showStats(showResult); };
   }
 
   function showResult() {
     openModal(
-      `<div id="statisticsContent">${statsHTML(resultVerdict())}</div>
+      `<div class="result-head"><button class="guide-close" id="viewBoardBtn" aria-label="View board">×</button></div>
+       <div id="statisticsContent" class="result-body">${resultHTML()}</div>
        <div class="result-actions"><button class="btn" id="shareBtn">SHARE 📤</button>
        <button class="btn alt" id="nextBtn">NEXT SQUAROKU<svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
        <button class="btn ghost" id="againBtn"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v5h5"/><path d="M4.6 10A8 8 0 1 1 6 16.5"/></svg>PLAY AGAIN</button>
-       <button class="btn ghost" id="viewBoardBtn">VIEW BOARD</button>
        <button class="btn ghost" id="resultHomeBtn">HOME</button></div>`,
       () => {
+        renderResult(false);
         $("#shareBtn").onclick = share;
         $("#nextBtn").onclick = nextGame;
         $("#viewBoardBtn").onclick = closeModal;
@@ -1867,7 +1877,27 @@
   const CALENDAR_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>`;
   const ACCOUNT_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a5 5 0 0 1 0-10 6 6 0 0 1 11.3 1.5A4.3 4.3 0 0 1 17.5 18Z"/><path d="M12 15.5v-5M9.8 12.6 12 10.4l2.2 2.2"/></svg>`;
   const PIECES_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4z"/><path d="M13 13h7v7h-7z" stroke-dasharray="2.5 2"/></svg>`;
-  function renderHome() {
+  // A signed-in player's first name (set by cloud.js), remembered so Home greets them before sign-in finishes loading.
+  const PLAYER_NAME_KEY = "squaroku-player-name";
+  let playerName = "";
+  try { if (!PREVIEW) playerName = localStorage.getItem(PLAYER_NAME_KEY) || ""; } catch (error) {}
+  function setPlayerName(name) {
+    name = String(name || "").trim().slice(0, 24);
+    if (PREVIEW || name === playerName) return;
+    playerName = name;
+    try {
+      if (name) localStorage.setItem(PLAYER_NAME_KEY, name); else localStorage.removeItem(PLAYER_NAME_KEY);
+    } catch (error) {
+      console.warn("Could not save the player's name", error);
+    }
+    if (IS_HOME) renderHome();
+    if (statsView === "result") renderResult();
+  }
+
+  const greeting = (words) => `${words}${playerName ? `, ${playerName.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)}` : ""}!`;
+
+  // Counts shown on Home and the solve screen.
+  function progressCounts() {
     const history = loadAttempts() || [];
     const { played, streak, maxStreak } = statsSummary(history);
     const numberOf = (key) => key.startsWith(`${MODE}:${VERSION}:`) ? Number(key.split(":").pop()) : NaN;
@@ -1878,13 +1908,33 @@
     const tried = new Set([...puzzlesDone, ...history.map((entry) => numberOf(entry.puzzle))
       .filter((number) => Number.isInteger(number) && number <= MAX_PUZZLE_NO)]);
     const percent = tried.size ? Math.round((100 * puzzlesDone.size) / tried.size) : 0;
+    return { played, streak, maxStreak, dailiesDone, tried: tried.size, solved: puzzlesDone.size, percent };
+  }
+
+  function statsPanelHTML(kind, id, counts) {
+    return kind === "daily" ? `<button class="home-stats daily" id="${id}" aria-label="Daily Squaroku statistics">
+        <span class="panel-title">Daily Squaroku</span>
+        <div><b>${counts.dailiesDone}</b><span>Solved</span></div>
+        <div><b>${counts.streak}</b><span>Current streak</span></div>
+        <div><b>${counts.maxStreak}</b><span>Max streak</span></div>
+      </button>` : `<button class="home-stats next" id="${id}" aria-label="Squaroku statistics">
+        <span class="panel-title">Squarokus</span>
+        <div><b>${counts.tried}</b><span>Tried</span></div>
+        <div><b>${counts.solved}</b><span>Solved</span></div>
+        <div><b>${counts.percent}%</b><span>Solve rate</span></div>
+      </button>`;
+  }
+
+  function renderHome() {
+    const counts = progressCounts();
+    const { played, streak } = counts;
     const daily = todayDailyNo();
     const solved = todaySolved();
     const next = findUncompleted(MODE, 1);
     const levels = Object.entries(DIFFICULTIES).map(([level, options]) =>
       `<option value="${level}"${level === homeLevel ? " selected" : ""}>${options.label}</option>`).join("");
     $("#home").innerHTML = `
-      <h2 class="home-welcome">${played ? "Welcome back!" : "Welcome!"}</h2>
+      <h2 class="home-welcome">${greeting(played ? "Welcome back" : "Welcome")}</h2>
       <label class="home-level"><span>Level</span><select id="homeLevel">${levels}</select></label>
       <button class="home-tile daily" id="homeDailyBtn">${CALENDAR_ICON}
         <span><span class="tile-title">Today's Squaroku</span>
@@ -1895,18 +1945,8 @@
         <span><span class="tile-title">Squaroku #${next}</span>
         <span class="tile-sub">Your next unsolved Squaroku</span></span>
       </button>
-      <button class="home-stats daily" id="homeDailyStatsBtn" aria-label="Daily Squaroku statistics">
-        <span class="panel-title">Daily Squaroku</span>
-        <div><b>${dailiesDone}</b><span>Solved</span></div>
-        <div><b>${streak}</b><span>Current streak</span></div>
-        <div><b>${maxStreak}</b><span>Max streak</span></div>
-      </button>
-      <button class="home-stats next" id="homeStatsBtn" aria-label="Squaroku statistics">
-        <span class="panel-title">Squarokus</span>
-        <div><b>${tried.size}</b><span>Tried</span></div>
-        <div><b>${puzzlesDone.size}</b><span>Solved</span></div>
-        <div><b>${percent}%</b><span>Solve rate</span></div>
-      </button>
+      ${statsPanelHTML("daily", "homeDailyStatsBtn", counts)}
+      ${statsPanelHTML("next", "homeStatsBtn", counts)}
       <button class="home-signin" id="homeSignInBtn">${ACCOUNT_ICON}Save your progress on any device</button>`;
     const action = (name) => trackEvent("home_action", { action: name, difficulty: homeLevel });
     $("#homeSignInBtn").onclick = () => window.squarokuCloud?.open();
@@ -2030,10 +2070,11 @@
         completed = latest;
         updatePuzzleStatus();
         if (IS_HOME) renderHome();
+        if (statsView === "result") renderResult();
       }
     }
     if (statsView && (key === ATTEMPTS_KEY || key === RESULTS_KEY || key === null)) {
-      $("#statisticsContent").innerHTML = statsHTML(statsView === "result" ? resultVerdict() : "");
+      if (statsView === "result") renderResult(); else $("#statisticsContent").innerHTML = statsHTML();
     }
   }
   window.addEventListener("storage", (event) => {
@@ -2084,7 +2125,7 @@
   helpIconBtn.classList.toggle("attention", !guideSeen && Object.keys(completed).length === 0);
 
   // What the optional sign-in (cloud.js) needs from the game.
-  window.squarokuGame = { openModal, closeModal, toast, track: trackEvent, closeMenu: () => setMenuOpen(false), preview: PREVIEW };
+  window.squarokuGame = { openModal, closeModal, toast, track: trackEvent, closeMenu: () => setMenuOpen(false), setPlayerName, preview: PREVIEW };
 
   // Test hook (used by automated tests; harmless in production).
   window.__squaroku = { get state() { return state; }, pieces, get occ() { return occ; }, get layout() { return L; }, ANSWER, CLUES, TARGET, refresh, boardCells };
