@@ -16,18 +16,18 @@ window.SQUAROKU_PUZZLE = {
   ],
   // One entry per piece, same order. "fg" is the symbol colour used in colour-blind mode.
   palettes: {
-    // Chosen so every pair differs clearly (CIEDE2000 ≥ 30) and each stands out on the empty board.
+    // Picked so every pair stays clearly apart, including for colour-blind eyes; each puzzle shuffles them.
     normal: [
-      { bg: "#5db1fb" }, { bg: "#ecc31a" }, { bg: "#f7742f" }, { bg: "#8a1e6e" }, { bg: "#f070ea" },
-      { bg: "#237a1e" }, { bg: "#7a4113" }, { bg: "#14d4a4" }, { bg: "#1b4f8a" },
+      { bg: "#000000" }, { bg: "#0f766e" }, { bg: "#f472b6" }, { bg: "#38bdf8" }, { bg: "#fde047" },
+      { bg: "#65a30d" }, { bg: "#581c87" }, { bg: "#78350f" }, { bg: "#6366f1" },
     ],
-    // Okabe-Ito colour-blind-safe palette plus symbols, so pairs never rely on colour alone.
+    // Colour-blind colours are spread further apart and add symbols, so pairs never rely on colour alone.
     colorblind: [
-      { bg: "#0072B2", fg: "#fff", sym: "●" }, { bg: "#F0E442", fg: "#000", sym: "■" },
-      { bg: "#E69F00", fg: "#000", sym: "▲" }, { bg: "#CC79A7", fg: "#000", sym: "◆" },
-      { bg: "#000000", fg: "#fff", sym: "★" }, { bg: "#009E73", fg: "#fff", sym: "✚" },
-      { bg: "#D55E00", fg: "#fff", sym: "♥" }, { bg: "#56B4E9", fg: "#000", sym: "✖" },
-      { bg: "#8a8a8a", fg: "#fff", sym: "◐" },
+      { bg: "#000000", fg: "#fff", sym: "●" }, { bg: "#f97316", fg: "#000", sym: "■" },
+      { bg: "#4b5563", fg: "#fff", sym: "▲" }, { bg: "#92400e", fg: "#fff", sym: "◆" },
+      { bg: "#a78bfa", fg: "#000", sym: "★" }, { bg: "#0d9488", fg: "#fff", sym: "✚" },
+      { bg: "#7e22ce", fg: "#fff", sym: "♥" }, { bg: "#fde047", fg: "#000", sym: "✖" },
+      { bg: "#34d399", fg: "#000", sym: "◐" },
     ],
   },
 };

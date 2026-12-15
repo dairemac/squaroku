@@ -421,6 +421,31 @@ test("an older cached page with newer game code reloads the current page once in
   assert.match(stillStale.document.body.textContent, /updated\. Please refresh/);
 });
 
+test("a second beginner Hint places the outlined piece, moving pieces out of its squares", () => {
+  const store = new Map([["squaroku-hide-rotation-tip", "1"]]);
+  const session = startGame("?difficulty=beginner#1", store);
+  const { game, document } = session;
+  assert.equal(document.body.classList.contains("beginner"), true);
+  assert.equal(document.querySelector("#helpIconBtn").classList.contains("attention"), true);
+  const [first, other] = game.pieces;
+  const target = game.TARGET[0];
+  const row = Math.min(...target.map(([r]) => r)), col = Math.min(...target.map(([, c]) => c));
+  session.move(other, row, col);
+  assert.ok(other.pos);
+  session.click("#hintBtn");
+  assert.equal(first.el.classList.contains("show-me-piece"), true);
+  assert.match(document.querySelector("#toast").textContent, /tap Hint again/);
+  session.click("#hintBtn");
+  assert.equal(first.el.classList.contains("show-me-piece"), false);
+  assert.equal(first.el.classList.contains("hint-placed"), true);
+  target.forEach(([r, c]) => assert.equal(game.occ[r][c], 0));
+  assert.ok(!other.pos || other.cells.every(([r, c]) => !target.some(([tr, tc]) => tr === other.pos.r + r && tc === other.pos.c + c)));
+  session.runTimeout(2000);
+  assert.equal(first.el.classList.contains("hint-placed"), false);
+  session.click("#hintBtn");
+  assert.notEqual(game.pieces.find((p) => p.el.classList.contains("show-me-piece")), first);
+});
+
 test("beginner Hint highlights the answer, works during a drag, and records its use", async () => {
   const store = new Map([["squaroku-hide-rotation-tip", "1"]]);
   const session = startGame("?difficulty=beginner#1", store);
@@ -757,7 +782,7 @@ test("open statistics and result screens update when another tab records an atte
   const updated = stats.document.querySelector("#statisticsContent").innerHTML;
   assert.match(updated, /<b>2<\/b><span>Played/);
   assert.match(updated, /14 total dots, Easy: 2 solves/);
-  assert.match(result.document.querySelector("#statisticsContent").innerHTML, /<b>2<\/b><span>Tried<\/span><\/div>\s*<div><i[^>]*>[^<]*<\/i><b>2<\/b><span>Solved/);
+  assert.match(result.document.querySelector("#statisticsContent").innerHTML, /<b>2<\/b><span>Tried<\/span><\/div>\s*<div><i[^>]*>(?:<svg class="tick"[\s\S]*?<\/svg>|[^<]*)<\/i><b>2<\/b><span>Solved/);
   assert.equal(typeof result.document.querySelector("#againBtn").onclick, "function");
   assert.equal(typeof result.document.querySelector("#resultStatsBtn").onclick, "function");
   stats.click("#okBtn");
@@ -845,18 +870,29 @@ test("clues show a cross for wrong pieces and restore their marker when uncovere
   }
 });
 
+test("each puzzle deals the colours to its pieces in its own order", () => {
+  const firstColours = [1, 2, 3, 4, 5, 6].map((number) =>
+    startGame(`#${number}`, new Map([["squaroku-colorblind", "0"]])).game.pieces[0].cellEls[0].style.background);
+  assert.ok(new Set(firstColours).size > 2, firstColours.join(" "));
+  const again = startGame("#1", new Map([["squaroku-colorblind", "0"]])).game.pieces[0].cellEls[0].style.background;
+  assert.equal(again, firstColours[0]);
+});
+
 test("correct clues use the piece colour and a contrasting outline in both palettes", () => {
   const { game, window, click } = startGame("#1", new Map([["squaroku-colorblind", "0"]]));
   const clue = game.CLUES[0];
   for (const palette of [window.SQUAROKU_PUZZLE.palettes.normal, window.SQUAROKU_PUZZLE.palettes.colorblind]) {
+    const used = new Set();
     for (let i = 0; i < palette.length; i++) {
       clue.k = i;
       game.occ[clue.r][clue.c] = i;
       game.refresh();
       assert.equal(clue.el.classList.contains("ok"), true);
       assert.equal(clue.el.textContent, "");
-      assert.equal(clue.el.style.background, palette[i].bg);
-      const channels = palette[i].bg.slice(1).match(/../g).map((hex) => {
+      const bg = clue.el.style.background;
+      assert.equal(game.pieces[i].cellEls[0].style.background, bg);
+      used.add(bg);
+      const channels = bg.slice(1).match(/../g).map((hex) => {
         const c = parseInt(hex, 16) / 255;
         return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
       });
@@ -864,8 +900,9 @@ test("correct clues use the piece colour and a contrasting outline in both palet
       const outline = clue.el.style["--clue-outline"];
       assert.ok(outline === "#000" || outline === "#fff");
       const contrast = outline === "#000" ? (luminance + 0.05) / 0.05 : 1.05 / (luminance + 0.05);
-      assert.ok(contrast >= 4.5, `${palette[i].bg} against ${outline}: ${contrast}`);
+      assert.ok(contrast >= 4.5, `${bg} against ${outline}: ${contrast}`);
     }
+    assert.equal([...used].sort().join(), palette.map((colour) => colour.bg).sort().join());
     click("#cbBtn");
   }
 });
@@ -1461,7 +1498,7 @@ test("daily puzzles have their own links, label, arrows and share text", async (
   daily.runTimeout(900);
   const result = document.querySelector("#modal").innerHTML;
   assert.match(result, /result-tile daily[\s\S]*Today's Squaroku[\s\S]*solved-pill[\s\S]*new one tomorrow[\s\S]*🔥 1/);
-  assert.match(result, /Daily Squaroku<\/span>\s*<div><i[^>]*>✅<\/i><b>1<\/b><span>Solved/);
+  assert.match(result, /Daily Squaroku<\/span>\s*<div><i[^>]*><svg class="tick"[\s\S]*?<\/svg><\/i><b>1<\/b><span>Solved/);
   assert.doesNotMatch(result, /Squarokus</);
   await daily.click("#shareBtn");
   assert.equal(daily.getShared(), "Squaroku Daily #3 · Easy ✅ 0 added dots\nDotless Expert!\nhttps://example.test/?difficulty=easy#daily-3");
@@ -1693,14 +1730,14 @@ test("opening the site shows a home screen with today's puzzle, the next puzzle 
   assert.match(again, /Solved<\/span><span class="tile-sub">New one tomorrow/);
   assert.match(again, /🔥<\/i><b>1<\/b><span>Current streak/);
   assert.equal(again.match(/tile-arrow/g).length, 1);
-  assert.match(again, /Daily Squaroku<\/span>\s*<div><i[^>]*>✅<\/i><b>1<\/b><span>Solved<\/span><\/div>\s*<div><i[^>]*>[^<]*<\/i><b>1<\/b><span>Current streak<\/span><\/div>\s*<div><i[^>]*>[^<]*<\/i><b>1<\/b><span>Max streak/);
-  assert.match(again, /Squarokus<\/span>\s*<div><i[^>]*>🧩<\/i><b>1<\/b><span>Tried<\/span><\/div>\s*<div><i[^>]*>[^<]*<\/i><b>1<\/b><span>Solved<\/span><\/div>\s*<div><i[^>]*>[^<]*<\/i><b>100%<\/b>/);
+  assert.match(again, /Daily Squaroku<\/span>\s*<div><i[^>]*><svg class="tick"[\s\S]*?<\/svg><\/i><b>1<\/b><span>Solved<\/span><\/div>\s*<div><i[^>]*>(?:<svg class="tick"[\s\S]*?<\/svg>|[^<]*)<\/i><b>1<\/b><span>Current streak<\/span><\/div>\s*<div><i[^>]*>(?:<svg class="tick"[\s\S]*?<\/svg>|[^<]*)<\/i><b>1<\/b><span>Max streak/);
+  assert.match(again, /Squarokus<\/span>\s*<div><i[^>]*>🧩<\/i><b>1<\/b><span>Tried<\/span><\/div>\s*<div><i[^>]*>(?:<svg class="tick"[\s\S]*?<\/svg>|[^<]*)<\/i><b>1<\/b><span>Solved<\/span><\/div>\s*<div><i[^>]*>(?:<svg class="tick"[\s\S]*?<\/svg>|[^<]*)<\/i><b>100%<\/b>/);
   const tried = startGame("?difficulty=easy#2", store, { clock });
   tried.click("#hintBtn");
   tried.click("#startOverBtn");
   tried.click("#hintBtn");
   assert.match(startGame("", store, { clock }).document.querySelector("#home").innerHTML,
-    /<b>2<\/b><span>Tried<\/span><\/div>\s*<div><i[^>]*>[^<]*<\/i><b>1<\/b><span>Solved<\/span><\/div>\s*<div><i[^>]*>[^<]*<\/i><b>50%<\/b>/);
+    /<b>2<\/b><span>Tried<\/span><\/div>\s*<div><i[^>]*>(?:<svg class="tick"[\s\S]*?<\/svg>|[^<]*)<\/i><b>1<\/b><span>Solved<\/span><\/div>\s*<div><i[^>]*>(?:<svg class="tick"[\s\S]*?<\/svg>|[^<]*)<\/i><b>50%<\/b>/);
   assert.match(again, />Squaroku #2</);
 
   const level = back.document.querySelector("#homeLevel");
@@ -1710,6 +1747,11 @@ test("opening the site shows a home screen with today's puzzle, the next puzzle 
   assert.match(back.document.querySelector("#home").innerHTML, />Squaroku #2</);
   back.click("#homeNextBtn");
   assert.equal(String(back.location.href), "https://example.test/?difficulty=hard#2");
+  back.click("#homeBeginnerBtn");
+  assert.equal(String(back.location.href), "https://example.test/?difficulty=beginner#2");
+  level.value = "beginner";
+  level.onchange();
+  assert.doesNotMatch(back.document.querySelector("#home").innerHTML, /homeBeginnerBtn/);
 });
 
 test("Home in the menu returns to the home screen, asking first during a game", () => {
