@@ -445,7 +445,7 @@ test("beginner Hint highlights the answer, works during a drag, and records its 
   assert.equal(game.CLUES.length, 18);
   solveGame(session);
   session.runTimeout(900);
-  assert.match(document.querySelector("#modal").innerHTML, /✓ Solved · Beginner · 2 hints/);
+  assert.match(document.querySelector("#modal").innerHTML, /solved-pill[\s\S]*Solved<\/span>\s*<span class="tile-sub">Beginner · 2 hints/);
   assert.doesNotMatch(document.querySelector("#modal").innerHTML, /Dotless Expert|added dot|result-rating/);
   session.click("#resultStatsBtn");
   assert.match(document.querySelector("#modal").innerHTML, /distribution-row current"[^>]*aria-label="18 total dots, Beginner: 1 solve"/);
@@ -1244,7 +1244,7 @@ test("added dots move the level, and Start over clears the board and dots and un
   assert.deepEqual(level(), ["Hard", "hard", true]);
   session.runTimeout(900);
   assert.match(document.querySelector("#modal").innerHTML,
-    /✓ Solved · Expert → Hard · 1 hint</);
+    /Solved<\/span>\s*<span class="tile-sub">Expert → Hard · 1 hint</);
   click("#resultStatsBtn");
   assert.match(document.querySelector("#modal").innerHTML, /aria-label="6 total dots, Hard: 1 solve"/);
   click("#okBtn");
@@ -1460,7 +1460,7 @@ test("daily puzzles have their own links, label, arrows and share text", async (
   solveGame(daily);
   daily.runTimeout(900);
   const result = document.querySelector("#modal").innerHTML;
-  assert.match(result, /result-tile daily[\s\S]*Today's Squaroku[\s\S]*New Squaroku tomorrow[\s\S]*🔥 1/);
+  assert.match(result, /result-tile daily[\s\S]*Today's Squaroku[\s\S]*solved-pill[\s\S]*new one tomorrow[\s\S]*🔥 1/);
   assert.match(result, /Daily Squaroku<\/span>\s*<div><b>1<\/b><span>Solved/);
   assert.doesNotMatch(result, /Squarokus</);
   await daily.click("#shareBtn");
@@ -1687,7 +1687,7 @@ test("opening the site shows a home screen with today's puzzle, the next puzzle 
   const back = startGame("", store, { clock });
   const again = back.document.querySelector("#home").innerHTML;
   assert.match(again, /Welcome back!/);
-  assert.match(again, /✓ Solved · new one tomorrow/);
+  assert.match(again, /Solved<\/span><span class="tile-sub">New one tomorrow/);
   assert.match(again, /aria-label="1-day streak">🔥 1</);
   assert.match(again, /Daily Squaroku<\/span>\s*<div><b>1<\/b><span>Solved<\/span><\/div>\s*<div><b>1<\/b><span>Current streak<\/span><\/div>\s*<div><b>1<\/b><span>Max streak/);
   assert.match(again, /Squarokus<\/span>\s*<div><b>1<\/b><span>Tried<\/span><\/div>\s*<div><b>1<\/b><span>Solved<\/span><\/div>\s*<div><b>100%<\/b>/);

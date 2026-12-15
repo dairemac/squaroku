@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "77";
+  const GAME_VERSION = "78";
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
   if (pageScript && new URL(pageScript.src, location.href).searchParams.get("v") !== GAME_VERSION) {
@@ -1703,8 +1703,8 @@
       ${beginner ? "" : `<p class="result-rating">⭐ ${resultLabel(hints)}</p>`}
       <div class="home-tile result-tile ${IS_DAILY ? "daily" : "next"}">${IS_DAILY ? CALENDAR_ICON : PIECES_ICON}
         <span><span class="tile-title">${today ? "Today's Squaroku" : IS_DAILY ? PUZZLE_NAME : `Squaroku ${PUZZLE_NAME}`}</span>
-        <span class="tile-sub">✓ Solved · ${levelText()} · ${used ? `${used} hint${used === 1 ? "" : "s"}` : "no hints"}</span>
-        ${today ? `<span class="tile-sub">New Squaroku tomorrow</span>` : ""}</span>
+        ${SOLVED_PILL}
+        <span class="tile-sub">${levelText()} · ${used ? `${used} hint${used === 1 ? "" : "s"}` : "no hints"}${today ? " · new one tomorrow" : ""}</span></span>
         ${IS_DAILY && counts.streak ? `<span class="tile-badge" aria-label="${counts.streak}-day streak">🔥 ${counts.streak}</span>` : ""}
       </div>
       ${statsPanelHTML(IS_DAILY ? "daily" : "next", "resultStatsBtn", counts)}`;
@@ -1894,6 +1894,7 @@
     if (statsView === "result") renderResult();
   }
 
+  const SOLVED_PILL = `<span class="solved-pill"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11"/><path d="m7 12.5 3.2 3.2L17 9"/></svg>Solved</span>`;
   const greeting = (words) => `${words}${playerName ? `, ${playerName.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)}` : ""}!`;
 
   // Counts shown on Home and the solve screen.
@@ -1938,7 +1939,7 @@
       <label class="home-level"><span>Level</span><select id="homeLevel">${levels}</select></label>
       <button class="home-tile daily" id="homeDailyBtn">${CALENDAR_ICON}
         <span><span class="tile-title">Today's Squaroku</span>
-        <span class="tile-sub">${solved ? "✓ Solved · new one tomorrow" : "The same for everyone today"}</span></span>
+        ${solved ? `${SOLVED_PILL}<span class="tile-sub">New one tomorrow</span>` : `<span class="tile-sub">The same for everyone today</span>`}</span>
         ${streak ? `<span class="tile-badge" aria-label="${streak}-day streak">🔥 ${streak}</span>` : ""}
       </button>
       <button class="home-tile next" id="homeNextBtn">${PIECES_ICON}
