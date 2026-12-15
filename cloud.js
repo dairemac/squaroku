@@ -3,13 +3,19 @@
 // In the Android app, Google blocks its sign-in page inside the app, so sign-in happens on squaroku.com
 // in the phone's browser (app-signin.html), which hands a Google ID token back through a squaroku:// link.
 import { mergeProgress, SYNCED_KEYS } from "./cloud-merge.js?v=1";
-import { FIREBASE_CONFIG, FIREBASE_SDK, APP_SIGNIN_SCHEME, APP_STATE_PATTERN } from "./firebase-config.js?v=1";
+import { FIREBASE_CONFIG, FIREBASE_SDK, APP_SIGNIN_SCHEME, APP_STATE_PATTERN } from "./firebase-config.js?v=2";
 
 const SITE = "https://squaroku.com";
 const IS_APP = Boolean(window.Capacitor);
 const EMAIL_KEY = "squaroku-signin-email";
 const APP_STATE_KEY = "squaroku-app-signin-state";
-const LINK_PARAMS = ["apiKey", "oobCode", "mode", "lang", "continueUrl", "tenantId"];
+// Email apps often open sign-in links in their own browser. That browser then passes the link to the
+// page that asked for it through a one-off Firestore document named by a random code in the link.
+const HANDOFF_KEY = "squaroku-signin-handoff";
+const HANDOFF_PATTERN = /^[A-Za-z0-9_-]{32}$/;
+const HANDOFF_LIFETIME = 60 * 60 * 1000;
+const HANDOFF_CHECK_EVERY = 4000;
+const LINK_PARAMS = ["apiKey", "oobCode", "mode", "lang", "continueUrl", "tenantId", "handoff"];
 const SAVE_DELAY = 1500;
 const EMAIL_ERRORS = {
   "auth/invalid-email": "Please check your email address.",
@@ -33,6 +39,8 @@ if (game && !game.preview) {
   start().catch((error) => console.warn("Sign-in is unavailable", error));
 }
 
+const randomCode = (bytes) => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(bytes))))
+  .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const escapeHTML = (text) => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const GOOGLE_ICON = `<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.6 13.3l7.9 6.2C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.8c4.3-4 6.9-9.9 6.9-17.2z"/><path fill="#FBBC05" d="M10.5 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.2C.9 16.6 0 20.2 0 24s.9 7.4 2.6 10.8l7.9-6.2z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.8c-2.1 1.4-4.8 2.3-8.5 2.3-6.3 0-11.6-4.2-13.5-10l-7.9 6.2C6.6 42.6 14.6 48 24 48z"/></svg>`;
 
@@ -149,11 +157,14 @@ async function start() {
         const email = document.querySelector("#signInEmail").value.trim();
         if (!email) return;
         try {
-          await fb.sendSignInLinkToEmail(auth, email, { url: `${location.origin}${location.pathname}`, handleCodeInApp: true });
+          const handoff = randomCode(24);
+          await fb.sendSignInLinkToEmail(auth, email, { url: `${location.origin}${location.pathname}?handoff=${handoff}`, handleCodeInApp: true });
           localStorage.setItem(EMAIL_KEY, email);
+          localStorage.setItem(HANDOFF_KEY, JSON.stringify({ id: handoff, at: Date.now() }));
+          watchHandoff();
           game.track("email_link_sent");
-          game.openModal(`<h2>Check your email</h2>
-            <p>We sent a sign-in link to <b>${escapeHTML(email)}</b>. Tap it to finish signing in.</p>
+          game.openModal(`<h2 id="checkEmailTitle">Check your email</h2>
+            <p>We sent a sign-in link to <b>${escapeHTML(email)}</b>. Tap it, then come back here.</p>
             <p class="sub">Can't see it? Check your spam folder.</p>
             <button class="btn" id="accountCloseBtn">OK</button>`, () => {
             document.querySelector("#accountCloseBtn").onclick = close;
@@ -167,10 +178,94 @@ async function start() {
     });
   }
 
+  const pendingHandoff = () => {
+    try {
+      const pending = JSON.parse(localStorage.getItem(HANDOFF_KEY));
+      if (HANDOFF_PATTERN.test(pending?.id) && Date.now() - pending.at < HANDOFF_LIFETIME) return pending.id;
+    } catch (error) {}
+    localStorage.removeItem(HANDOFF_KEY);
+    return null;
+  };
+  let handoffTimer = null;
+  let checkingHandoff = false;
+  // Looks for a link passed on by the browser that opened the email, while this page is in view.
+  async function checkHandoff() {
+    const id = pendingHandoff();
+    const email = localStorage.getItem(EMAIL_KEY);
+    if (user || !id || !email) {
+      localStorage.removeItem(HANDOFF_KEY);
+      clearInterval(handoffTimer);
+      handoffTimer = null;
+      return;
+    }
+    if (checkingHandoff || document.visibilityState !== "visible") return;
+    checkingHandoff = true;
+    try {
+      const ref = fb.doc(db, "signinHandoffs", id);
+      const snapshot = await fb.getDoc(ref);
+      const link = snapshot.exists() && snapshot.data().link;
+      if (typeof link !== "string") return;
+      localStorage.removeItem(HANDOFF_KEY);
+      try {
+        await fb.signInWithEmailLink(auth, email, link);
+        localStorage.removeItem(EMAIL_KEY);
+        game.track("sign_in", { method: "email" });
+        if (document.querySelector("#checkEmailTitle")) game.closeModal();
+        game.toast("Signed in. Your progress is saved.", 2500);
+      } catch (error) {
+        failed("email", error, "That sign-in link has expired or was already used. Please try again.");
+      }
+      await fb.deleteDoc(ref).catch(() => {});
+    } catch (error) {
+      console.warn("Could not check for a sign-in link", error);
+    } finally {
+      checkingHandoff = false;
+    }
+  }
+  function watchHandoff() {
+    if (!handoffTimer && pendingHandoff()) handoffTimer = setInterval(checkHandoff, HANDOFF_CHECK_EVERY);
+  }
+
+  // Opened from the email in a browser that didn't ask for the link (such as the email app's own):
+  // passes the link back to the page that asked for it, or signs in here if the player prefers.
+  async function passOnEmailLink(id) {
+    try {
+      await fb.setDoc(fb.doc(db, "signinHandoffs", id), { link: startUrl, createdAt: fb.serverTimestamp() });
+    } catch (error) {
+      console.warn("Could not pass on the sign-in link", error);
+      return false;
+    }
+    game.track("email_link_passed_on");
+    game.openModal(`<h2>Nearly there</h2>
+      <p>Go back to Squaroku where you asked for the link. You'll be signed in there.</p>
+      <button class="btn" id="accountCloseBtn">OK</button>
+      <button class="btn ghost" id="signInHereBtn">SIGN IN HERE INSTEAD</button>`, () => {
+      document.querySelector("#accountCloseBtn").onclick = close;
+      document.querySelector("#signInHereBtn").onclick = async () => {
+        close();
+        await fb.deleteDoc(fb.doc(db, "signinHandoffs", id)).catch(() => {});
+        await signInHere();
+      };
+    });
+    return true;
+  }
+  async function signInHere() {
+    const email = localStorage.getItem(EMAIL_KEY) || window.prompt("To finish signing in, please enter your email again.");
+    if (!email) return;
+    try {
+      await fb.signInWithEmailLink(auth, email.trim(), startUrl);
+      localStorage.removeItem(EMAIL_KEY);
+      localStorage.removeItem(HANDOFF_KEY);
+      game.track("sign_in", { method: "email" });
+      game.toast("Signed in. Your progress is saved.", 2500);
+    } catch (error) {
+      failed("email", error, "That sign-in link has expired or was already used. Please try again.");
+    }
+  }
+
   // A random code that the browser page must send back, so only a sign-in this app asked for is accepted.
   function openBrowserSignIn() {
-    const bytes = crypto.getRandomValues(new Uint8Array(24));
-    const state = btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    const state = randomCode(24);
     localStorage.setItem(APP_STATE_KEY, state);
     game.track("app_signin_opened");
     close();
@@ -267,7 +362,11 @@ async function start() {
     saveTimer = setTimeout(sync, SAVE_DELAY);
   });
   // Picks up progress made on another device when the player comes back to this one.
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") sync(); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible") return;
+    sync();
+    if (pendingHandoff()) checkHandoff();
+  });
   window.addEventListener("online", sync);
 
   if (IS_APP) {
@@ -278,16 +377,11 @@ async function start() {
       if (launch?.url) await finishBrowserSignIn(launch.url);
     }
   } else if (fb.isSignInWithEmailLink(auth, startUrl)) {
-    const email = localStorage.getItem(EMAIL_KEY) || window.prompt("To finish signing in, please enter your email again.");
-    if (email) {
-      try {
-        await fb.signInWithEmailLink(auth, email.trim(), startUrl);
-        localStorage.removeItem(EMAIL_KEY);
-        game.track("sign_in", { method: "email" });
-        game.toast("Signed in. Your progress is saved.", 2500);
-      } catch (error) {
-        failed("email", error, "That sign-in link has expired or was already used. Please try again.");
-      }
-    }
+    const id = new URL(startUrl).searchParams.get("handoff");
+    // The browser that asked for the link knows its code; any other passes the link back to it.
+    const askedHere = id && pendingHandoff() === id;
+    if (askedHere || !HANDOFF_PATTERN.test(id || "") || !(await passOnEmailLink(id))) await signInHere();
+  } else {
+    watchHandoff();
   }
 }

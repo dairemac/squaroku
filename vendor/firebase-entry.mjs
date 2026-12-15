@@ -6,4 +6,4 @@ export {
   isSignInWithEmailLink, signInWithEmailLink, signOut, deleteUser,
   initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, signInWithCredential,
 } from "firebase/auth";
-export { getFirestore, doc, runTransaction, deleteDoc, serverTimestamp } from "firebase/firestore/lite";
+export { getFirestore, doc, runTransaction, getDoc, setDoc, deleteDoc, serverTimestamp } from "firebase/firestore/lite";
