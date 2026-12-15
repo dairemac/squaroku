@@ -1,16 +1,14 @@
 // Optional sign-in: keeps progress in the player's account so it follows them between devices.
 // The game never depends on it; without a connection players simply keep their progress on the device.
+// In the Android app, Google blocks its sign-in page inside the app, so sign-in happens on squaroku.com
+// in the phone's browser (app-signin.html), which hands a Google ID token back through a squaroku:// link.
 import { mergeProgress, SYNCED_KEYS } from "./cloud-merge.js?v=1";
+import { FIREBASE_CONFIG, FIREBASE_SDK, APP_SIGNIN_SCHEME, APP_STATE_PATTERN } from "./firebase-config.js?v=1";
 
-const CONFIG = {
-  apiKey: "AIzaSyCqpk3kYAQRCsfULBum-DZzbW-F5ps8loo",
-  authDomain: "squaroku.firebaseapp.com",
-  projectId: "squaroku",
-  storageBucket: "squaroku.firebasestorage.app",
-  messagingSenderId: "872810141212",
-  appId: "1:872810141212:web:379f61b4595ef22b6931d9",
-};
+const SITE = "https://squaroku.com";
+const IS_APP = Boolean(window.Capacitor);
 const EMAIL_KEY = "squaroku-signin-email";
+const APP_STATE_KEY = "squaroku-app-signin-state";
 const LINK_PARAMS = ["apiKey", "oobCode", "mode", "lang", "continueUrl", "tenantId"];
 const SAVE_DELAY = 1500;
 const EMAIL_ERRORS = {
@@ -31,7 +29,7 @@ if (new URL(startUrl).searchParams.has("oobCode")) {
   history.replaceState(history.state, "", clean);
 }
 
-if (game && !game.preview && !window.Capacitor) {
+if (game && !game.preview) {
   start().catch((error) => console.warn("Sign-in is unavailable", error));
 }
 
@@ -39,9 +37,12 @@ const escapeHTML = (text) => String(text).replace(/[&<>"']/g, (c) => `&#${c.char
 const GOOGLE_ICON = `<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.6 13.3l7.9 6.2C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.8c4.3-4 6.9-9.9 6.9-17.2z"/><path fill="#FBBC05" d="M10.5 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.2C.9 16.6 0 20.2 0 24s.9 7.4 2.6 10.8l7.9-6.2z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.8c-2.1 1.4-4.8 2.3-8.5 2.3-6.3 0-11.6-4.2-13.5-10l-7.9 6.2C6.6 42.6 14.6 48 24 48z"/></svg>`;
 
 async function start() {
-  const fb = await import("./vendor/firebase.js?v=13.5.0");
-  const app = fb.initializeApp(CONFIG);
-  const auth = fb.getAuth(app);
+  const fb = await import(FIREBASE_SDK);
+  const app = fb.initializeApp(FIREBASE_CONFIG);
+  // The app has no pop-ups, so it skips the pop-up helper that getAuth loads.
+  const auth = IS_APP
+    ? fb.initializeAuth(app, { persistence: [fb.indexedDBLocalPersistence, fb.browserLocalPersistence] })
+    : fb.getAuth(app);
   const db = fb.getFirestore(app);
   const accountBtn = document.querySelector("#accountBtn");
   let user = null;
@@ -117,16 +118,20 @@ async function start() {
     game.openModal(`<h2>Save your progress</h2>
       <p>Sign in to keep your solved Squarokus, stats and streaks, and play on any device.</p>
       <button class="btn account-google" id="googleSignInBtn">${GOOGLE_ICON}Continue with Google</button>
-      <p class="account-or">or</p>
+      ${IS_APP ? `<p class="sub">Opens your browser to sign in. <a href="privacy.html">Privacy</a></p>` : `<p class="account-or">or</p>
       <form id="emailSignInForm" class="account-email">
         <label class="visually-hidden" for="signInEmail">Your email</label>
         <input id="signInEmail" type="email" autocomplete="email" required placeholder="Your email" />
         <button class="btn alt" type="submit">EMAIL ME A SIGN-IN LINK</button>
       </form>
-      <p class="sub">No password needed. <a href="privacy.html">Privacy</a></p>
+      <p class="sub">No password needed. <a href="privacy.html">Privacy</a></p>`}
       <button class="btn ghost" id="accountCloseBtn">NOT NOW</button>`, () => {
       document.querySelector("#accountCloseBtn").onclick = close;
       document.querySelector("#googleSignInBtn").onclick = async () => {
+        if (IS_APP) {
+          openBrowserSignIn();
+          return;
+        }
         try {
           await fb.signInWithPopup(auth, new fb.GoogleAuthProvider());
           game.track("sign_in", { method: "google" });
@@ -138,6 +143,7 @@ async function start() {
             ? "Please allow pop-ups for Squaroku, then try again." : "Sign-in didn't work. Please try again.");
         }
       };
+      if (IS_APP) return;
       document.querySelector("#emailSignInForm").onsubmit = async (event) => {
         event.preventDefault();
         const email = document.querySelector("#signInEmail").value.trim();
@@ -159,6 +165,41 @@ async function start() {
         }
       };
     });
+  }
+
+  // A random code that the browser page must send back, so only a sign-in this app asked for is accepted.
+  function openBrowserSignIn() {
+    const bytes = crypto.getRandomValues(new Uint8Array(24));
+    const state = btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    localStorage.setItem(APP_STATE_KEY, state);
+    game.track("app_signin_opened");
+    close();
+    game.toast("Finish signing in in your browser, then come back here.", 4000);
+    // The app opens addresses outside itself in the phone's browser.
+    location.assign(`${SITE}/app-signin.html#state=${state}`);
+  }
+
+  async function finishBrowserSignIn(url) {
+    let link;
+    try {
+      link = new URL(url);
+    } catch (error) {
+      return;
+    }
+    if (link.protocol !== `${APP_SIGNIN_SCHEME}:` || link.hostname !== "signin") return;
+    const state = link.searchParams.get("state") || "";
+    const idToken = link.searchParams.get("id_token") || "";
+    const expected = localStorage.getItem(APP_STATE_KEY);
+    if (!expected || !APP_STATE_PATTERN.test(state) || state !== expected || !idToken) return;
+    localStorage.removeItem(APP_STATE_KEY);
+    try {
+      await fb.signInWithCredential(auth, fb.GoogleAuthProvider.credential(idToken));
+      game.track("sign_in", { method: "google" });
+      game.toast("Signed in. Your progress is saved.", 2500);
+    } catch (error) {
+      console.warn("Could not finish sign-in", error);
+      failed("google", error, "Sign-in didn't work. Please try again.");
+    }
   }
 
   function showAccount() {
@@ -229,7 +270,14 @@ async function start() {
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") sync(); });
   window.addEventListener("online", sync);
 
-  if (fb.isSignInWithEmailLink(auth, startUrl)) {
+  if (IS_APP) {
+    const appPlugin = window.Capacitor.Plugins?.App;
+    if (appPlugin) {
+      appPlugin.addListener("appUrlOpen", (event) => finishBrowserSignIn(event?.url));
+      const launch = await appPlugin.getLaunchUrl().catch(() => null);
+      if (launch?.url) await finishBrowserSignIn(launch.url);
+    }
+  } else if (fb.isSignInWithEmailLink(auth, startUrl)) {
     const email = localStorage.getItem(EMAIL_KEY) || window.prompt("To finish signing in, please enter your email again.");
     if (email) {
       try {

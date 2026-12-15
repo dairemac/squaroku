@@ -1186,8 +1186,6 @@ body.beginner #helpIconBtn.labelled { background: #205da8; color: #fff; }
   padding: 18px 12px 24px;
 }
 .home-welcome { margin: 0; text-align: center; font-size: 24px; }
-.home-level { display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 700; color: #444; }
-.home-level select { min-width: 0; font: inherit; font-weight: 700; color: var(--ink); padding: 6px 8px; border-radius: 8px; border: 2px solid var(--line); background: #fff; }
 .home-tile {
   position: relative;
   display: grid;

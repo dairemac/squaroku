@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "81";
+  const GAME_VERSION = "82";
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
   if (pageScript && new URL(pageScript.src, location.href).searchParams.get("v") !== GAME_VERSION) {
@@ -1858,7 +1858,7 @@
     return isCompleted(MODE, VERSION, today);
   };
 
-  let homeLevel = DIFFICULTY;
+  const homeLevel = DIFFICULTY;
   const CALENDAR_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>`;
   const ACCOUNT_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a5 5 0 0 1 0-10 6 6 0 0 1 11.3 1.5A4.3 4.3 0 0 1 17.5 18Z"/><path d="M12 15.5v-5M9.8 12.6 12 10.4l2.2 2.2"/></svg>`;
   const PIECES_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4z"/><path d="M13 13h7v7h-7z" stroke-dasharray="2.5 2"/></svg>`;
@@ -1919,11 +1919,8 @@
     const daily = todayDailyNo();
     const solved = todaySolved();
     const next = findUncompleted(MODE, 1);
-    const levels = Object.entries(DIFFICULTIES).map(([level, options]) =>
-      `<option value="${level}"${level === homeLevel ? " selected" : ""}>${options.label}</option>`).join("");
     $("#home").innerHTML = `
       <h2 class="home-welcome">${greeting(played ? "Welcome back" : "Welcome")}</h2>
-      <label class="home-level"><span>Level</span><select id="homeLevel">${levels}</select></label>
       <button class="home-tile daily" id="homeDailyBtn">${CALENDAR_ICON}
         <span><span class="tile-title">Today's Squaroku</span>
         ${solved ? `${SOLVED_PILL}<span class="tile-sub">New one tomorrow</span>` : `<span class="tile-sub">🌍 Same puzzle for everyone</span>`}</span>
@@ -1940,18 +1937,6 @@
       <button class="home-signin" id="homeSignInBtn">${ACCOUNT_ICON}Save your progress on any device</button>`;
     const action = (name) => trackEvent("home_action", { action: name, difficulty: homeLevel });
     $("#homeSignInBtn").onclick = () => window.squarokuCloud?.open();
-    $("#homeLevel").onchange = () => {
-      const level = $("#homeLevel").value;
-      if (!Object.hasOwn(DIFFICULTIES, level)) return;
-      homeLevel = level;
-      try {
-        localStorage.setItem(DIFFICULTY_KEY, level);
-      } catch (error) {
-        console.warn("Could not save difficulty preference", error);
-      }
-      action("level");
-      renderHome();
-    };
     $("#homeDailyBtn").onclick = () => { action("daily"); changeGame(MODE, DAILY_OFFSET + daily, true, homeLevel); };
     $("#homeNextBtn").onclick = () => { action("next"); changeGame(MODE, next, true, homeLevel); };
     const beginnerBtn = $("#homeBeginnerBtn");

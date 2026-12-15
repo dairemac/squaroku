@@ -4,5 +4,6 @@ export { initializeApp } from "firebase/app";
 export {
   getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, sendSignInLinkToEmail,
   isSignInWithEmailLink, signInWithEmailLink, signOut, deleteUser,
+  initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, signInWithCredential,
 } from "firebase/auth";
 export { getFirestore, doc, runTransaction, deleteDoc, serverTimestamp } from "firebase/firestore/lite";
