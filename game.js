@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "80";
+  const GAME_VERSION = "81";
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
   if (pageScript && new URL(pageScript.src, location.href).searchParams.get("v") !== GAME_VERSION) {
@@ -1400,15 +1400,6 @@
       modal.removeAttribute("tabindex");
       $("#menuBtn").focus();
     }
-    if (helpOpen) {
-      helpOpen = false;
-      $("#app").inert = false;
-      modal.removeAttribute("role");
-      modal.removeAttribute("aria-modal");
-      modal.removeAttribute("aria-labelledby");
-      helpFocus?.focus();
-      helpFocus = null;
-    }
     if (guideOpen) {
       guideOpen = false;
       clearTimeout(guideScrollTimer);
@@ -1505,42 +1496,8 @@
     if (e.target === overlay) closeModal();
   });
 
-  const exampleColors = PUZZLE.palettes.normal.map((colour) => colour.bg);
-  const exampleBoard = [5,6,6,2,2,2, 5,5,6,6,7,2, 5,8,8,8,7,7,
-    3,8,4,4,1,7, 3,4,4,1,1,1, 3,3,0,0,0,0]
-    .map((i) => `<i style="background:${exampleColors[i]}"></i>`).join("");
-  const rulesHTML = `
-    <p>Fit all <b>9 pieces</b> into the square. Every Squaroku has <b>exactly one correct answer</b>.</p>
-    <p>Choose a difficulty above the board before you start. Easier levels have more starting dots.</p>
-    <p>Tap <b>?</b> at the top for a picture guide.</p>
-    <div class="example-board" role="img" aria-label="Illustration of a filled six by six board">${exampleBoard}</div>
-    <ul>
-      <li><b>Drag</b> pieces onto the board. <b>Tap</b> to rotate ↻ or <b>double-tap</b> to rotate ↺.</li>
-      <li>Cover each clue dot <span class="clue-swatch"></span> with the matching coloured piece. An outlined circle means it matches; a red ✕ means the colour is wrong.</li>
-      <li>A piece can cover its dot and still be in the wrong place. If other pieces won't fit, move it.</li>
-      <li>Stuck? Tap <b>Hint</b> to add a clue dot. The button then shows how many you have added; tap it again to add another. Enough added dots move you to an easier level. You can have up to ${MAX_DOTS} dots in total.</li>
-      <li>In Beginner, <b>Hint</b> shows where a piece belongs; tap it again to place the piece.</li>
-      <li><span class="dead-swatch"></span> Stripes mark gaps that can't be filled. Move pieces to fix them.</li>
-      <li><b>Start over</b> clears the board and added dots, and lets you change the difficulty.</li>
-      <li>Colour-blind colours and symbols are available in the menu.</li>
-    </ul>`;
-
-  let helpOpen = false;
-  let helpFocus = null;
   let resultsOpen = false;
   let statsView = null;
-  function showHelp() {
-    helpOpen = true;
-    helpFocus = document.activeElement;
-    $("#app").inert = true;
-    modal.setAttribute("role", "dialog");
-    modal.setAttribute("aria-modal", "true");
-    modal.setAttribute("aria-labelledby", "helpTitle");
-    openModal(`<h2 id="helpTitle">How to play</h2>${rulesHTML}<button class="btn alt" id="okBtn">GOT IT</button>`, () => {
-      $("#okBtn").onclick = closeModal;
-      $("#okBtn").focus();
-    });
-  }
 
   // ---------- picture guide ----------
   // Each step is a small 4×4 scene animated by CSS ("Picture guide" in style.css). Pieces and
@@ -2057,7 +2014,7 @@
       setGuideStep(guideStep + (e.key === "ArrowRight" ? 1 : -1), true);
       return;
     }
-    if (e.key === "Escape" && (pausedAt !== null || helpOpen || resultsOpen || guideOpen)) {
+    if (e.key === "Escape" && (pausedAt !== null || resultsOpen || guideOpen)) {
       closeModal();
       return;
     }
@@ -2083,7 +2040,7 @@
     if (state === "running" && !window.confirm("Leave this game? Your progress will be lost.")) return;
     location.href = new URL("privacy.html", location.href).href;
   };
-  helpBtn.onclick = () => { setMenuOpen(false); showHelp(); };
+  helpBtn.onclick = () => { setMenuOpen(false); showGuide(); };
   helpIconBtn.onclick = showGuide;
   hintBtn.onclick = DIFFICULTY === "beginner" ? showMe : addDot;
   startOverBtn.onclick = startOver;
