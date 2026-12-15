@@ -210,10 +210,10 @@ h1 {
   transform: scale(1.25);
   box-shadow: 0 0 0 2px #fff, 0 0 0 3px #8f1b25, 0 1px 3px rgba(0, 0, 0, 0.3);
 }
-.clue.shimmer { animation: clue-shimmer 0.5s ease-in-out; }
+/* A newly added dot blinks four times over 2 seconds. */
+.clue.shimmer { animation: clue-shimmer 0.5s ease-in-out 4; }
 @keyframes clue-shimmer {
-  25%, 75% { filter: brightness(1.7); transform: scale(1.3); }
-  50% { filter: brightness(1); transform: scale(1); }
+  50% { filter: brightness(1.7); transform: scale(1.35); opacity: 0.35; }
 }
 @media (prefers-reduced-motion: reduce) {
   .clue.shimmer { animation: none; }
@@ -248,7 +248,7 @@ h1 {
   position: relative;
   flex-shrink: 0;
   width: 92px;
-  height: 44px;
+  height: 34px;
 }
 .difficulty-display {
   display: flex;
@@ -308,6 +308,7 @@ h1 {
   #puzzleNav .puzzle-label { position: relative; }
   #puzzleStatus { position: absolute; top: -9px; right: 0; margin: 0; }
   #tools #startOverBtn { width: 52px; white-space: normal; line-height: 1.1; }
+  #startOverBtn .ti { display: none; }
   #tools #hintBtn { min-width: 0; padding: 0 8px; }
   #difficultyWrap { width: 64px; }
 }
@@ -384,10 +385,10 @@ h1 {
   align-items: center;
   justify-content: center;
   min-width: 80px;
-  height: 44px;
+  height: 34px;
   padding: 0 12px;
   border: 2px solid transparent;
-  border-radius: 22px;
+  border-radius: 17px;
   color: #fff;
   font-size: 13px;
   font-weight: 800;
@@ -396,18 +397,10 @@ h1 {
   cursor: pointer;
   transition: transform 0.08s, box-shadow 0.08s, opacity 0.2s;
 }
-/* Hint keeps its word; a lightbulb marks it as help, and the added-dot count sits in a corner badge. */
-#hintBtn { position: relative; gap: 4px; }
-#hintBtn .ti {
-  flex: none;
-  width: 16px;
-  height: 16px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2.4;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
+/* Each tool keeps its word with a colour emoji beside it (💡 as in How to play); the added-dot count sits in a corner badge. */
+#hintBtn { position: relative; }
+#tools .tool-btn { gap: 4px; }
+.tool-btn .ti { flex: none; font-size: 15px; line-height: 1; }
 #hintBtn { background: #205da8; border-color: #194d8b; box-shadow: 0 2px 0 #194d8b; }
 #startOverBtn { background: #b52c35; border-color: #98232b; box-shadow: 0 2px 0 #98232b; }
 #dotCount { display: none; }

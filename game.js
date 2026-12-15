@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "76";
+  const GAME_VERSION = "77";
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
   if (pageScript && new URL(pageScript.src, location.href).searchParams.get("v") !== GAME_VERSION) {
@@ -815,7 +815,7 @@
     const best = Math.min(...cands.map((i) => dotsFor(ANSWER.owner[i])));
     const cl = makeClue(cands.find((i) => dotsFor(ANSWER.owner[i]) === best));
     cl.el.classList.add("shimmer");
-    setTimeout(() => cl.el.classList.remove("shimmer"), 500);
+    setTimeout(() => cl.el.classList.remove("shimmer"), 2000);
     const levelBefore = currentLevel();
     CLUES.push(cl);
     positionClue(cl);

@@ -1187,7 +1187,7 @@ test("a stuck new player is told once that a piece on its dot can still be in th
   assert.doesNotMatch(correct.document.querySelector("#toast").textContent || "", tip);
 });
 
-test("only newly added dots shimmer briefly", () => {
+test("only newly added dots blink, for 2 seconds", () => {
   const { game, click, runTimeout } = startGame("?v=3&p=1");
   assert.ok(game.CLUES.every((cl) => !cl.el.classList.contains("shimmer")));
   const initial = game.CLUES.length;
@@ -1196,7 +1196,7 @@ test("only newly added dots shimmer briefly", () => {
   const added = game.CLUES[initial];
   assert.equal(added.el.classList.contains("shimmer"), true);
   assert.ok(game.CLUES.slice(0, initial).every((cl) => !cl.el.classList.contains("shimmer")));
-  runTimeout(500);
+  runTimeout(2000);
   assert.equal(added.el.classList.contains("shimmer"), false);
 });
 
