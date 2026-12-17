@@ -123,7 +123,7 @@ async function start() {
   };
 
   function showSignIn() {
-    game.openModal(`<h2>Save your progress</h2>
+    game.openModal(`<h2>Sign in</h2>
       <p>Sign in to keep your solved Squarokus, stats and streaks, and play on any device.</p>
       <button class="btn account-google" id="googleSignInBtn">${GOOGLE_ICON}Continue with Google</button>
       ${IS_APP ? `<p class="sub">Opens your browser to sign in. <a href="privacy.html">Privacy</a></p>` : `<p class="account-or">or</p>
@@ -306,12 +306,11 @@ async function start() {
       <p>Signed in as <b>${escapeHTML(user.email || user.displayName || "you")}</b></p>
       <p class="sub">${status}</p>
       <button class="btn" id="accountCloseBtn">DONE</button>
-      <button class="btn ghost" id="signOutBtn">SIGN OUT</button>
-      <p><button class="account-delete" id="deleteAccountBtn">Delete account</button></p>`, () => {
+      <p class="account-links"><button class="account-signout" id="signOutBtn">Sign out</button> · <button class="account-delete" id="deleteAccountBtn">Delete account</button></p>`, () => {
       document.querySelector("#accountCloseBtn").onclick = close;
       document.querySelector("#signOutBtn").onclick = async () => {
-        await fb.signOut(auth);
         game.track("sign_out");
+        await fb.signOut(auth);
         close();
         game.toast("Signed out. Your progress stays on this device.", 2500);
       };
@@ -348,6 +347,7 @@ async function start() {
 
   fb.onAuthStateChanged(auth, (next) => {
     user = next;
+    game.setAccount(user?.uid || "");
     document.body.classList.toggle("cloud-in", Boolean(user));
     document.body.classList.toggle("cloud-out", !user);
     accountBtn.querySelector(".label").textContent = user ? "Account" : "Sign in";

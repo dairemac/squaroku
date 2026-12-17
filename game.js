@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "85";
+  const GAME_VERSION = "86";
   const IS_APP = Boolean(window.Capacitor);
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
@@ -1083,13 +1083,29 @@
 
   // Every event says which kind of puzzle and app it came from; puzzle numbers help find hard puzzles.
   const PLATFORM = IS_APP ? "android-app" : "web";
+  // Analytics knows whether the player is signed in (remembered from the last visit until sign-in loads),
+  // and the account's random Firebase ID (never the email) so one person counts once across devices.
+  const SIGNED_IN_KEY = "squaroku-signed-in";
+  let accountId = "";
+  let signedIn = (() => { try { return localStorage.getItem(SIGNED_IN_KEY) === "1"; } catch (error) { return false; } })();
+  let sentIdentity = null;
+  function setAccount(uid) {
+    accountId = uid ? String(uid) : "";
+    signedIn = Boolean(uid);
+    try { localStorage.setItem(SIGNED_IN_KEY, signedIn ? "1" : "0"); } catch (error) {}
+  }
   function trackEvent(name, parameters = {}) {
     if (PREVIEW || typeof window.gtag !== "function") return;
     try {
+      const identity = `${signedIn}:${accountId}`;
+      if (identity !== sentIdentity) {
+        window.gtag("set", { user_id: accountId || null, user_properties: { signed_in: signedIn ? "yes" : "no" } });
+        sentIdentity = identity;
+      }
       const context = IS_HOME ? { platform: PLATFORM } : {
         puzzle_type: IS_DAILY ? "daily" : "numbered", puzzle_no: IS_DAILY ? DAILY_NO : PUZZLE_NO, platform: PLATFORM,
       };
-      window.gtag("event", name, { ...context, ...parameters });
+      window.gtag("event", name, { ...context, signed_in: signedIn ? "yes" : "no", ...parameters });
     } catch (error) {
       console.warn("Could not send analytics event", error);
     }
@@ -1100,7 +1116,7 @@
     updateControls();
     if (attemptId) return; // after Start over
     attemptStartedAt = performance.now();
-    trackEvent("puzzle_started", { difficulty: DIFFICULTY });
+    trackEvent("puzzle_started", { difficulty: DIFFICULTY, replay: solvedBefore() });
     const history = loadAttempts();
     if (!history) return;
     const storedCompleted = loadCompleted();
@@ -1118,6 +1134,15 @@
     attemptId = Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(16)).join("-");
     history.push({ id: attemptId, puzzle: key, dots: null, startDots: BASE_CLUES });
     saveAttempts(history);
+  }
+
+  // "yes" when this puzzle was already solved on this device, so first tries and first solves can be counted apart from replays.
+  function solvedBefore() {
+    try {
+      return JSON.parse(localStorage.getItem(COMPLETED_KEY) || "{}")?.[completionKey(MODE, VERSION, PUZZLE_NO)] ? "yes" : "no";
+    } catch (error) {
+      return "no";
+    }
   }
 
   function attemptSeconds() {
@@ -1139,7 +1164,7 @@
     stopGame();
     state = "won";
     trackEvent("puzzle_completed", { added_dots: hints, difficulty: DIFFICULTY, show_me_hints: showMeHints,
-      level: currentLevel(), duration_s: attemptSeconds() });
+      level: currentLevel(), duration_s: attemptSeconds(), replay: solvedBefore() });
     toolsEl.hidden = true;
     timerWrap.classList.add("finished");
     helpIconBtn.classList.remove("attention");
@@ -1939,7 +1964,7 @@
       </button>
       ${statsPanelHTML("next", "homeStatsBtn", counts)}
       ${homeLevel === "beginner" ? "" : `<button class="home-beginner" id="homeBeginnerBtn">🌱 New to Squaroku? <b>Try Beginner</b></button>`}
-      <button class="home-signin" id="homeSignInBtn">${ACCOUNT_ICON}Save your progress on any device</button>`;
+      <button class="home-signin" id="homeSignInBtn">${ACCOUNT_ICON}Sign in</button>`;
     const action = (name) => trackEvent("home_action", { action: name, difficulty: homeLevel });
     $("#homeSignInBtn").onclick = () => window.squarokuCloud?.open();
     $("#homeDailyBtn").onclick = () => { action("daily"); changeGame(MODE, DAILY_OFFSET + daily, true, homeLevel); };
@@ -2109,7 +2134,7 @@
   helpIconBtn.classList.toggle("attention", !guideSeen && (beginnerPlay || Object.keys(completed).length === 0));
 
   // What the optional sign-in (cloud.js) needs from the game.
-  window.squarokuGame = { openModal, closeModal, toast, track: trackEvent, closeMenu: () => setMenuOpen(false), setPlayerName, preview: PREVIEW };
+  window.squarokuGame = { openModal, closeModal, toast, track: trackEvent, closeMenu: () => setMenuOpen(false), setPlayerName, setAccount, preview: PREVIEW };
 
   // Test hook (used by automated tests; harmless in production).
   window.__squaroku = { get state() { return state; }, pieces, get occ() { return occ; }, get layout() { return L; }, ANSWER, CLUES, TARGET, refresh, boardCells };
