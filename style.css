@@ -1161,8 +1161,9 @@ body.beginner #helpIconBtn.labelled { background: #205da8; color: #fff; }
   font-weight: 700;
   cursor: pointer;
 }
-
-#feedbackText, .account-email input {
+/* "No thanks" is a quieter text button; OK is the filled one. */
+#consentNo { min-width: 0; padding: 0 10px; border-color: transparent; color: #5f6368; font-weight: 600; text-decoration: underline; }
+#consentOk { background: var(--ink); color: #fff; }, .account-email input {
   display: block;
   width: 100%;
   margin: 8px 0 12px;
@@ -1304,7 +1305,10 @@ body.cloud-out .home-signin { display: flex; }
 .modal .account-or { margin: 10px 0 2px; color: var(--muted); font-size: 14px; }
 .account-email .btn { width: 100%; margin: 0 0 6px; padding: 12px 16px; font-size: 15px; }
 .account-email input { margin-bottom: 8px; padding: 12px; }
-.account-delete { border: none; background: none; padding: 6px; font: inherit; font-size: 14px; color: #b3261e; text-decoration: underline; cursor: pointer; }
+/* Sign out and Delete account are quiet text links under DONE. */
+.account-links { margin: 14px 0 0; color: #8a8f96; font-size: 14px; }
+.account-signout, .account-delete { border: none; background: none; padding: 6px; font: inherit; font-size: 14px; color: #5f6368; text-decoration: underline; cursor: pointer; }
+.account-delete { color: #b3261e; }
 
 .tick { display: inline-block; flex: none; width: 1em; height: 1em; }
 .tick circle, .home-tile .tick circle { fill: #3a8f3f; stroke: none; }

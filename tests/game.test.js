@@ -511,7 +511,7 @@ test("playing the same puzzle at another level is not a second distinct puzzle",
   const events = [];
   for (const search of ["?difficulty=easy#1", "?difficulty=hard#1", "?difficulty=hard#2"]) {
     const session = startGame(search, store);
-    session.window.gtag = (...args) => events.push(args[1]);
+    session.window.gtag = (...args) => args[0] === "event" && events.push(args[1]);
     session.tap(session.game.pieces[0]);
   }
   assert.deepEqual(events, ["puzzle_started", "puzzle_started", "puzzle_started", "second_puzzle_started"]);
@@ -569,7 +569,7 @@ test("first-run preview isolates progress, persists across puzzles, and restarts
   assert.equal(preview.document.querySelector("#puzzleStatus").hidden, true);
   assert.equal(preview.document.querySelector("#cbBtn").attributes["aria-pressed"], "true");
   const events = [];
-  preview.window.gtag = (...args) => events.push(args);
+  preview.window.gtag = (...args) => args[0] === "event" && events.push(args);
   solveGame(preview);
   assert.deepEqual(events, []);
   await preview.click("#sharePuzzleBtn");
@@ -610,7 +610,7 @@ test("analytics records attempts, solves and the first second distinct puzzle", 
   const events = [];
   const startTracked = (number) => {
     const session = startGame(`#${number}`, store);
-    session.window.gtag = (...args) => events.push(JSON.parse(JSON.stringify(args)));
+    session.window.gtag = (...args) => args[0] === "event" && events.push(JSON.parse(JSON.stringify(args)));
     return session;
   };
   const first = startTracked(7);
@@ -619,25 +619,25 @@ test("analytics records attempts, solves and the first second distinct puzzle", 
   first.click("#hintBtn");
   first.advanceTime(65000);
   solveGame(first);
-  const context = (number) => ({ puzzle_type: "numbered", puzzle_no: number, platform: "web" });
+  const context = (number) => ({ puzzle_type: "numbered", puzzle_no: number, platform: "web", signed_in: "no" });
   assert.deepEqual(events, [
-    ["event", "puzzle_started", { ...context(7), difficulty: "easy" }],
+    ["event", "puzzle_started", { ...context(7), difficulty: "easy", replay: "no" }],
     ["event", "dot_added", { ...context(7), difficulty: "easy", added_dots: 1, level: "easy" }],
     ["event", "dot_added", { ...context(7), difficulty: "easy", added_dots: 2, level: "easy" }],
-    ["event", "puzzle_completed", { ...context(7), added_dots: 2, difficulty: "easy", show_me_hints: 0, level: "easy", duration_s: 65 }],
+    ["event", "puzzle_completed", { ...context(7), added_dots: 2, difficulty: "easy", show_me_hints: 0, level: "easy", duration_s: 65, replay: "no" }],
   ]);
   const replay = startTracked(7);
   replay.click("#playAgainBtn");
   solveGame(replay);
   assert.deepEqual(events.slice(4), [
     ["event", "play_again", { ...context(7), from: "solved" }],
-    ["event", "puzzle_started", { ...context(7), difficulty: "easy" }],
-    ["event", "puzzle_completed", { ...context(7), added_dots: 0, difficulty: "easy", show_me_hints: 0, level: "easy", duration_s: 0 }],
+    ["event", "puzzle_started", { ...context(7), difficulty: "easy", replay: "yes" }],
+    ["event", "puzzle_completed", { ...context(7), added_dots: 0, difficulty: "easy", show_me_hints: 0, level: "easy", duration_s: 0, replay: "yes" }],
   ]);
   const second = startTracked(2);
   second.tap(second.game.pieces[0]);
   assert.deepEqual(events.slice(7), [
-    ["event", "puzzle_started", { ...context(2), difficulty: "easy" }],
+    ["event", "puzzle_started", { ...context(2), difficulty: "easy", replay: "no" }],
     ["event", "second_puzzle_started", context(2)],
   ]);
   startTracked(3).click("#hintBtn");
@@ -648,7 +648,7 @@ test("second puzzle analytics uses saved completion history and works without an
   const store = new Map([["squaroku-completed-puzzles-v1", JSON.stringify({ "classic:3:8": true })]]);
   const second = startGame("#3", store);
   const events = [];
-  second.window.gtag = (...args) => events.push(args[1]);
+  second.window.gtag = (...args) => args[0] === "event" && events.push(args[1]);
   second.click("#hintBtn");
   assert.deepEqual(events, ["puzzle_started", "second_puzzle_started", "dot_added"]);
   const next = startGame("#4", store);
@@ -1075,7 +1075,7 @@ test("the ? button opens a six-step picture guide before and during play", () =>
   const session = startGame("#1", store);
   const { game, document, click, move, press } = session;
   const events = [];
-  session.window.gtag = (_type, name, parameters) => { if (name.startsWith("guide_")) events.push([name, { ...parameters }]); };
+  session.window.gtag = (type, name, parameters) => { if (type === "event" && name.startsWith("guide_")) events.push([name, { ...parameters }]); };
   const overlay = document.querySelector("#overlay");
   const activeSteps = () => [0, 1, 2, 3, 4, 5].filter((k) => document.querySelector(`#guideSlide${k}`).classList.contains("active"));
   assert.equal(document.querySelector("#helpIconBtn").classList.contains("attention"), true);
@@ -1114,7 +1114,7 @@ test("the ? button opens a six-step picture guide before and during play", () =>
   assert.equal(overlay.classList.contains("show"), false);
   assert.equal(overlay.classList.contains("guide-screen"), false);
   assert.equal(document.querySelector("#app").inert, false);
-  const context = { puzzle_type: "numbered", puzzle_no: 1, platform: "web", difficulty: "easy" };
+  const context = { puzzle_type: "numbered", puzzle_no: 1, platform: "web", signed_in: "no", difficulty: "easy" };
   assert.deepEqual(events, [["guide_opened", context], ["guide_finished", context]]);
 
   move(game.pieces[1], 0, 0);
@@ -1244,7 +1244,7 @@ test("added dots move the level, and Start over clears the board and dots and un
   const session = startGame("?difficulty=expert#1", store);
   const { game, document, click } = session;
   const events = [];
-  session.window.gtag = (...args) => events.push(args[1]);
+  session.window.gtag = (...args) => args[0] === "event" && events.push(args[1]);
   const startOverBtn = document.querySelector("#startOverBtn");
   const selector = document.querySelector("#difficultySelect");
   const level = () => [document.querySelector("#difficultyLabel").textContent, selector.value, selector.disabled];
@@ -1553,8 +1553,24 @@ test("analytics waits for consent, and abandoning a daily puzzle is recorded", (
   daily.click("#hintBtn");
   daily.advanceTime(30000);
   daily.window.dispatch("pagehide");
-  assert.deepEqual(events.at(-1), ["puzzle_abandoned", { puzzle_type: "daily", puzzle_no: 3, platform: "web",
+  assert.deepEqual(events[0], [{ user_id: null, user_properties: { signed_in: "no" } }]);
+  assert.deepEqual(events.at(-1), ["puzzle_abandoned", { puzzle_type: "daily", puzzle_no: 3, platform: "web", signed_in: "no",
     difficulty: "easy", added_dots: 1, show_me_hints: 0, filled: 0, duration_s: 30 }]);
+  assert.deepEqual(events.find((event) => event[0] === "puzzle_started")[1], { puzzle_type: "daily", puzzle_no: 3, platform: "web",
+    signed_in: "no", difficulty: "easy", replay: "no" });
+
+  // Signed-in players send their random account ID and signed_in, remembered on the next visit until sign-in loads.
+  daily.window.squarokuGame.setAccount("uid123");
+  events.length = 0;
+  daily.window.squarokuGame.track("stats_opened");
+  assert.deepEqual(events, [[{ user_id: "uid123", user_properties: { signed_in: "yes" } }],
+    ["stats_opened", { puzzle_type: "daily", puzzle_no: 3, platform: "web", signed_in: "yes" }]]);
+  assert.equal(store.get("squaroku-signed-in"), "1");
+  const later = startGame("#2", store);
+  const laterEvents = [];
+  later.window.gtag = (...args) => laterEvents.push(JSON.parse(JSON.stringify(args.slice(1))));
+  later.window.squarokuGame.track("stats_opened");
+  assert.equal(laterEvents.at(-1)[1].signed_in, "yes");
 });
 
 test("Send feedback opens an email with the puzzle details, and Privacy opens the privacy page", () => {
@@ -1712,10 +1728,10 @@ test("opening the site shows a home screen with today's puzzle, the next puzzle 
   assert.ok(html.indexOf("homeDailyBtn") < html.indexOf("homeDailyStatsBtn") && html.indexOf("homeDailyStatsBtn") < html.indexOf("homeNextBtn")
     && html.indexOf("homeNextBtn") < html.indexOf('id="homeStatsBtn"'));
   assert.match(html, />Squaroku #1</);
-  home.window.gtag = (...args) => events.push(JSON.parse(JSON.stringify(args.slice(1))));
+  home.window.gtag = (...args) => args[0] === "event" && events.push(JSON.parse(JSON.stringify(args.slice(1))));
   home.click("#homeDailyBtn");
   assert.equal(String(home.location.href), "https://example.test/?difficulty=easy#daily-3");
-  assert.deepEqual(events.at(-1), ["home_action", { platform: "web", action: "daily", difficulty: "easy" }]);
+  assert.deepEqual(events.at(-1), ["home_action", { platform: "web", signed_in: "no", action: "daily", difficulty: "easy" }]);
 
   solveGame(startGame("?difficulty=easy#daily-3", store, { clock }));
   solveGame(startGame("?difficulty=easy#1", store, { clock }));
