@@ -35,7 +35,7 @@ To use these parameters in Google Analytics reports, register each one as an eve
 
 Firebase setup: the web config is in `firebase-config.js`; Authentication has Google and Email link enabled with `squaroku.com` as an authorized domain; paste `firestore.rules` into Firestore Database → Rules and Publish whenever it changes. `vendor/firebase.js` is the Firebase JS SDK bundled with esbuild from `vendor/firebase-entry.mjs` (the rebuild command is at the top of that file), so no third-party script host is needed.
 
-**Feedback:** Send feedback in the menu opens a box for the message; Send email opens the player's email app addressed to feedback@squaroku.com, with the puzzle, level, game version, platform and browser added below the message. There is no server.
+**Feedback:** Send feedback in the menu opens a box for the message; Send email opens the player's email app addressed to squaroku@gmail.com, with the puzzle, level, game version, platform and browser added below the message. There is no server.
 
 Puzzle links include the level and a puzzle-number fragment, for example `https://squaroku.com/?difficulty=easy#10`. Old links without a difficulty open at the player's selected level (Easy by default); old `?p=`, `?v=` and `?mode=` links are converted to the current normal puzzle. Black Squares remains hidden.
 

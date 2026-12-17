@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "86";
+  const GAME_VERSION = "87";
   const IS_APP = Boolean(window.Capacitor);
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
@@ -45,7 +45,7 @@
   const MAX_PUZZLE_NO = DAILY_OFFSET - 1;
   const DAILY_START_DAY = Date.UTC(2026, 11, 14) / 86400000; // Daily #1, as a local calendar day
   const ANALYTICS_CONSENT_KEY = "squaroku-analytics-consent";
-  const FEEDBACK_EMAIL = "feedback@squaroku.com";
+  const FEEDBACK_EMAIL = "squaroku@gmail.com";
   const CURRENT_VERSION = 3;
   const QUERY = new URLSearchParams(location.search);
   const START_PREVIEW = QUERY.get("first-run") === "1";

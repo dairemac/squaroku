@@ -1580,7 +1580,7 @@ test("Send feedback opens an email with the puzzle details, and Privacy opens th
   session.document.querySelector("#feedbackText").value = "  Love it  ";
   session.click("#feedbackSendBtn");
   const mail = new URL(session.location.href);
-  assert.equal(mail.protocol + mail.pathname, "mailto:feedback@squaroku.com");
+  assert.equal(mail.protocol + mail.pathname, "mailto:squaroku@gmail.com");
   assert.equal(mail.searchParams.get("subject"), "Squaroku feedback");
   assert.match(mail.searchParams.get("body"), /^Love it\n\n---\nSquaroku: #4\nLevel: Medium\nGame version: \d+\nPlatform: web\n/);
   const privacy = startGame("#4");
