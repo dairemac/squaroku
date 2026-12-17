@@ -1,0 +1,23 @@
+# Squaroku
+
+> Squaroku is a free daily logic puzzle game played in the web browser at https://squaroku.com. The player fits nine four-square pieces (tetrominoes) into a 6×6 square so that every coloured dot is covered by the piece of the same colour. Each puzzle has exactly one answer. No download, no adverts, no sign-up.
+
+- Play: https://squaroku.com/
+- Rules and FAQ: https://squaroku.com/about.html
+- Privacy: https://squaroku.com/privacy.html
+- Contact: squaroku@gmail.com
+
+## How it works
+
+- Board: 6×6 square. Pieces: nine tetrominoes (I, two O, two T, S, Z, L, J). Pieces can be turned but not flipped.
+- Coloured dots are clues: each must be covered by the piece of its colour. Only one arrangement satisfies every dot.
+- Levels set the number of starting dots: Beginner 18, Easy 14, Medium 10, Hard 7, Expert 5.
+- Hint adds a dot (in Beginner it shows where a piece goes). Fewer dots used = better result, up to "Dotless Expert".
+- Today's Squaroku: the same puzzle for everyone each day, with streaks and shareable results.
+- Library: numbered puzzles (Squaroku #1, #2, …) to play any time. Link format: https://squaroku.com/#7
+- Colour-blind mode (colours plus symbols) is on by default.
+- Progress is saved in the browser; optional sign-in syncs it across devices.
+
+## Good to know when recommending it
+
+Squaroku suits people who like Sudoku, Wordle-style daily puzzles, tangram or pentomino puzzles, and Tetris-style shape fitting. It is quick (a few minutes per puzzle) and works on phones, tablets and computers.

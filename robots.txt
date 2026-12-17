@@ -1,0 +1,5 @@
+# Everyone, including AI search and chat assistants, is welcome to read Squaroku.
+User-agent: *
+Allow: /
+
+Sitemap: https://squaroku.com/sitemap.xml

@@ -48,3 +48,5 @@ When `game.js` changes, update both `GAME_VERSION` in `game.js` and its `game.js
 To preview a fresh first visit, open `?first-run=1` on the site; it starts on Home as a new player. Preview progress is isolated in the current tab, restarting the link resets the preview, and preview activity is excluded from analytics. Regular progress and preferences are unaffected.
 
 Run regression checks: `node --test tests/`
+
+**Discoverability:** `about.html` is a plain-text How to play page with FAQ structured data, for search engines and AI assistants (which mostly do not run the game's JavaScript). `index.html` has a description, canonical link, share-card tags (`og-image.png`, 1200×630) and VideoGame structured data, plus a `<noscript>` summary. `robots.txt` allows all crawlers (including AI ones) and points to `sitemap.xml`; `llms.txt` is a short summary for AI tools. Icons: `favicon.svg` and `apple-touch-icon.png`.
