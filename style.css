@@ -1,9 +1,18 @@
+@font-face {
+  font-family: "Figtree";
+  src: url("fonts/figtree.woff2") format("woff2");
+  font-weight: 300 900;
+  font-display: swap;
+}
+
 :root {
   --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='12' fill='%233a8f3f'/%3E%3Cpath d='M6.6 12.3l3.6 3.6 7.2-7.4' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --bg: #ffffff;
   --ink: #1a1a1b;
   --muted: #787c7e;
   --line: #d3d6da;
+  --bar: #f4f6f8;
+  --bar-line: #e2e5e9;
   --empty: #eef0f2;
   --green: #6aaa64;
   --yellow: #c9b458;
@@ -19,12 +28,13 @@ html, body {
   height: 100%;
   background: var(--bg);
   color: var(--ink);
-  font-family: "Helvetica Neue", Arial, system-ui, sans-serif;
+  font-family: "Figtree", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
   overscroll-behavior: none;
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
 }
+button, select, input, textarea { font-family: inherit; }
 
 #app {
   display: flex;
@@ -32,6 +42,7 @@ html, body {
   align-items: center;
   height: 100%;
   padding: env(safe-area-inset-top) 8px env(safe-area-inset-bottom);
+  overflow-x: clip; /* the header's shading runs edge to edge */
 }
 
 header {
@@ -42,8 +53,21 @@ header {
   grid-template-columns: auto 1fr auto; /* the title sits midway between ☰ and How to play */
   column-gap: 8px;
   align-items: center;
-  border-bottom: 1px solid var(--line);
   flex-shrink: 0;
+  position: relative;
+  z-index: 11; /* keeps the ☰ menu above the board */
+}
+/* A soft grey bar behind the header, full width and up under any notch. */
+header::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: calc(-1 * env(safe-area-inset-top));
+  bottom: 0;
+  left: -100vmax;
+  right: -100vmax;
+  background: var(--bar);
+  border-bottom: 1px solid var(--bar-line);
 }
 
 h1 {
@@ -52,15 +76,19 @@ h1 {
   white-space: nowrap;
   font-size: 28px;
   font-weight: 800;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.02em;
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
 }
+.logo-mark { width: 0.72em; height: 0.72em; flex: none; border-radius: 3px; }
 
 .icon-btn {
   width: 40px;
   height: 40px;
-  border: 2px solid var(--line);
+  border: 1.5px solid #cfd3d8;
   border-radius: 50%;
-  background: none;
+  background: #fff;
   font-size: 18px;
   font-weight: 700;
   color: var(--ink);
@@ -110,6 +138,7 @@ body.beginner #helpIconBtn.labelled { background: #205da8; color: #fff; }
 }
 @media (max-width: 359px) {
   header h1, header.help-labelled h1 { font-size: 18px; letter-spacing: 0.02em; }
+  .logo-mark { display: none; }
   #helpIconBtn.labelled { padding: 0 7px 0 8px; }
   #helpIconBtn.labelled .help-label { font-size: 12px; }
 }
@@ -120,10 +149,10 @@ body.beginner #helpIconBtn.labelled { background: #205da8; color: #fff; }
   z-index: 20;
   min-width: 220px;
   padding: 6px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  border: 1px solid var(--bar-line);
+  border-radius: 12px;
   background: #fff;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+  box-shadow: 0 10px 30px rgba(16, 24, 40, 0.16), 0 2px 6px rgba(16, 24, 40, 0.06);
 }
 #gameMenu button {
   display: flex;
@@ -132,7 +161,7 @@ body.beginner #helpIconBtn.labelled { background: #205da8; color: #fff; }
   width: 100%;
   white-space: nowrap;
   border: 0;
-  border-radius: 4px;
+  border-radius: 8px;
   background: none;
   color: var(--ink);
   padding: 10px;
@@ -252,13 +281,14 @@ body.beginner #helpIconBtn.labelled { background: #205da8; color: #fff; }
   gap: 4px;
   width: 100%;
   height: 100%;
-  padding: 0 8px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
+  padding: 0 10px 0 12px;
+  border: 1px solid #cfd3d8;
+  border-radius: 17px;
   background: #fff;
   color: var(--ink);
   font-size: 13px;
   font-weight: 700;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
   pointer-events: none;
 }
 #difficultySelect {
@@ -290,11 +320,11 @@ body.beginner #helpIconBtn.labelled { background: #205da8; color: #fff; }
 @media (max-width: 420px) {
   #timerWrap { gap: 3px; }
   #puzzleNav { gap: 0; font-size: 11px; }
-  #puzzleNav button { width: 22px; }
+  #puzzleNav button { width: 20px; }
   #puzzleStatus { font-size: 0; }
   #puzzleStatus::after { content: ""; display: inline-block; width: 13px; height: 13px; background: var(--tick) center / contain no-repeat; vertical-align: -2px; }
   #difficultyWrap { width: 76px; }
-  .difficulty-display { padding: 0 5px; font-size: 12px; }
+  .difficulty-display { padding: 0 7px 0 9px; font-size: 12px; }
   #timerWrap #tools { gap: 4px; }
   #tools .tool-btn { min-width: 48px; padding: 0 6px; font-size: 12px; }
   #tools #hintBtn { min-width: 64px; }
@@ -518,8 +548,9 @@ body.beginner #helpIconBtn.labelled { background: #205da8; color: #fff; }
 .overlay.show { display: flex; }
 .modal {
   background: #fff;
-  border-radius: 12px;
-  box-shadow: 0 8px 40px rgba(0, 0, 0, 0.2);
+  border-radius: 16px;
+  border: 1px solid var(--bar-line);
+  box-shadow: 0 12px 40px rgba(16, 24, 40, 0.16), 0 2px 6px rgba(16, 24, 40, 0.06);
   padding: 24px 22px;
   max-width: 380px;
   width: 100%;
@@ -528,6 +559,8 @@ body.beginner #helpIconBtn.labelled { background: #205da8; color: #fff; }
   max-height: 90vh;
   overflow: auto;
 }
+/* The window takes focus so screen readers start there; it needs no focus ring. */
+.modal:focus { outline: none; }
 @keyframes rise {
   from { transform: translateY(20px); opacity: 0; }
 }
@@ -570,6 +603,7 @@ body.beginner #helpIconBtn.labelled { background: #205da8; color: #fff; }
   min-height: 100%;
   max-height: 100%;
   border-radius: 0;
+  border: none;
   box-shadow: none;
   padding: max(16px, env(safe-area-inset-top)) 20px max(16px, env(safe-area-inset-bottom));
 }
@@ -1190,7 +1224,7 @@ body.beginner #helpIconBtn.labelled { background: #205da8; color: #fff; }
   margin: 0 auto;
   padding: 18px 12px 24px;
 }
-.home-welcome { margin: 0; text-align: center; font-size: 24px; }
+.home-welcome { margin: 0; text-align: center; font-size: 24px; font-weight: 800; letter-spacing: -0.01em; }
 .home-tile {
   position: relative;
   display: grid;
@@ -1206,7 +1240,7 @@ body.beginner #helpIconBtn.labelled { background: #205da8; color: #fff; }
   text-align: left;
   font: inherit;
   cursor: pointer;
-  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.15);
+  box-shadow: 0 4px 12px rgba(16, 24, 40, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.18);
 }
 .home-tile:active { transform: translateY(1px); }
 .home-tile.daily { background: #c0761a; }
@@ -1236,9 +1270,10 @@ body.beginner #helpIconBtn.labelled { background: #205da8; color: #fff; }
   grid-template-columns: repeat(3, 1fr);
   width: 100%;
   padding: 12px 6px;
-  border: 2px solid var(--line);
+  border: 1.5px solid var(--line);
   border-radius: 16px;
   background: #fff;
+  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.06);
   font: inherit;
   color: var(--ink);
   text-align: center;

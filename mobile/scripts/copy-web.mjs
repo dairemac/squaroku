@@ -10,7 +10,8 @@ const www = join(mobile, "www");
 rmSync(www, { recursive: true, force: true });
 mkdirSync(www);
 for (const file of ["index.html", "privacy.html", "game.js", "puzzle.js", "style.css",
-  "cloud.js", "cloud-merge.js", "firebase-config.js", "vendor/firebase.js", "favicon.svg", "about.html", "og-image.png"]) {
+  "cloud.js", "cloud-merge.js", "firebase-config.js", "vendor/firebase.js", "favicon.svg", "about.html", "og-image.png",
+  "fonts/figtree.woff2", "fonts/OFL.txt"]) {
   cpSync(join(site, file), join(www, file));
 }
 cpSync(join(mobile, "app-shim.js"), join(www, "app-shim.js"));
