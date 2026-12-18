@@ -8,12 +8,12 @@
       if (window.gtag || ["1", "preview"].includes(new URLSearchParams(location.search).get("first-run"))) return;
       const script = document.createElement("script");
       script.async = true;
-      script.src = "https://www.googletagmanager.com/gtag/js?id=G-H4FJWQXLK0";
+      script.src = "https://www.googletagmanager.com/gtag/js?id=G-M9YTNKC6MT";
       document.head.appendChild(script);
       window.dataLayer = window.dataLayer || [];
       window.gtag = function(){window.dataLayer.push(arguments);};
       window.gtag("js", new Date());
-      window.gtag("config", "G-H4FJWQXLK0");
+      window.gtag("config", "G-M9YTNKC6MT");
     };
     try {
       if (localStorage.getItem("squaroku-analytics-consent") === "granted") window.squarokuLoadAnalytics();
