@@ -81,7 +81,7 @@ h1 {
   align-items: center;
   gap: 0.3em;
 }
-.logo-mark { width: 0.72em; height: 0.72em; flex: none; border-radius: 3px; }
+.logo-mark { width: 0.8em; height: 0.8em; flex: none; }
 
 .icon-btn {
   width: 40px;
