@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "87";
+  const GAME_VERSION = "88";
   const IS_APP = Boolean(window.Capacitor);
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
@@ -1400,19 +1400,23 @@
         <div class="band-rows">${rows.join("")}</div>
         <span class="band-name" aria-hidden="true">${DIFFICULTIES[level].label}</span>
       </div>`).join("");
-    return `<div class="stats">
+    return `<div class="stats stats-card">
         <div><b>${attempts.length}</b><span>Played</span></div>
         <div><b>${attempts.length ? Math.round(wins / attempts.length * 100) : 0}%</b><span>Win %</span></div>
         <div title="Daily Squarokus solved on their day, in a row"><b>${streak}</b><span>Daily streak</span></div>
         <div title="Longest run of daily Squarokus solved on their day"><b>${maxStreak}</b><span>Max streak</span></div>
       </div>
-      <h3>Total dots per solve</h3>
-      <div class="distribution" role="list" aria-label="Solves by total dots, coloured by level">${chart}</div>`;
+      <section class="stats-card chart-card">
+        <h3>Total dots per solve</h3>
+        <p class="chart-sub">Starting dots plus hints. Fewer dots is harder.</p>
+        ${wins ? "" : `<p class="chart-empty">Solve a Squaroku to start your chart.</p>`}
+        <div class="distribution" role="list" aria-label="Solves by total dots, coloured by level">${chart}</div>
+      </section>`;
   }
 
   // ---------- modals ----------
   function openModal(html, onBind) {
-    overlay.classList.remove("results-screen", "guide-screen");
+    overlay.classList.remove("results-screen", "guide-screen", "stats-screen");
     modal.innerHTML = html;
     overlay.classList.add("show");
     onBind && onBind();
@@ -1420,7 +1424,7 @@
   function closeModal() {
     overlay.classList.remove("show");
     if (state === "won") finishedBar.hidden = false;
-    overlay.classList.remove("results-screen", "guide-screen");
+    overlay.classList.remove("results-screen", "guide-screen", "stats-screen");
     statsView = null;
     if (resultsOpen) {
       resultsOpen = false;
@@ -1690,10 +1694,11 @@
   }
 
   function showStats(back) {
-    openModal(`<h2>Statistics</h2><div id="statisticsContent">${statsHTML()}</div><button class="btn alt" id="okBtn">${back ? "BACK" : "CLOSE"}</button>`, () => {
+    openModal(`<h2>Statistics</h2><div id="statisticsContent" class="stats-body">${statsHTML()}</div><button class="btn alt" id="okBtn">${back ? "BACK" : "CLOSE"}</button>`, () => {
       $("#okBtn").onclick = back || closeModal;
     });
     statsView = "stats";
+    overlay.classList.add("stats-screen");
     showFullScreen("Statistics");
   }
 
