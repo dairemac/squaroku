@@ -402,7 +402,7 @@ test("difficulty selection is accessible, locks during play until Start over, re
   assert.equal(homeNext("", store), "https://example.test/?difficulty=hard#1");
   const linked = startGame("?difficulty=medium#3", store);
   await linked.click("#sharePuzzleBtn");
-  assert.equal(linked.getShared(), "Squaroku #3 · Medium\nhttps://example.test/?difficulty=medium#3");
+  assert.equal(linked.getShared(), "🧩 Can you solve Squaroku #3 (Medium)?\n👉 https://example.test/?difficulty=medium#3");
   assert.equal(store.get("squaroku-difficulty-v1"), "hard");
   assert.match(startGame("?difficulty=invalid#3").document.body.textContent, /invalid/);
 });
@@ -480,7 +480,7 @@ test("beginner Hint highlights the answer, works during a drag, and records its 
   session.click("#statsBackBtn");
   assert.equal(JSON.parse(store.get("squaroku-attempts-v1"))[0].showMeHints, 2);
   await session.click("#shareBtn");
-  assert.match(session.getShared(), /Beginner ✅ 2 hints/);
+  assert.match(session.getShared(), /^✅ I solved Squaroku #\d+ \(Beginner\)\n💡 2 hints\n/);
 });
 
 test("a puzzle solved at any level is completed at every level, and statistics combine every level", () => {
@@ -576,7 +576,7 @@ test("first-run preview isolates progress, persists across puzzles, and restarts
   solveGame(preview);
   assert.deepEqual(events, []);
   await preview.click("#sharePuzzleBtn");
-  assert.equal(preview.getShared(), "Squaroku #1 · Easy\nhttps://example.test/?difficulty=easy#1");
+  assert.equal(preview.getShared(), "🧩 Can you solve Squaroku #1 (Easy)?\n👉 https://example.test/?difficulty=easy#1");
   preview.runTimeout(900);
   await preview.click("#shareBtn");
   assert.match(preview.getShared(), /https:\/\/example\.test\/\?difficulty=easy#1$/);
@@ -1291,7 +1291,7 @@ test("added dots move the level, and Start over clears the board and dots and un
   assert.match(document.querySelector("#statsPage").innerHTML, /aria-label="6 total dots, Hard: 1 solve"/);
   click("#statsBackBtn");
   await click("#shareBtn");
-  assert.match(session.getShared(), /^Squaroku #1 · Expert → Hard ✅ 1 added dot\n/);
+  assert.match(session.getShared(), /^✅ I solved Squaroku #1 \(Expert → Hard\)\n⭐ Squaroku Pro · 1 added dot\n/);
   click("#difficultyWrap");
   assert.equal(toastText(), "Tap Play again to change the level");
   click("#againBtn");
@@ -1343,7 +1343,7 @@ test("the puzzle can be shared from the menu before it is solved", async () => {
   const session = startGame("?v=3&p=10");
   session.click("#menuBtn");
   await session.click("#sharePuzzleBtn");
-  assert.equal(session.getShared(), "Squaroku #10 · Easy\nhttps://example.test/?difficulty=easy#10");
+  assert.equal(session.getShared(), "🧩 Can you solve Squaroku #10 (Easy)?\n👉 https://example.test/?difficulty=easy#10");
   assert.equal(session.game.state, "ready");
 });
 
@@ -1372,7 +1372,7 @@ test("dot results count every replay while retaining the best result and share a
   assert.match(first.document.querySelector("#statsPage").innerHTML, /distribution-row current"[^>]*16 total dots, Easy: 1 solve"/);
   first.click("#statsBackBtn");
   await first.click("#shareBtn");
-  assert.match(first.getShared(), /Squaroku #1 · Easy ✅ 2 added dots\nSharp Thinker!\nhttps:\/\/example\.test\/\?difficulty=easy#1/);
+  assert.match(first.getShared(), /^✅ I solved Squaroku #1 \(Easy\)\n⭐ Sharp Thinker · 2 added dots\nCan you beat that\? 👉 https:\/\/example\.test\/\?difficulty=easy#1$/);
 
   const replay = startGame("#1", store);
   replay.click("#playAgainBtn");
@@ -1500,7 +1500,7 @@ test("daily puzzles have their own links, label, arrows and share text", async (
   assert.match(result, /Daily Squaroku<\/span>\s*<div><i[^>]*><svg class="tick"[\s\S]*?<\/svg><\/i><b>1<\/b><span>Solved/);
   assert.doesNotMatch(result, /Squarokus</);
   await daily.click("#shareBtn");
-  assert.equal(daily.getShared(), "Squaroku Daily #3 · Easy ✅ 0 added dots\nDotless Expert!\nhttps://example.test/?difficulty=easy#daily-3");
+  assert.equal(daily.getShared(), "✅ I solved Squaroku Daily #3 (Easy)\n⭐ Dotless Expert · no added dots\nCan you beat that? 👉 https://example.test/?difficulty=easy#daily-3");
   daily.click("#nextBtn");
   assert.equal(daily.location.href, "https://example.test/?difficulty=easy#1");
 
@@ -1527,7 +1527,7 @@ test("daily puzzles have their own links, label, arrows and share text", async (
   next.runTimeout(900);
   assert.match(next.document.querySelector("#modal").innerHTML, /🔥<\/i><b>2<\/b><span>Current streak/);
   await next.click("#shareBtn");
-  assert.match(next.getShared(), /Dotless Expert!\n🔥 2-day streak\nhttps:\/\/example\.test\/\?difficulty=easy#daily-4$/);
+  assert.match(next.getShared(), /Dotless Expert · no added dots\n🔥 2-day streak\nCan you beat that\? 👉 https:\/\/example\.test\/\?difficulty=easy#daily-4$/);
 });
 
 test("analytics waits for consent in Europe, and abandoning a daily puzzle is recorded", () => {
@@ -1851,7 +1851,7 @@ test("solve time pauses while hidden, shows on results and Statistics, and is sh
   first.runTimeout(900);
   assert.match(first.document.querySelector("#modal").innerHTML, /⏱<\/span> 1:14<\/p>/);
   await first.click("#shareBtn");
-  assert.match(first.getShared(), /\n⏱ 1:14\n/);
+  assert.match(first.getShared(), / · ⏱ 1:14\n/);
   const saved = JSON.parse(store.get("squaroku-attempts-v1"))[0];
   assert.deepEqual([saved.seconds, saved.countsForTime, saved.clockShown], [74, true, true]);
 

@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "95";
+  const GAME_VERSION = "96";
   const IS_APP = Boolean(window.Capacitor);
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
@@ -1917,15 +1917,18 @@
   }
 
   // The time is shared only when the player had the clock on screen.
-  function timeLine() {
-    return clockShown && solveTime ? `\n⏱ ${clockText(solveTime.seconds)}` : "";
+  function timePart() {
+    return clockShown && solveTime ? ` · ⏱ ${clockText(solveTime.seconds)}` : "";
   }
 
+  const countText = (n, word) => n ? `${n} ${word}${n === 1 ? "" : "s"}` : `no ${word}s`;
+
   function shareText() {
-    if (DIFFICULTY === "beginner") {
-      return `Squaroku ${PUZZLE_NAME} · Beginner ✅ ${showMeHints} hint${showMeHints === 1 ? "" : "s"}${timeLine()}${streakLine()}\n${shareUrl()}`;
-    }
-    return `Squaroku ${PUZZLE_NAME} · ${levelText()} ✅ ${hints} added dot${hints === 1 ? "" : "s"}\n${resultLabel(hints)}!${timeLine()}${streakLine()}\n${shareUrl()}`;
+    const level = DIFFICULTY === "beginner" ? "Beginner" : levelText();
+    const detail = DIFFICULTY === "beginner"
+      ? `💡 ${countText(showMeHints, "hint")}`
+      : `⭐ ${resultLabel(hints)} · ${countText(hints, "added dot")}`;
+    return `✅ I solved Squaroku ${PUZZLE_NAME} (${level})\n${detail}${timePart()}${streakLine()}\nCan you beat that? 👉 ${shareUrl()}`;
   }
 
   function streakLine() {
@@ -2262,7 +2265,7 @@
   $("#sharePuzzleBtn").onclick = () => {
     setMenuOpen(false);
     trackEvent("share", { content: "puzzle" });
-    return shareMessage(`Squaroku ${PUZZLE_NAME} · ${DIFFICULTIES[DIFFICULTY].label}\n${shareUrl()}`, "Copied Squaroku link to clipboard");
+    return shareMessage(`🧩 Can you solve Squaroku ${PUZZLE_NAME} (${DIFFICULTIES[DIFFICULTY].label})?\n👉 ${shareUrl()}`, "Copied Squaroku link to clipboard");
   };
   finishedNextBtn.onclick = nextGame;
   $("#playAgainBtn").onclick = () => {
