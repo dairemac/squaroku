@@ -254,9 +254,21 @@ body.beginner #helpIconBtn.labelled { background: #205da8; color: #fff; }
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 11px;
   overflow: hidden;
 }
+/* Colour-blind symbols: one drawn shape per piece (set as --sym by game.js), scaled to the cell or dot. */
+.pc::before, .clue::before, .gp b::before, .gd-sym::before {
+  content: "";
+  width: min(44%, 22px);
+  aspect-ratio: 1;
+  background: currentColor;
+  -webkit-mask: var(--sym) center / contain no-repeat;
+  mask: var(--sym) center / contain no-repeat;
+}
+.clue::before { width: 56%; }
+.gp b::before { width: 42%; }
+.gd-sym::before { width: 60%; }
+body:not(.cb) :is(.pc, .clue, .gp b, .gd-sym)::before, .clue:is(.ok, .bad)::before { display: none; }
 
 #timerWrap {
   width: 100%;
@@ -834,7 +846,6 @@ div.home-stats { cursor: default; }
   border-radius: 4px;
   background: var(--pc);
   color: var(--pf);
-  font-size: 14px;
 }
 .gd {
   position: absolute;
@@ -851,6 +862,7 @@ div.home-stats { cursor: default; }
   text-align: center;
 }
 .gd span { position: absolute; inset: 0; border-radius: 50%; }
+.gd-sym { display: flex; align-items: center; justify-content: center; }
 .gd-x {
   background: #ad202d;
   color: #fff;
