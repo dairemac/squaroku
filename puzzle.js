@@ -14,7 +14,7 @@ window.SQUAROKU_PUZZLE = {
     { shape: "L", cells: [[0, 0], [1, 0], [2, 0], [2, 1]] },
     { shape: "J", cells: [[0, 1], [1, 1], [2, 1], [2, 0]] },
   ],
-  // One entry per piece, same order. "fg" is the symbol colour used in colour-blind mode.
+  // One entry per piece, same order. In colour-blind mode "sym" names the symbol drawn in "fg" (see SYMBOLS in game.js).
   palettes: {
     // Picked so every pair stays clearly apart, including for colour-blind eyes; each puzzle shuffles them.
     normal: [
@@ -23,11 +23,11 @@ window.SQUAROKU_PUZZLE = {
     ],
     // Colour-blind colours are spread further apart and add symbols, so pairs never rely on colour alone.
     colorblind: [
-      { bg: "#000000", fg: "#fff", sym: "●" }, { bg: "#f97316", fg: "#000", sym: "■" },
-      { bg: "#4b5563", fg: "#fff", sym: "▲" }, { bg: "#92400e", fg: "#fff", sym: "◆" },
-      { bg: "#a78bfa", fg: "#000", sym: "★" }, { bg: "#0d9488", fg: "#fff", sym: "✚" },
-      { bg: "#7e22ce", fg: "#fff", sym: "♥" }, { bg: "#fde047", fg: "#000", sym: "✖" },
-      { bg: "#34d399", fg: "#000", sym: "◐" },
+      { bg: "#000000", fg: "#fff", sym: "circle" }, { bg: "#f97316", fg: "#000", sym: "square" },
+      { bg: "#4b5563", fg: "#fff", sym: "triangle" }, { bg: "#92400e", fg: "#fff", sym: "diamond" },
+      { bg: "#a78bfa", fg: "#000", sym: "star" }, { bg: "#0d9488", fg: "#fff", sym: "plus" },
+      { bg: "#7e22ce", fg: "#fff", sym: "heart" }, { bg: "#fde047", fg: "#000", sym: "cross" },
+      { bg: "#34d399", fg: "#000", sym: "half" },
     ],
   },
 };

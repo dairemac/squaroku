@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "92";
+  const GAME_VERSION = "93";
   const IS_APP = Boolean(window.Capacitor);
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
@@ -567,6 +567,22 @@
     s.top = L.gy + cl.r * L.cell + (L.cell - m) / 2 + "px";
   }
 
+  // Colour-blind symbols are drawn shapes (used as CSS masks) so they look the same on every device and grow with the board.
+  const SYMBOL_SHAPES = {
+    circle: '<circle cx="12" cy="12" r="9.5"/>',
+    square: '<rect x="3.5" y="3.5" width="17" height="17" rx="2"/>',
+    triangle: '<path d="M12 2.8 22.4 20.6H1.6Z" stroke="#000" stroke-width="1.6" stroke-linejoin="round"/>',
+    diamond: '<path d="M12 1.2 22.8 12 12 22.8 1.2 12Z"/>',
+    star: '<path d="M12 2 14.7 9.1 22.3 9.5 16.4 14.2 18.3 21.5 12 17.4 5.7 21.5 7.6 14.2 1.7 9.5 9.3 9.1Z" stroke="#000" stroke-width="1.2" stroke-linejoin="round"/>',
+    plus: '<path d="M9 2.5h6V9h6.5v6H15v6.5H9V15H2.5V9H9Z"/>',
+    heart: '<path d="M12 21.5C6 17.6 1.8 13.9 1.8 8.9A5.4 5.4 0 0 1 12 6.4a5.4 5.4 0 0 1 10.2 2.5c0 5-4.2 8.7-10.2 12.6Z"/>',
+    cross: '<path transform="rotate(45 12 12)" d="M9.2 1.5h5.6v7.7h7.7v5.6h-7.7v7.7H9.2v-7.7H1.5V9.2h7.7Z"/>',
+    half: '<circle cx="12" cy="12" r="8.6" fill="none" stroke="#000" stroke-width="2.8"/><path d="M12 3.4a8.6 8.6 0 0 0 0 17.2Z"/>',
+  };
+  const SYMBOLS = Object.fromEntries(Object.entries(SYMBOL_SHAPES).map(([name, shape]) => [name,
+    `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">${shape}</svg>`)}")`]));
+  const symbolMask = (sym) => SYMBOLS[sym] || "none";
+
   // Ring colour for a matched dot: black on light pieces, white on dark ones.
   function clueOutline(bg) {
     const rgb = bg.slice(1).match(/../g).map((hex) => {
@@ -583,7 +599,8 @@
     cl.el.style.color = fg || "#fff";
     const correct = cl.el.classList.contains("ok");
     if (correct) cl.el.style.setProperty("--clue-outline", clueOutline(bg));
-    cl.el.textContent = cl.el.classList.contains("bad") ? "✕" : correct ? "" : sym || "";
+    cl.el.style.setProperty("--sym", symbolMask(sym));
+    cl.el.textContent = cl.el.classList.contains("bad") ? "✕" : "";
   }
 
   function applyPalette() {
@@ -592,7 +609,7 @@
       p.cellEls.forEach((pc) => {
         pc.style.background = bg;
         pc.style.color = fg || "";
-        pc.textContent = sym || "";
+        pc.style.setProperty("--sym", symbolMask(sym));
       });
     });
     CLUES.forEach(paintClue);
@@ -1571,13 +1588,13 @@
   };
   const guidePiece = (cls, shape, k) => {
     const { bg, fg, sym } = pal(k);
-    return `<div class="gp ${cls}" style="--pc:${bg};--pf:${fg || "#fff"}">${GUIDE_SHAPES[shape]
-      .map(([r, c]) => `<b style="left:${c * 32 + 2}px;top:${r * 32 + 2}px">${sym || ""}</b>`).join("")}</div>`;
+    return `<div class="gp ${cls}" style='--pc:${bg};--pf:${fg || "#fff"};--sym:${symbolMask(sym)}'>${GUIDE_SHAPES[shape]
+      .map(([r, c]) => `<b style="left:${c * 32 + 2}px;top:${r * 32 + 2}px"></b>`).join("")}</div>`;
   };
   const guideDot = (cls, k, r, c) => {
     const { bg, fg, sym } = pal(k);
-    return `<div class="gd ${cls}" style="left:${65 + c * 32}px;top:${27 + r * 32}px;`
-      + `--dc:${bg};--df:${fg || "#fff"};--do:${clueOutline(bg)}"><span class="gd-sym">${sym || ""}</span>`
+    return `<div class="gd ${cls}" style='left:${65 + c * 32}px;top:${27 + r * 32}px;`
+      + `--dc:${bg};--df:${fg || "#fff"};--do:${clueOutline(bg)};--sym:${symbolMask(sym)}'><span class="gd-sym"></span>`
       + `<span class="gd-x">✕</span></div>`;
   };
   const guideBoard = (cls = "", marks = {}) => `<div class="gb ${cls}">${Array.from({ length: 16 },
