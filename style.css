@@ -673,6 +673,30 @@ body.beginner #helpIconBtn.labelled { background: #205da8; color: #fff; }
 .distribution-row.current .dot-axis { text-decoration: underline; }
 .level-name { font-weight: 800; color: var(--band-ink); }
 
+/* Statistics: white cards on a soft grey page, no wider than a phone. */
+.stats-screen, .stats-screen .modal { background: var(--bar); }
+.stats-body { display: flex; flex-direction: column; gap: 14px; max-width: 460px; margin: 4px auto 20px; }
+.stats-card {
+  padding: 14px 12px;
+  border: 1px solid var(--bar-line);
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.06);
+}
+.results-screen .stats.stats-card { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; width: 100%; max-width: none; margin: 0; padding: 14px 4px; }
+.stats.stats-card div { min-width: 0; padding: 0 4px; }
+.stats.stats-card div + div { border-left: 1px solid var(--bar-line); }
+.results-screen .stats.stats-card div b { color: var(--ink); font-size: 30px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.results-screen .stats.stats-card span { margin-top: 2px; font-size: 12px; line-height: 1.2; }
+.chart-card h3, .results-screen .chart-card h3 { margin: 0; font-size: 17px; }
+.chart-sub { margin: 2px 0 10px; color: var(--muted); font-size: 13px; }
+.modal .chart-empty { margin: 0 0 10px; padding: 8px; border-radius: 10px; background: var(--bar); color: #555; font-size: 14px; }
+.chart-card .distribution { width: 100%; margin: 0; }
+.chart-card .dot-band { margin: 3px 0; padding: 3px 0 3px 2px; border-radius: 10px; }
+.chart-card .bar { border-radius: 5px; }
+.chart-card .bar-track { border-radius: 5px; background: rgba(255, 255, 255, 0.55); min-height: 18px; }
+.stats-screen #okBtn { display: block; width: min(100%, 260px); margin: 0 auto; }
+
 #toast {
   position: fixed;
   top: 70px;
