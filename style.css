@@ -354,6 +354,8 @@ body.beginner #helpIconBtn.labelled { background: #205da8; color: #fff; }
   flex: 1;
   width: 100%;
 }
+/* Wide screens show the board beside the pieces (layout() in game.js); the header and puzzle controls widen to match. */
+body.side-play header, body.side-play #timerWrap { max-width: max(720px, var(--play-w)); }
 
 #board {
   position: absolute;
@@ -1384,3 +1386,23 @@ body.cloud-out .home-signin, .home-install { display: flex; }
 .tick { display: inline-block; flex: none; width: 1em; height: 1em; }
 .tick circle, .home-tile .tick circle { fill: #3a8f3f; stroke: none; }
 .tick path, .home-tile .tick path { fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Wide screens: Home's daily and library columns sit side by side. */
+@media (min-width: 880px) and (min-height: 500px) {
+  #home {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-content: start;
+    gap: 14px 24px;
+    max-width: 880px;
+    padding-top: 28px;
+  }
+  body:has(#home:not([hidden])) header { max-width: 880px; }
+  #home > * { grid-column: 1 / -1; }
+  #home .home-welcome { grid-row: 1; margin-bottom: 6px; }
+  #home .home-tile.daily, #home .home-stats.daily { grid-column: 1; }
+  #home .home-tile.next, #home .home-stats.next { grid-column: 2; }
+  #home .home-tile, #home .home-stats + .home-tile { grid-row: 2; margin-top: 0; }
+  #home .home-stats { grid-row: 3; }
+  #home .home-beginner { justify-self: center; width: auto; padding: 10px 28px; margin-top: 8px; }
+}
