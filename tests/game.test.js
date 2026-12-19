@@ -7,7 +7,7 @@ const vm = require("node:vm");
 const PAGE_GAME_VERSION = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8")
   .match(/<script src="game\.js\?v=(\d+)"><\/script>/)[1];
 // Black Squares is hidden in production but its code is kept, so tests enable it unless told otherwise.
-function startGame(search, store = new Map(), { blackSquares = false, firstVisit = false, clock = null, previewStore = new Map(), pageVersion = PAGE_GAME_VERSION, globals = {}, app = false } = {}) {
+function startGame(search, store = new Map(), { blackSquares = false, firstVisit = false, clock = null, previewStore = new Map(), pageVersion = PAGE_GAME_VERSION, globals = {}, app = false, windowProps = {} } = {}) {
   class Element {
     constructor() {
       this.style = { setProperty(name, value) { this[name] = String(value); } };
@@ -64,6 +64,7 @@ function startGame(search, store = new Map(), { blackSquares = false, firstVisit
   window.confirm = () => true;
   window.dispatchEvent = (event) => window.dispatch(event.type, event);
   if (app) window.Capacitor = {};
+  Object.assign(window, windowProps);
   const location = new URL(`https://example.test/${search}`);
   location.replace = (url) => { location.href = String(url); };
   const history = {
@@ -1528,7 +1529,7 @@ test("daily puzzles have their own links, label, arrows and share text", async (
   assert.match(next.getShared(), /Dotless Expert!\n🔥 2-day streak\nhttps:\/\/example\.test\/\?difficulty=easy#daily-4$/);
 });
 
-test("analytics waits for consent, and abandoning a daily puzzle is recorded", () => {
+test("analytics waits for consent in Europe, and abandoning a daily puzzle is recorded", () => {
   const store = new Map();
   const first = startGame("#1", store);
   const banner = first.document.querySelector("#consentBanner");
@@ -1548,6 +1549,11 @@ test("analytics waits for consent, and abandoning a daily puzzle is recorded", (
   assert.equal(store.get("squaroku-analytics-consent"), "granted");
   assert.equal(loads, 1);
   assert.equal(startGame("?first-run=1", new Map()).document.querySelector("#consentBanner").hidden, true);
+  // Outside Europe there is no banner: index.html has already turned analytics on.
+  const abroad = startGame("#1", new Map(), { windowProps: { squarokuAsksConsent: () => false } });
+  assert.equal(abroad.document.querySelector("#consentBanner").hidden, true);
+  assert.equal(startGame("#1", new Map(), { windowProps: { squarokuAsksConsent: () => true } })
+    .document.querySelector("#consentBanner").hidden, false);
 
   const clock = { now: new Date(2026, 11, 16, 12).getTime() };
   const daily = startGame("#daily-3", store, { clock });

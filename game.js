@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "90";
+  const GAME_VERSION = "91";
   const IS_APP = Boolean(window.Capacitor);
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
@@ -1932,7 +1932,8 @@
     });
   }
 
-  // Analytics loads only after the player agrees; the choice can be changed on the privacy page.
+  // In Europe analytics loads only after the player agrees (elsewhere index.html turns it on and there is no banner);
+  // the choice can be changed on the privacy page.
   function setupConsentBanner() {
     const banner = $("#consentBanner");
     let choice = null;
@@ -1941,7 +1942,8 @@
     } catch (error) {
       console.warn("Could not load analytics choice", error);
     }
-    banner.hidden = PREVIEW || choice === "granted" || choice === "denied";
+    const asks = typeof window.squarokuAsksConsent !== "function" || window.squarokuAsksConsent();
+    banner.hidden = PREVIEW || !asks || choice === "granted" || choice === "denied";
     const decide = (value) => {
       try {
         localStorage.setItem(ANALYTICS_CONSENT_KEY, value);

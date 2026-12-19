@@ -3,7 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <script>
-    // Google Analytics loads only after the player taps OK on the analytics banner (never in previews).
+    // Players in Europe (EU, EEA, UK and Switzerland, judged by the device's time zone) are asked before Google Analytics
+    // loads; elsewhere it is on unless they switch it off on the privacy page. Unknown or UTC time zones are asked too.
+    window.squarokuAsksConsent = function () {
+      let zone = "";
+      try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (error) {}
+      return !zone || /^(Europe|Arctic)\/|^Atlantic\/(Reykjavik|Canary|Madeira|Azores|Faroe)$|^Asia\/(Nicosia|Famagusta)$|^Indian\/(Reunion|Mayotte)$|^America\/(Guadeloupe|Martinique|Cayenne|St_Barthelemy|Marigot)$|^(Etc\/)?(UTC|GMT|UCT|Universal|Zulu)/.test(zone);
+    };
+    // Never in previews.
     window.squarokuLoadAnalytics = function () {
       if (window.gtag || ["1", "preview"].includes(new URLSearchParams(location.search).get("first-run"))) return;
       const script = document.createElement("script");
@@ -16,7 +23,8 @@
       window.gtag("config", "G-M9YTNKC6MT");
     };
     try {
-      if (localStorage.getItem("squaroku-analytics-consent") === "granted") window.squarokuLoadAnalytics();
+      const choice = localStorage.getItem("squaroku-analytics-consent");
+      if (choice === "granted" || (choice !== "denied" && !window.squarokuAsksConsent())) window.squarokuLoadAnalytics();
     } catch (error) {}
   </script>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -142,7 +150,7 @@
   <script src="puzzle.js?v=16"></script>
   <!-- Email sign-in links arrive as page parameters that game.js tidies away; cloud.js needs the original. -->
   <script>window.SQUAROKU_START_URL = location.href;</script>
-  <script src="game.js?v=90"></script>
+  <script src="game.js?v=91"></script>
   <script type="module" src="cloud.js?v=5"></script>
 </body>
 </html>
