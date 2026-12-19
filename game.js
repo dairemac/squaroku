@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "93";
+  const GAME_VERSION = "94";
   const IS_APP = Boolean(window.Capacitor);
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
@@ -483,7 +483,7 @@
     const trayGap = 12;
     const SIDE_GAP = 28;
     const pieceCount = pieces.length;
-    // Stacked: the board above the tray (phones). Side by side: the board left of a 3×3 tray (wide screens).
+    // Stacked: the board above the tray (phones). Side by side: a 3×3 tray left of the board (wide screens).
     const fit = (cell, side) => {
       const tcell = Math.floor(cell * 0.48);
       const slot = 4 * tcell + 8;
@@ -521,7 +521,9 @@
     const top = Math.max(0, Math.min(chosen.side ? 24 : Infinity, Math.floor((PH - total) / 3)));
     const trayW = cols * slot + (cols - 1) * gap;
     const trayH = rows * slot + (rows - 1) * gap;
-    const boardLeft = chosen.side ? Math.round((PW - width) / 2) : Math.round((PW - boardOuter) / 2);
+    // Side by side, the tray is on the left so pieces are dragged left to right onto the board.
+    const groupLeft = Math.round((PW - width) / 2);
+    const boardLeft = chosen.side ? groupLeft + trayW + SIDE_GAP : Math.round((PW - boardOuter) / 2);
     document.documentElement.style.setProperty("--cell", cell + "px");
     // The puzzle controls above line up with the game when it is wider than usual.
     document.documentElement.style.setProperty("--play-w", width + "px");
@@ -529,7 +531,7 @@
     boardEl.style.left = boardLeft + "px";
     boardEl.style.top = top + "px";
 
-    const trayLeft = chosen.side ? boardLeft + boardOuter + SIDE_GAP : Math.round((PW - trayW) / 2);
+    const trayLeft = chosen.side ? groupLeft : Math.round((PW - trayW) / 2);
     const trayTop = chosen.side ? top + Math.round((boardOuter - trayH) / 2) : top + boardOuter + trayGap;
     trayEl.style.left = trayLeft + "px";
     trayEl.style.top = trayTop + "px";
