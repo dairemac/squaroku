@@ -182,7 +182,8 @@ body.beginner #helpIconBtn.labelled { background: #205da8; color: #fff; }
   stroke-linejoin: round;
   color: #205da8;
 }
-#cbBtn[aria-pressed="true"] .mi { fill: #dbe8f8; }
+#cbBtn[aria-pressed="true"] .mi, #clockBtn[aria-pressed="true"] .mi { fill: #dbe8f8; }
+#gameMenu [aria-pressed="true"]::after { content: "On"; margin-left: auto; padding: 1px 7px; border-radius: 8px; background: #dbe8f8; color: #205da8; font-size: 11px; font-weight: 800; }
 
 #puzzleNav {
   display: flex;
@@ -207,6 +208,10 @@ body.beginner #helpIconBtn.labelled { background: #205da8; color: #fff; }
   text-overflow: ellipsis;
 }
 #puzzleStatus { flex-shrink: 0; margin-left: 3px; }
+/* The optional clock sits on its own line under the puzzle name. */
+#puzzleNav .puzzle-label:has(#clock:not([hidden])) { flex-wrap: wrap; justify-content: center; }
+#clock { flex-basis: 100%; text-align: center; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; line-height: 1.2; }
+#clock[hidden] { display: none; }
 #puzzleNav button {
   width: 32px;
   height: 44px;
@@ -620,6 +625,8 @@ body.side-play header, body.side-play #timerWrap { max-width: max(720px, var(--p
 .result-body { display: flex; flex-direction: column; gap: 14px; max-width: 430px; margin: 0 auto 22px; }
 .modal .result-title { margin: 0; color: #387431; font-size: clamp(28px, 8vw, 36px); line-height: 1.15; }
 .modal .result-rating { align-self: center; margin: -4px 0 0; padding: 4px 14px; border-radius: 16px; background: #e7f4e5; color: #2f6b2a; font-weight: 800; }
+.modal .result-time { align-self: center; margin: -6px 0 0; color: var(--ink); font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.result-time .new-best { margin-left: 6px; padding: 2px 9px; border-radius: 10px; background: #fff3c4; color: #7a5600; font-size: 13px; }
 .result-tile { cursor: default; }
 .result-tile:active { transform: none; }
 .result-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; max-width: 430px; margin: 0 auto; }
@@ -713,7 +720,13 @@ div.home-stats { cursor: default; }
   background: #fff;
   box-shadow: 0 1px 3px rgba(16, 24, 40, 0.06);
 }
-.chart-card h3 { margin: 0; font-size: 17px; }
+.chart-card h3, .times-card h3 { margin: 0; font-size: 17px; }
+.times-card .chart-sub { margin-bottom: 8px; }
+.times-table { display: grid; gap: 2px; font-variant-numeric: tabular-nums; }
+.times-row { display: grid; grid-template-columns: 1.3fr 1fr 1fr 0.8fr; align-items: center; padding: 6px 8px; border-radius: 8px; font-size: 15px; }
+.times-row:not(.times-head):nth-child(even) { background: var(--bar); }
+.times-head { color: var(--muted); font-size: 12px; font-weight: 700; padding-top: 0; padding-bottom: 2px; }
+.times-row > :first-child { text-align: left; font-weight: 700; }
 .chart-sub { margin: 2px 0 10px; color: var(--muted); font-size: 13px; }
 .chart-empty { margin: 0 0 10px; padding: 8px; border-radius: 10px; background: var(--bar); color: #555; font-size: 14px; }
 .chart-card .distribution { width: 100%; margin: 0; }

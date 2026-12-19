@@ -127,6 +127,7 @@ function startGame(search, store = new Map(), { blackSquares = false, firstVisit
   return {
     game: window.__squaroku, window, document, location, localStorage, click, move, tap,
     press: (key) => (documentListeners.keydown || []).forEach((fn) => fn({ key, preventDefault() {} })),
+    fire: (type) => (documentListeners[type] || []).forEach((fn) => fn({})),
     advanceTime: (ms) => { now += ms; if (frame) { const fn = frame; frame = null; fn(); } },
     runTimeout: (delay) => timeouts.find((timer) => timer.delay === delay).fn(),
     getShared: () => shared,
@@ -1826,4 +1827,53 @@ test("Add to Home Screen shows steps for the player's phone, and is hidden in th
   assert.equal(events.at(-1).platform, "home-screen");
 
   assert.equal(startGame("", new Map(), { app: true }).document.querySelector("#installBtn").hidden, true);
+});
+
+test("solve time pauses while hidden, shows on results and Statistics, and is shared only when the clock was shown", async () => {
+  const store = new Map([["squaroku-colorblind", "0"], ["squaroku-hide-rotation-tip", "1"], ["squaroku-show-clock", "1"]]);
+  const first = startGame("?difficulty=easy#1", store);
+  const clock = first.document.querySelector("#clock");
+  assert.equal(clock.hidden, false);
+  assert.equal(clock.textContent, "0:00");
+  first.click("#hintBtn");
+  first.advanceTime(30000);
+  first.document.hidden = true;
+  first.fire("visibilitychange");
+  first.advanceTime(600000);
+  first.document.hidden = false;
+  first.fire("visibilitychange");
+  first.advanceTime(44000);
+  first.click("#startOverBtn");
+  first.fire("visibilitychange");
+  assert.equal(clock.textContent, "1:14");
+  solveGame(first);
+  assert.equal(clock.hidden, true);
+  first.runTimeout(900);
+  assert.match(first.document.querySelector("#modal").innerHTML, /⏱<\/span> 1:14<\/p>/);
+  await first.click("#shareBtn");
+  assert.match(first.getShared(), /\n⏱ 1:14\n/);
+  const saved = JSON.parse(store.get("squaroku-attempts-v1"))[0];
+  assert.deepEqual([saved.seconds, saved.countsForTime, saved.clockShown], [74, true, true]);
+
+  store.set("squaroku-show-clock", "0");
+  const second = startGame("?difficulty=easy#2", store);
+  assert.equal(second.document.querySelector("#clock").hidden, true);
+  second.click("#hintBtn");
+  second.advanceTime(20000);
+  solveGame(second);
+  second.runTimeout(900);
+  assert.match(second.document.querySelector("#modal").innerHTML, /0:20 <span class="new-best">New best time!/);
+  await second.click("#shareBtn");
+  assert.doesNotMatch(second.getShared(), /⏱/);
+  second.click("#resultStatsBtn");
+  assert.match(second.document.querySelector("#statsPage").innerHTML, /Easy<\/span>\s*<b role="cell">0:20<\/b><span role="cell">0:47<\/span><span role="cell">2</);
+
+  const replay = startGame("?difficulty=easy#2", store);
+  replay.click("#playAgainBtn");
+  replay.click("#hintBtn");
+  replay.advanceTime(5000);
+  solveGame(replay);
+  replay.runTimeout(900);
+  assert.doesNotMatch(replay.document.querySelector("#modal").innerHTML, /New best/);
+  assert.equal(JSON.parse(store.get("squaroku-attempts-v1")).at(-1).countsForTime, undefined);
 });
