@@ -473,8 +473,8 @@ test("beginner Hint highlights the answer, works during a drag, and records its 
   assert.match(document.querySelector("#modal").innerHTML, /<span class="tile-sub">Beginner · 2 hints<\/span><\/span>\s*<span class="solved-pill">/);
   assert.doesNotMatch(document.querySelector("#modal").innerHTML, /Dotless Expert|added dot|result-rating/);
   session.click("#resultStatsBtn");
-  assert.match(document.querySelector("#modal").innerHTML, /distribution-row current"[^>]*aria-label="18 total dots, Beginner: 1 solve"/);
-  session.click("#okBtn");
+  assert.match(document.querySelector("#statsPage").innerHTML, /distribution-row current"[^>]*aria-label="18 total dots, Beginner: 1 solve"/);
+  session.click("#statsBackBtn");
   assert.equal(JSON.parse(store.get("squaroku-attempts-v1"))[0].showMeHints, 2);
   await session.click("#shareBtn");
   assert.match(session.getShared(), /Beginner ✅ 2 hints/);
@@ -490,12 +490,12 @@ test("a puzzle solved at any level is completed at every level, and statistics c
   const hard = startGame("?difficulty=hard#1", store);
   assert.equal(hard.document.querySelector("#puzzleStatus").hidden, false);
   hard.click("#statsBtn");
-  const stats = hard.document.querySelector("#modal").innerHTML;
+  const stats = hard.document.querySelector("#statsPage").innerHTML;
   assert.doesNotMatch(stats, /Before difficulty levels|<h3>Hard<\/h3>/);
-  assert.match(stats, /<b>2<\/b><span>Played/);
+  assert.match(stats, /<b>2<\/b><span>Tried/);
   assert.match(stats, /aria-label="7 total dots, Hard: 1 solve"/);
   assert.match(stats, /aria-label="14 total dots, Easy: 1 solve"/);
-  hard.click("#okBtn");
+  hard.click("#statsBackBtn");
   hard.click("#playAgainBtn");
   solveGame(hard);
   assert.equal(homeNext("?difficulty=easy", store), "https://example.test/?difficulty=easy#2");
@@ -583,7 +583,7 @@ test("first-run preview isolates progress, persists across puzzles, and restarts
   assert.equal(next.document.querySelector("#puzzleNumber").textContent, "Squaroku #2");
   assert.equal(next.document.querySelector("#helpIconBtn").classList.contains("attention"), false);
   next.click("#statsBtn");
-  assert.match(next.document.querySelector("#modal").innerHTML, /<b>1<\/b><span>Played/);
+  assert.match(next.document.querySelector("#statsPage").innerHTML, /<b>1<\/b><span>Tried/);
   assert.equal(homeNext("?first-run=1", store, { firstVisit: true, previewStore }),
     "https://example.test/?first-run=preview&difficulty=easy#1");
   const restarted = startGame("?first-run=preview&difficulty=easy#1", store, { firstVisit: true, previewStore });
@@ -591,7 +591,7 @@ test("first-run preview isolates progress, persists across puzzles, and restarts
   assert.equal(restarted.document.querySelector("#puzzleStatus").hidden, true);
   assert.equal(restarted.document.querySelector("#helpIconBtn").classList.contains("attention"), true);
   restarted.click("#statsBtn");
-  assert.match(restarted.document.querySelector("#modal").innerHTML, /<b>0<\/b><span>Played/);
+  assert.match(restarted.document.querySelector("#statsPage").innerHTML, /<b>0<\/b><span>Tried/);
   assert.equal(previewStore.get("unrelated"), "keep");
   assert.deepEqual([...store], before);
 });
@@ -777,18 +777,20 @@ test("open statistics and result screens update when another tab records an atte
   solveGame(result);
   result.runTimeout(900);
   solveGame(startGame("#3", store));
-  for (const session of [stats, result]) session.window.dispatch("storage", { key: "squaroku-attempts-v1", storageArea: session.localStorage });
-  result.window.dispatch("storage", { key: "squaroku-completed-puzzles-v1", storageArea: result.localStorage });
+  for (const session of [stats, result]) {
+    session.window.dispatch("storage", { key: "squaroku-attempts-v1", storageArea: session.localStorage });
+    session.window.dispatch("storage", { key: "squaroku-completed-puzzles-v1", storageArea: session.localStorage });
+  }
   const updated = stats.document.querySelector("#statisticsContent").innerHTML;
-  assert.match(updated, /<b>2<\/b><span>Played/);
+  assert.match(updated, /<b>2<\/b><span>Tried<\/span>[\s\S]*<b>2<\/b><span>Solved/);
   assert.match(updated, /14 total dots, Easy: 2 solves/);
   assert.match(result.document.querySelector("#statisticsContent").innerHTML, /<b>2<\/b><span>Tried<\/span><\/div>\s*<div><i[^>]*>(?:<svg class="tick"[\s\S]*?<\/svg>|[^<]*)<\/i><b>2<\/b><span>Solved/);
   assert.equal(typeof result.document.querySelector("#againBtn").onclick, "function");
   assert.equal(typeof result.document.querySelector("#resultStatsBtn").onclick, "function");
-  stats.click("#okBtn");
-  stats.document.querySelector("#statisticsContent").innerHTML = "closed";
+  stats.click("#statsBackBtn");
   stats.window.dispatch("storage", { key: "squaroku-attempts-v1", storageArea: stats.localStorage });
-  assert.equal(stats.document.querySelector("#statisticsContent").innerHTML, "closed");
+  assert.equal(stats.document.querySelector("#statsPage").hidden, true);
+  assert.equal(stats.document.querySelector("#statsPage").innerHTML, "");
 });
 
 test("legacy fingerprints migrate to identifiers and only matching numbers are marked completed", () => {
@@ -1283,8 +1285,8 @@ test("added dots move the level, and Start over clears the board and dots and un
   assert.match(document.querySelector("#modal").innerHTML,
     /<span class="tile-sub">Expert → Hard · 1 hint<\/span><\/span>\s*<span class="solved-pill">/);
   click("#resultStatsBtn");
-  assert.match(document.querySelector("#modal").innerHTML, /aria-label="6 total dots, Hard: 1 solve"/);
-  click("#okBtn");
+  assert.match(document.querySelector("#statsPage").innerHTML, /aria-label="6 total dots, Hard: 1 solve"/);
+  click("#statsBackBtn");
   await click("#shareBtn");
   assert.match(session.getShared(), /^Squaroku #1 · Expert → Hard ✅ 1 added dot\n/);
   click("#difficultyWrap");
@@ -1364,8 +1366,8 @@ test("dot results count every replay while retaining the best result and share a
   assert.match(first.document.querySelector("#modal").innerHTML, /⭐ Sharp Thinker[\s\S]*Squaroku #1<\/span>[\s\S]*· 2 hints</);
   assert.doesNotMatch(first.document.querySelector("#modal").innerHTML, /distribution-row|Daily Squaroku/);
   first.click("#resultStatsBtn");
-  assert.match(first.document.querySelector("#modal").innerHTML, /distribution-row current"[^>]*16 total dots, Easy: 1 solve"/);
-  first.click("#okBtn");
+  assert.match(first.document.querySelector("#statsPage").innerHTML, /distribution-row current"[^>]*16 total dots, Easy: 1 solve"/);
+  first.click("#statsBackBtn");
   await first.click("#shareBtn");
   assert.match(first.getShared(), /Squaroku #1 · Easy ✅ 2 added dots\nSharp Thinker!\nhttps:\/\/example\.test\/\?difficulty=easy#1/);
 
@@ -1383,15 +1385,15 @@ test("dot results count every replay while retaining the best result and share a
   solveGame(second);
   second.runTimeout(900);
   second.click("#resultStatsBtn");
-  const html = second.document.querySelector("#modal").innerHTML;
+  const html = second.document.querySelector("#statsPage").innerHTML;
   assert.match(html, /14 total dots, Easy: 1 solve"/);
   assert.match(html, /15 total dots, Easy: 1 solve"/);
   assert.match(html, /16 total dots, Easy: 2 solves"/);
-  assert.match(html, /<b>4<\/b><span>Played/);
+  assert.match(html, /<b>3<\/b><span>Tried/);
   assert.match(html, /<b>0<\/b><span>Max streak/);
   assert.match(html, /style="width:50%"/);
   assert.match(html, /style="width:100%"/);
-  second.click("#okBtn");
+  second.click("#statsBackBtn");
   second.runTimeout(900);
   assert.equal(JSON.parse(store.get("squaroku-attempts-v1")).length, 4);
 });
@@ -1426,10 +1428,10 @@ test("abandoned attempts affect win rate, and numbered puzzles don't make a dail
   solveGame(next);
   next.runTimeout(900);
   next.click("#resultStatsBtn");
-  const html = next.document.querySelector("#modal").innerHTML;
-  assert.match(html, /<b>4<\/b><span>Played/);
-  assert.match(html, /<b>75%<\/b><span>Win %/);
-  assert.match(html, /<b>0<\/b><span>Daily streak/);
+  const html = next.document.querySelector("#statsPage").innerHTML;
+  assert.match(html, /<b>4<\/b><span>Tried/);
+  assert.match(html, /<b>75%<\/b><span>Solve rate/);
+  assert.match(html, /<b>0<\/b><span>Current streak/);
   assert.match(html, /<b>0<\/b><span>Max streak/);
   assert.match(html, /14 total dots, Easy: 3 solves/);
 });
@@ -1442,24 +1444,24 @@ test("daily streak counts daily puzzles solved on their own day, expires after a
   const stats = () => {
     const current = startGame("#20", store, { clock });
     current.click("#statsBtn");
-    return current.document.querySelector("#modal").innerHTML;
+    return current.document.querySelector("#statsPage").innerHTML;
   };
   solveGame(daily(7));
   solveGame(startGame("#1", store, { clock }));
-  assert.match(stats(), /<b>1<\/b><span>Daily streak/);
+  assert.match(stats(), /<b>1<\/b><span>Current streak/);
   setDay(21);
-  assert.match(stats(), /<b>1<\/b><span>Daily streak/);
+  assert.match(stats(), /<b>1<\/b><span>Current streak/);
   solveGame(daily(6)); // an earlier daily solved late doesn't count
-  assert.match(stats(), /<b>1<\/b><span>Daily streak/);
+  assert.match(stats(), /<b>1<\/b><span>Current streak/);
   solveGame(daily(8));
   setDay(22);
   solveGame(daily(9));
-  assert.match(stats(), /<b>3<\/b><span>Daily streak/);
+  assert.match(stats(), /<b>3<\/b><span>Current streak/);
   assert.match(stats(), /<b>3<\/b><span>Max streak/);
   setDay(24);
-  assert.match(stats(), /<b>0<\/b><span>Daily streak/);
+  assert.match(stats(), /<b>0<\/b><span>Current streak/);
   solveGame(daily(11));
-  assert.match(stats(), /<b>1<\/b><span>Daily streak/);
+  assert.match(stats(), /<b>1<\/b><span>Current streak/);
   assert.match(stats(), /<b>3<\/b><span>Max streak/);
 });
 
@@ -1592,17 +1594,17 @@ test("older best results import once without inventing streak history", () => {
   const store = new Map([["squaroku-dot-results-v1", JSON.stringify({ "classic:3:1": 2, "classic:3:2": 1 })]]);
   const first = startGame("#1", store);
   first.click("#statsBtn");
-  let html = first.document.querySelector("#modal").innerHTML;
-  assert.match(html, /<b>2<\/b><span>Played/);
+  let html = first.document.querySelector("#statsPage").innerHTML;
+  assert.match(html, /<b>2<\/b><span>Tried/);
   assert.match(html, /<b>0<\/b><span>Max streak/);
-  first.click("#okBtn");
+  first.click("#statsBackBtn");
   first.click("#hintBtn");
   solveGame(first);
   const second = startGame("#2", store);
   second.click("#statsBtn");
-  html = second.document.querySelector("#modal").innerHTML;
+  html = second.document.querySelector("#statsPage").innerHTML;
   assert.doesNotMatch(html, /Before difficulty levels/);
-  assert.match(html, /<b>3<\/b><span>Played/);
+  assert.match(html, /<b>2<\/b><span>Tried/);
   assert.match(html, /6 total dots, Hard: 1 solve"/);
   assert.match(html, /7 total dots, Hard: 1 solve"/);
   assert.match(html, /15 total dots, Easy: 1 solve"/);
@@ -1626,15 +1628,14 @@ test("statistics chart every level's solves by total dots in bands coloured by l
   expert.runTimeout(900);
   assert.equal(JSON.parse(store.get("squaroku-attempts-v1")).at(-1).startDots, 5);
   expert.click("#resultStatsBtn");
-  let html = expert.document.querySelector("#modal").innerHTML;
-  assert.match(html, /<b>6<\/b><span>Played/);
-  assert.match(html, /<b>83%<\/b><span>Win %/);
+  let html = expert.document.querySelector("#statsPage").innerHTML;
+  assert.match(html, /<b>5<\/b><span>Tried/);
   assert.match(html, /distribution-row current"[^>]*aria-label="5 total dots, Expert: 1 solve"/);
 
   const easy = startGame("?difficulty=easy#1", store);
   easy.click("#statsBtn");
-  html = easy.document.querySelector("#modal").innerHTML;
-  assert.match(html, /<b>6<\/b><span>Played/);
+  html = easy.document.querySelector("#statsPage").innerHTML;
+  assert.match(html, /<b>5<\/b><span>Tried/);
   assert.doesNotMatch(html, /distribution-row current/);
   const bands = html.split('class="dot-band band-').slice(1).map((band) => ({
     level: band.slice(0, band.indexOf('"')),
@@ -1662,7 +1663,7 @@ test("invalid attempt history is reported and never overwritten", () => {
   const session = startGame("#1", store);
   session.click("#hintBtn");
   session.click("#statsBtn");
-  assert.match(session.document.querySelector("#modal").innerHTML, /Statistics are unavailable/);
+  assert.match(session.document.querySelector("#statsPage").innerHTML, /Statistics are unavailable/);
   assert.match(session.document.querySelector("#toast").textContent, /Attempt history could not be loaded/);
   assert.equal(store.get(key), "{invalid");
 });
@@ -1672,9 +1673,18 @@ test("statistics start at zero and storage write failures are reported", () => {
   const store = new Map();
   const session = startGame("#1", store);
   session.click("#statsBtn");
-  assert.match(session.document.querySelector("#modal").innerHTML, /<b>0<\/b><span>Played/);
-  assert.match(session.document.querySelector("#modal").innerHTML, /<b>0%<\/b><span>Win %/);
-  session.click("#okBtn");
+  const page = session.document.querySelector("#statsPage");
+  assert.equal(page.hidden, false);
+  assert.equal(session.document.querySelector("#play").hidden, true);
+  assert.equal(session.document.querySelector("#overlay").classList.contains("show"), false);
+  assert.match(page.innerHTML, /<b>0<\/b><span>Tried/);
+  assert.match(page.innerHTML, /<b>0%<\/b><span>Solve rate/);
+  assert.match(page.innerHTML, /<b>0<\/b><span>Current streak/);
+  assert.doesNotMatch(page.innerHTML, /<button class="home-stats/);
+  assert.match(page.innerHTML, /Solve a Squaroku to start your chart/);
+  session.press("Escape");
+  assert.equal(page.hidden, true);
+  assert.equal(session.document.querySelector("#play").hidden, false);
   store.set = (name, value) => {
     if (name === key) throw new Error("Storage unavailable");
     return Map.prototype.set.call(store, name, value);

@@ -59,7 +59,7 @@
   }
   </script>
   <link rel="preload" href="fonts/figtree.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="stylesheet" href="style.css?v=85" />
+  <link rel="stylesheet" href="style.css?v=86" />
 </head>
 <body>
   <noscript>
@@ -108,6 +108,7 @@
     </div>
 
     <div id="home" hidden></div>
+    <div id="statsPage" hidden></div>
     <div id="finishedBar" hidden>
       <button class="hint-btn" id="playAgainBtn"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v5h5"/><path d="M4.6 10A8 8 0 1 1 6 16.5"/></svg>Play again</button>
       <button class="hint-btn" id="finishedNextBtn">Next Squaroku<svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
@@ -135,7 +136,7 @@
   <script src="puzzle.js?v=16"></script>
   <!-- Email sign-in links arrive as page parameters that game.js tidies away; cloud.js needs the original. -->
   <script>window.SQUAROKU_START_URL = location.href;</script>
-  <script src="game.js?v=88"></script>
+  <script src="game.js?v=89"></script>
   <script type="module" src="cloud.js?v=5"></script>
 </body>
 </html>

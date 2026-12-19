@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "88";
+  const GAME_VERSION = "89";
   const IS_APP = Boolean(window.Capacitor);
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
@@ -476,7 +476,7 @@
 
   // ---------- layout ----------
   function layout() {
-    if (IS_HOME) return; // the board is hidden behind the home screen
+    if (IS_HOME || play.hidden) return; // the board is hidden behind Home or Statistics
     const PW = play.clientWidth;
     const PH = play.clientHeight;
     const gap = 6;
@@ -1381,7 +1381,8 @@
     attempts.forEach((entry) => {
       if (entry.dots !== null) counts[Math.min(MAX_DOTS, startingDots(entry) + entry.dots)]++;
     });
-    const { wins, streak, maxStreak } = statsSummary(history);
+    const wins = attempts.filter((entry) => entry.dots !== null).length;
+    const progress = progressCounts();
     const peak = Math.max(1, ...counts);
     const fewest = Math.min(...Object.values(DIFFICULTIES).map((level) => level.clues));
     const firstSolved = counts.findIndex((count) => count > 0);
@@ -1400,12 +1401,8 @@
         <div class="band-rows">${rows.join("")}</div>
         <span class="band-name" aria-hidden="true">${DIFFICULTIES[level].label}</span>
       </div>`).join("");
-    return `<div class="stats stats-card">
-        <div><b>${attempts.length}</b><span>Played</span></div>
-        <div><b>${attempts.length ? Math.round(wins / attempts.length * 100) : 0}%</b><span>Win %</span></div>
-        <div title="Daily Squarokus solved on their day, in a row"><b>${streak}</b><span>Daily streak</span></div>
-        <div title="Longest run of daily Squarokus solved on their day"><b>${maxStreak}</b><span>Max streak</span></div>
-      </div>
+    return `${statsPanelHTML("daily", null, progress)}
+      ${statsPanelHTML("next", null, progress)}
       <section class="stats-card chart-card">
         <h3>Total dots per solve</h3>
         <p class="chart-sub">Starting dots plus hints. Fewer dots is harder.</p>
@@ -1416,7 +1413,7 @@
 
   // ---------- modals ----------
   function openModal(html, onBind) {
-    overlay.classList.remove("results-screen", "guide-screen", "stats-screen");
+    overlay.classList.remove("results-screen", "guide-screen");
     modal.innerHTML = html;
     overlay.classList.add("show");
     onBind && onBind();
@@ -1424,8 +1421,8 @@
   function closeModal() {
     overlay.classList.remove("show");
     if (state === "won") finishedBar.hidden = false;
-    overlay.classList.remove("results-screen", "guide-screen", "stats-screen");
-    statsView = null;
+    overlay.classList.remove("results-screen", "guide-screen");
+    statsView = statsReturn ? "stats" : null;
     if (resultsOpen) {
       resultsOpen = false;
       $("#app").inert = false;
@@ -1693,13 +1690,41 @@
     }
   }
 
+  // Statistics is a page under the header, like Home; whatever it covers comes back on Back.
+  let statsReturn = null;
+  const STATS_COVERS = ["#home", "#timerWrap", "#finishedBar", "#play"];
   function showStats(back) {
-    openModal(`<h2>Statistics</h2><div id="statisticsContent" class="stats-body">${statsHTML()}</div><button class="btn alt" id="okBtn">${back ? "BACK" : "CLOSE"}</button>`, () => {
-      $("#okBtn").onclick = back || closeModal;
-    });
+    if (overlay.classList.contains("show")) {
+      closeModal();
+      modal.innerHTML = "";
+    }
+    if (!statsReturn) statsReturn = { hidden: STATS_COVERS.map((selector) => $(selector).hidden) };
+    statsReturn.back = back || null;
+    STATS_COVERS.forEach((selector) => { $(selector).hidden = true; });
+    const page = $("#statsPage");
+    page.innerHTML = `<div class="page-head">
+        <button class="back-btn" id="statsBackBtn"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Back</button>
+        <h2 id="statsTitle" tabindex="-1">Statistics</h2>
+      </div>
+      <div id="statisticsContent" class="stats-body">${statsHTML()}</div>`;
+    page.hidden = false;
+    page.scrollTop = 0;
     statsView = "stats";
-    overlay.classList.add("stats-screen");
-    showFullScreen("Statistics");
+    $("#statsBackBtn").onclick = () => closeStats(true);
+    $("#statsTitle").focus();
+  }
+  function closeStats(goBack = false) {
+    if (!statsReturn) return;
+    const { hidden, back } = statsReturn;
+    statsReturn = null;
+    statsView = null;
+    const page = $("#statsPage");
+    page.hidden = true;
+    page.innerHTML = "";
+    STATS_COVERS.forEach((selector, i) => { $(selector).hidden = hidden[i]; });
+    layout();
+    if (goBack && back) back();
+    else if (goBack) $("#menuBtn").focus();
   }
 
   function showFullScreen(label) {
@@ -1735,6 +1760,7 @@
   }
 
   function showResult() {
+    closeStats();
     openModal(
       `<div class="result-head"><button class="guide-close" id="viewBoardBtn" aria-label="View board">×</button></div>
        <div id="statisticsContent" class="result-body">${resultHTML()}</div>
@@ -1934,17 +1960,20 @@
 
   function statsPanelHTML(kind, id, counts) {
     const stat = (icon, value, label) => `<div><i aria-hidden="true">${icon}</i><b>${value}</b><span>${label}</span></div>`;
-    return kind === "daily" ? `<button class="home-stats daily" id="${id}" aria-label="Daily Squaroku statistics">
+    // Home and the solve screen make each panel a button that opens Statistics; on Statistics it is plain.
+    const open = (label) => id ? `button class="home-stats ${kind}" id="${id}" aria-label="${label}"` : `div class="home-stats ${kind}" role="group" aria-label="${label}"`;
+    const close = id ? "button" : "div";
+    return kind === "daily" ? `<${open("Daily Squaroku statistics")}>
         <span class="panel-title">Daily Squaroku</span>
         ${stat(TICK_ICON, counts.dailiesDone, "Solved")}
         ${stat("🔥", counts.streak, "Current streak")}
         ${stat("🏆", counts.maxStreak, "Max streak")}
-      </button>` : `<button class="home-stats next" id="${id}" aria-label="Squaroku statistics">
+      </${close}>` : `<${open("Squaroku statistics")}>
         <span class="panel-title">Squarokus</span>
         ${stat("🧩", counts.tried, "Tried")}
         ${stat(TICK_ICON, counts.solved, "Solved")}
         ${stat("🎯", `${counts.percent}%`, "Solve rate")}
-      </button>`;
+      </${close}>`;
   }
   const TILE_ARROW = `<svg class="tile-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>`;
 
@@ -2041,7 +2070,9 @@
     if (e.key === "Escape" && !gameMenu.hidden) {
       setMenuOpen(false);
       menuBtn.focus();
+      return;
     }
+    if (e.key === "Escape" && statsReturn) closeStats(true);
   });
   $("#newGameBtn").onclick = () => { setMenuOpen(false); nextGame(); };
   $("#sharePuzzleBtn").onclick = () => {
@@ -2082,12 +2113,14 @@
         completed = latest;
         updatePuzzleStatus();
         if (IS_HOME) renderHome();
-        if (statsView === "result") renderResult();
+        refreshStats();
       }
     }
-    if (statsView && (key === ATTEMPTS_KEY || key === RESULTS_KEY || key === null)) {
-      if (statsView === "result") renderResult(); else $("#statisticsContent").innerHTML = statsHTML();
-    }
+    if (key === ATTEMPTS_KEY || key === RESULTS_KEY || key === null) refreshStats();
+  }
+  function refreshStats() {
+    if (statsView === "result") renderResult();
+    else if (statsView === "stats") $("#statisticsContent").innerHTML = statsHTML();
   }
   window.addEventListener("storage", (event) => {
     if (event.storageArea === localStorage) progressChanged(event.key);
