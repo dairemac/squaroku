@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "94";
+  const GAME_VERSION = "95";
   const IS_APP = Boolean(window.Capacitor);
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
@@ -38,6 +38,7 @@
   const DOUBLE_TAP_MS = 280;
   const DRAG_THRESHOLD = 6;
   const CB_KEY = "squaroku-colorblind";
+  const CLOCK_KEY = "squaroku-show-clock";
   const ROTATION_TIP_KEY = "squaroku-hide-rotation-tip";
   const COMPLETED_KEY = "squaroku-completed-puzzles-v1";
   // Daily puzzles use numbers above the numbered puzzles, so their results share the normal storage.
@@ -105,6 +106,7 @@
   }
 
   let colorblind = localStorage.getItem(CB_KEY) !== "0"; // on unless turned off
+  let showClock = localStorage.getItem(CLOCK_KEY) === "1"; // off unless turned on
   // One tick everywhere: a white check centred in a green circle.
   const TICK_ICON = `<svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12"/><path d="M6.6 12.3l3.6 3.6 7.2-7.4"/></svg>`;
   // Each puzzle deals the colours to its pieces in its own shuffled order.
@@ -428,7 +430,11 @@
   let showMeMarkers = [];
   let shownPiece = null;
   let attemptId = null;
-  let attemptStartedAt = null;
+  // Solve time counts only while the game is on screen: it stops when the page is hidden or a tip pauses play.
+  let attemptLive = false; // from the first move until solved or reset; Start over keeps it going
+  let activeMs = 0, clockMark = 0, clockRunning = false, clockTimer = 0;
+  let clockShown = false; // the clock was on screen during this attempt, so its time may be shared
+  let solveTime = null; // { seconds, newBest } for the results screen
   let bestFilled = 0;
   let attemptsWithoutProgress = 0;
   let dotReminderShown = false;
@@ -742,11 +748,16 @@
   // Clear the board and added dots and unlock the level; the attempt continues, so it isn't counted as a loss.
   function startOver() {
     if (state !== "running" || pausedAt !== null || drag) return;
-    const attempt = attemptId, startedAt = attemptStartedAt;
+    const attempt = attemptId, live = attemptLive, shown = clockShown;
     trackEvent("start_over", { difficulty: DIFFICULTY, added_dots: hints, filled: filledCount() });
+    updateClock();
+    const ms = activeMs;
     reset();
     attemptId = attempt;
-    attemptStartedAt = startedAt;
+    attemptLive = live;
+    activeMs = ms;
+    clockShown = shown;
+    updateClock();
   }
 
   // Mark empty regions that can never be filled: size not a multiple of 4,
@@ -1157,8 +1168,9 @@
   function startGame() {
     state = "running";
     updateControls();
+    attemptLive = true;
+    updateClock();
     if (attemptId) return; // after Start over
-    attemptStartedAt = performance.now();
     trackEvent("puzzle_started", { difficulty: DIFFICULTY, replay: solvedBefore() });
     const history = loadAttempts();
     if (!history) return;
@@ -1189,7 +1201,27 @@
   }
 
   function attemptSeconds() {
-    return attemptStartedAt === null ? 0 : Math.round((performance.now() - attemptStartedAt) / 1000);
+    updateClock();
+    return Math.floor(activeMs / 1000);
+  }
+
+  const clockText = (seconds) => {
+    const h = Math.floor(seconds / 3600), m = Math.floor(seconds / 60) % 60, sec = String(seconds % 60).padStart(2, "0");
+    return h ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
+  };
+
+  // Banks time since the last call, decides whether the clock runs now, and redraws the optional clock.
+  function updateClock() {
+    const now = performance.now();
+    if (clockRunning) activeMs += now - clockMark;
+    clockMark = now;
+    clockRunning = attemptLive && pausedAt === null && !document.hidden;
+    const clockEl = $("#clock");
+    clockEl.hidden = !showClock || state === "won" || state === "solved";
+    clockEl.textContent = clockText(Math.floor(activeMs / 1000));
+    if (!clockEl.hidden && attemptLive) clockShown = true;
+    clearTimeout(clockTimer);
+    if (!clockEl.hidden && clockRunning) clockTimer = setTimeout(updateClock, 1000 - (activeMs % 1000) + 5);
   }
 
   function stopGame() {
@@ -1205,7 +1237,10 @@
       return;
     }
     stopGame();
+    const firstSolve = solvedBefore() === "no";
     state = "won";
+    attemptLive = false;
+    updateClock();
     trackEvent("puzzle_completed", { added_dots: hints, difficulty: DIFFICULTY, show_me_hints: showMeHints,
       level: currentLevel(), duration_s: attemptSeconds(), replay: solvedBefore() });
     toolsEl.hidden = true;
@@ -1227,7 +1262,7 @@
       toast("Solved Squaroku could not be saved");
     }
     updatePuzzleStatus();
-    recordResult();
+    recordResult(firstSolve);
     boardEl.classList.add("won");
     confetti();
     if (navigator.vibrate) navigator.vibrate([40, 40, 80]);
@@ -1242,6 +1277,7 @@
       place(p, { r: Math.min(...cells.map(([r]) => r)), c: Math.min(...cells.map(([, c]) => c)) });
     });
     state = "solved";
+    updateClock();
     toolsEl.hidden = true;
     timerWrap.classList.add("finished");
     finishedBar.hidden = false;
@@ -1254,7 +1290,12 @@
     stopGame();
     state = "ready";
     attemptId = null;
-    attemptStartedAt = null;
+    attemptLive = false;
+    clockRunning = false;
+    activeMs = 0;
+    clockShown = false;
+    solveTime = null;
+    updateClock();
     toolsEl.hidden = false;
     timerWrap.classList.remove("finished");
     finishedBar.hidden = true;
@@ -1299,14 +1340,29 @@
     }
   }
 
-  function recordResult() {
+  const attemptLevel = (entry) => entry.puzzle.split(":")[2];
+  // Best and average times use each Squaroku's first solve only, and not Beginner solves helped by Hint.
+  const countedTimes = (history, level) => history
+    .filter((entry) => entry.countsForTime && Number.isSafeInteger(entry.seconds) && entry.dots !== null
+      && entry.puzzle.startsWith(`${MODE}:${VERSION}:`) && attemptLevel(entry) === level)
+    .map((entry) => entry.seconds);
+
+  function recordResult(firstSolve) {
+    const seconds = attemptSeconds();
+    const countsForTime = firstSolve && showMeHints === 0;
+    solveTime = { seconds, newBest: false };
     const history = loadAttempts();
     if (history) {
       const attempt = history.find((entry) => entry.id === attemptId);
       if (attempt) {
+        const previous = countedTimes(history.filter((entry) => entry !== attempt), DIFFICULTY);
+        solveTime.newBest = countsForTime && previous.length > 0 && seconds < Math.min(...previous);
         attempt.dots = hints;
         if (DIFFICULTY === "beginner") attempt.showMeHints = showMeHints;
         attempt.completedDay = localDay();
+        attempt.seconds = seconds;
+        if (countsForTime) attempt.countsForTime = true;
+        if (clockShown) attempt.clockShown = true;
         saveAttempts(history);
       } else {
         toast("This attempt could not be recorded");
@@ -1341,6 +1397,7 @@
           || (entry.dots !== null && (!Number.isSafeInteger(entry.dots) || entry.dots < 0 || entry.dots > MAX_DOTS))
           || (entry.startDots !== undefined && (!Number.isSafeInteger(entry.startDots) || entry.startDots < 0 || entry.startDots > MAX_DOTS))
           || (entry.showMeHints !== undefined && (!Number.isSafeInteger(entry.showMeHints) || entry.showMeHints < 0))
+          || (entry.seconds !== undefined && (!Number.isSafeInteger(entry.seconds) || entry.seconds < 0))
           || (entry.completedDay !== undefined && !Number.isSafeInteger(entry.completedDay)))
           || new Set(history.map((entry) => entry.id)).size !== history.length) {
         throw new Error("Invalid attempt history");
@@ -1416,6 +1473,27 @@
     return { played: attempts.length, wins: attempts.filter((entry) => entry.dots !== null).length, streak, maxStreak: max };
   }
 
+  // Best and average solve time per level; shown once a level has a counted solve.
+  function timesHTML(history) {
+    const rows = Object.keys(DIFFICULTIES).map((level) => {
+      const times = countedTimes(history, level);
+      if (!times.length) return "";
+      const average = Math.round(times.reduce((sum, t) => sum + t, 0) / times.length);
+      return `<div class="times-row" role="row"><span role="cell">${DIFFICULTIES[level].label}</span>
+        <b role="cell">${clockText(Math.min(...times))}</b><span role="cell">${clockText(average)}</span><span role="cell">${times.length}</span></div>`;
+    }).join("");
+    if (!rows) return "";
+    return `<section class="stats-card times-card">
+        <h3>Solve times</h3>
+        <p class="chart-sub">First solve of each Squaroku. Beginner solves using Hint don't count.</p>
+        <div class="times-table" role="table" aria-label="Solve times per level">
+          <div class="times-row times-head" role="row"><span role="columnheader">Level</span><span role="columnheader">Best</span>
+            <span role="columnheader">Average</span><span role="columnheader">Solves</span></div>
+          ${rows}
+        </div>
+      </section>`;
+  }
+
   function statsHTML() {
     const history = loadAttempts();
     if (!history) return `<p class="stats-note">Statistics are unavailable.</p>`;
@@ -1446,6 +1524,7 @@
       </div>`).join("");
     return `${statsPanelHTML("daily", null, progress)}
       ${statsPanelHTML("next", null, progress)}
+      ${timesHTML(history)}
       <section class="stats-card chart-card">
         <h3>Total dots per solve</h3>
         <p class="chart-sub">Starting dots plus hints. Fewer dots is harder.</p>
@@ -1487,6 +1566,7 @@
     }
     if (pausedAt !== null) {
       pausedAt = null;
+      updateClock();
       $("#app").inert = false;
       modal.removeAttribute("role");
       modal.removeAttribute("aria-modal");
@@ -1506,6 +1586,7 @@
       toast("Rotation reminder preference could not be loaded");
     }
     pausedAt = performance.now();
+    updateClock();
     trackEvent("tip_shown", { tip: "rotation" });
     rotationTipFocus = document.activeElement;
     $("#app").inert = true;
@@ -1790,6 +1871,7 @@
     const today = IS_DAILY && DAILY_NO === todayDailyNo();
     return `<h2 class="result-title">${greeting("Well done")}</h2>
       ${beginner ? "" : `<p class="result-rating">⭐ ${resultLabel(hints)}</p>`}
+      ${solveTime ? `<p class="result-time"><span aria-hidden="true">⏱</span> ${clockText(solveTime.seconds)}${solveTime.newBest ? ` <span class="new-best">New best time!</span>` : ""}</p>` : ""}
       <div class="home-tile result-tile ${IS_DAILY ? "daily" : "next"}">${IS_DAILY ? CALENDAR_ICON : PIECES_ICON}
         <span><span class="tile-title">${today ? "Today's Squaroku" : IS_DAILY ? PUZZLE_NAME : `Squaroku ${PUZZLE_NAME}`}</span>
         <span class="tile-sub">${levelText()} · ${used ? `${used} hint${used === 1 ? "" : "s"}` : "no hints"}${today ? " · new one tomorrow" : ""}</span></span>
@@ -1834,11 +1916,16 @@
     return url.href;
   }
 
+  // The time is shared only when the player had the clock on screen.
+  function timeLine() {
+    return clockShown && solveTime ? `\n⏱ ${clockText(solveTime.seconds)}` : "";
+  }
+
   function shareText() {
     if (DIFFICULTY === "beginner") {
-      return `Squaroku ${PUZZLE_NAME} · Beginner ✅ ${showMeHints} hint${showMeHints === 1 ? "" : "s"}${streakLine()}\n${shareUrl()}`;
+      return `Squaroku ${PUZZLE_NAME} · Beginner ✅ ${showMeHints} hint${showMeHints === 1 ? "" : "s"}${timeLine()}${streakLine()}\n${shareUrl()}`;
     }
-    return `Squaroku ${PUZZLE_NAME} · ${levelText()} ✅ ${hints} added dot${hints === 1 ? "" : "s"}\n${resultLabel(hints)}!${streakLine()}\n${shareUrl()}`;
+    return `Squaroku ${PUZZLE_NAME} · ${levelText()} ✅ ${hints} added dot${hints === 1 ? "" : "s"}\n${resultLabel(hints)}!${timeLine()}${streakLine()}\n${shareUrl()}`;
   }
 
   function streakLine() {
@@ -2204,6 +2291,18 @@
     applyPalette();
     trackEvent("colorblind_toggled", { on: colorblind });
   };
+  $("#clockBtn").setAttribute("aria-pressed", showClock);
+  $("#clockBtn").onclick = () => {
+    showClock = !showClock;
+    try { localStorage.setItem(CLOCK_KEY, showClock ? "1" : "0"); } catch (error) {
+      console.warn("Could not save clock preference", error);
+      toast("Clock preference could not be saved");
+    }
+    $("#clockBtn").setAttribute("aria-pressed", showClock);
+    updateClock();
+    trackEvent("clock_toggled", { on: showClock });
+  };
+  document.addEventListener("visibilitychange", updateClock);
   $("#accountBtn").onclick = () => { setMenuOpen(false); window.squarokuCloud?.open(); };
   function progressChanged(key) {
     if (key === COMPLETED_KEY || key === null) {
