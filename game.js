@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "91";
+  const GAME_VERSION = "92";
   const IS_APP = Boolean(window.Capacitor);
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
@@ -481,39 +481,60 @@
     const PH = play.clientHeight;
     const gap = 6;
     const trayGap = 12;
+    const SIDE_GAP = 28;
     const pieceCount = pieces.length;
-    const fit = (cell) => {
+    // Stacked: the board above the tray (phones). Side by side: the board left of a 3×3 tray (wide screens).
+    const fit = (cell, side) => {
       const tcell = Math.floor(cell * 0.48);
       const slot = 4 * tcell + 8;
       const boardOuter = N * cell + 12;
+      if (side) {
+        const cols = 3, rows = Math.ceil(pieceCount / cols);
+        const trayW = cols * slot + (cols - 1) * gap, trayH = rows * slot + (rows - 1) * gap;
+        const width = boardOuter + SIDE_GAP + trayW;
+        if (width > PW) return null;
+        return { side, cell, tcell, slot, boardOuter, cols, rows, gap, total: Math.max(boardOuter, trayH), width };
+      }
       let cols = Math.min(5, Math.floor((PW + gap) / (slot + gap)));
       if (cols < 3 || boardOuter > PW) return null;
       const rows = Math.ceil(pieceCount / cols);
       cols = Math.ceil(pieceCount / rows);
       const total = boardOuter + trayGap + rows * slot + (rows - 1) * gap;
-      return { cell, tcell, slot, boardOuter, cols, rows, gap, total };
+      return { side, cell, tcell, slot, boardOuter, cols, rows, gap, total, width: Math.max(boardOuter, cols * slot + (cols - 1) * gap) };
     };
-    let chosen = null;
-    for (let cell = 76; cell >= 22; cell--) {
-      chosen = fit(cell) || chosen;
-      if (chosen && chosen.cell === cell && chosen.total <= PH) break;
-    }
+    const best = (side, max) => {
+      let found = null;
+      for (let cell = max; cell >= 22; cell--) {
+        found = fit(cell, side) || found;
+        if (found && found.cell === cell && found.total <= PH) break;
+      }
+      return found;
+    };
+    let chosen = best(false, 76);
+    // Side by side only when it gives a clearly bigger board (wide screens and phones held sideways).
+    const side = PW > PH ? best(true, 96) : null;
+    if (side && side.total <= PH && (!chosen || side.cell >= chosen.cell + 4 || chosen.total > PH)) chosen = side;
     // The app has no browser bars, so the same fit comes out bigger than on a phone browser; keep it a little smaller.
-    if (IS_APP && chosen.cell > 22) chosen = fit(Math.max(22, Math.round(chosen.cell * 0.85))) || chosen;
-    const { cell, tcell, slot, boardOuter, cols, rows, total } = chosen;
-    const top = Math.max(0, Math.floor((PH - total) / 3));
-    const boardLeft = Math.round((PW - boardOuter) / 2);
+    if (IS_APP && chosen.cell > 22) chosen = fit(Math.max(22, Math.round(chosen.cell * 0.85)), chosen.side) || chosen;
+    const { cell, tcell, slot, boardOuter, cols, rows, total, width } = chosen;
+    // Side by side, the game stays just under its controls rather than floating on tall screens.
+    const top = Math.max(0, Math.min(chosen.side ? 24 : Infinity, Math.floor((PH - total) / 3)));
+    const trayW = cols * slot + (cols - 1) * gap;
+    const trayH = rows * slot + (rows - 1) * gap;
+    const boardLeft = chosen.side ? Math.round((PW - width) / 2) : Math.round((PW - boardOuter) / 2);
     document.documentElement.style.setProperty("--cell", cell + "px");
+    // The puzzle controls above line up with the game when it is wider than usual.
+    document.documentElement.style.setProperty("--play-w", width + "px");
+    document.body.classList.toggle("side-play", chosen.side);
     boardEl.style.left = boardLeft + "px";
     boardEl.style.top = top + "px";
 
-    const trayW = cols * slot + (cols - 1) * gap;
-    const trayLeft = Math.round((PW - trayW) / 2);
-    const trayTop = top + boardOuter + trayGap;
+    const trayLeft = chosen.side ? boardLeft + boardOuter + SIDE_GAP : Math.round((PW - trayW) / 2);
+    const trayTop = chosen.side ? top + Math.round((boardOuter - trayH) / 2) : top + boardOuter + trayGap;
     trayEl.style.left = trayLeft + "px";
     trayEl.style.top = trayTop + "px";
     trayEl.style.width = trayW + "px";
-    trayEl.style.height = rows * slot + (rows - 1) * gap + "px";
+    trayEl.style.height = trayH + "px";
 
     const slots = slotEls.map((s, i) => {
       const row = Math.floor(i / cols);
