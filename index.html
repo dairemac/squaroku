@@ -20,7 +20,7 @@
     } catch (error) {}
   </script>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#ffffff" />
+  <meta name="theme-color" content="#f4f6f8" />
   <meta name="description" content="Squaroku is a free daily puzzle game. Fit nine pieces into a 6×6 square so every coloured dot is covered by its piece. One answer, five levels, no sign-up." />
   <link rel="canonical" href="https://squaroku.com/" />
   <meta property="og:type" content="website" />
@@ -36,6 +36,11 @@
   <title>Squaroku · free daily puzzle game</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Squaroku" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -59,7 +64,7 @@
   }
   </script>
   <link rel="preload" href="fonts/figtree.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="stylesheet" href="style.css?v=86" />
+  <link rel="stylesheet" href="style.css?v=87" />
 </head>
 <body>
   <noscript>
@@ -79,6 +84,7 @@
             <button id="accountBtn" hidden><svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span class="label">Sign in</span></button>
             <button id="helpBtn"><svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.6"/><path d="M12 17h.01"/></svg>How to play</button>
             <button id="cbBtn" aria-pressed="false"><svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>Colour-blind mode</button>
+            <button id="installBtn" hidden><svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M12 7v7M9 11l3 3 3-3M10.5 18.5h3"/></svg>Add to Home Screen</button>
             <button id="feedbackBtn"><svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4Z"/></svg>Send feedback</button>
             <button id="privacyBtn"><svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Privacy</button>
           </nav>
@@ -136,7 +142,7 @@
   <script src="puzzle.js?v=16"></script>
   <!-- Email sign-in links arrive as page parameters that game.js tidies away; cloud.js needs the original. -->
   <script>window.SQUAROKU_START_URL = location.href;</script>
-  <script src="game.js?v=89"></script>
+  <script src="game.js?v=90"></script>
   <script type="module" src="cloud.js?v=5"></script>
 </body>
 </html>

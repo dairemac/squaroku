@@ -7,7 +7,7 @@ const vm = require("node:vm");
 const PAGE_GAME_VERSION = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8")
   .match(/<script src="game\.js\?v=(\d+)"><\/script>/)[1];
 // Black Squares is hidden in production but its code is kept, so tests enable it unless told otherwise.
-function startGame(search, store = new Map(), { blackSquares = false, firstVisit = false, clock = null, previewStore = new Map(), pageVersion = PAGE_GAME_VERSION } = {}) {
+function startGame(search, store = new Map(), { blackSquares = false, firstVisit = false, clock = null, previewStore = new Map(), pageVersion = PAGE_GAME_VERSION, globals = {}, app = false } = {}) {
   class Element {
     constructor() {
       this.style = { setProperty(name, value) { this[name] = String(value); } };
@@ -63,6 +63,7 @@ function startGame(search, store = new Map(), { blackSquares = false, firstVisit
   const window = new Element();
   window.confirm = () => true;
   window.dispatchEvent = (event) => window.dispatch(event.type, event);
+  if (app) window.Capacitor = {};
   const location = new URL(`https://example.test/${search}`);
   location.replace = (url) => { location.href = String(url); };
   const history = {
@@ -94,7 +95,7 @@ function startGame(search, store = new Map(), { blackSquares = false, firstVisit
     performance: { now: () => now },
     requestAnimationFrame: (fn) => { frame = fn; return 1; }, cancelAnimationFrame() { frame = null; },
     setTimeout: (fn, delay) => { timeouts.push({ fn, delay }); return timeouts.length; },
-    clearTimeout() {}, console,
+    clearTimeout() {}, console, ...globals,
   });
   for (const file of ["puzzle.js", "game.js"]) {
     if (file === "game.js") window.SQUAROKU_PUZZLE.blackSquares = blackSquares;
@@ -1788,4 +1789,35 @@ test("Home in the menu returns to the home screen, asking first during a game", 
   solved.runTimeout(900);
   solved.click("#resultHomeBtn");
   assert.equal(String(solved.location.href), "https://example.test/");
+});
+
+test("Add to Home Screen shows steps for the player's phone, and is hidden in the app and once installed", () => {
+  const iphone = {
+    navigator: { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari/604.1" },
+    matchMedia: (query) => ({ matches: query === "(pointer: coarse)" }),
+  };
+  const web = startGame("", new Map(), { globals: iphone });
+  assert.equal(web.document.querySelector("#installBtn").hidden, false);
+  assert.match(web.document.querySelector("#home").innerHTML, /id="homeInstallBtn"/);
+  web.click("#homeInstallBtn");
+  const steps = web.document.querySelector("#modal").innerHTML;
+  assert.match(steps, /Add to Home Screen/);
+  assert.match(steps, /Tap <b>Share<\/b>/);
+
+  const desktop = startGame("", new Map(), { globals: { navigator: { userAgent: "Mozilla/5.0 (Windows NT 10.0) Chrome/130" } } });
+  assert.doesNotMatch(desktop.document.querySelector("#home").innerHTML, /homeInstallBtn/);
+  let prompted = 0;
+  desktop.window.dispatch("beforeinstallprompt", { preventDefault() {}, prompt() { prompted++; }, userChoice: Promise.resolve({ outcome: "accepted" }) });
+  desktop.click("#installBtn");
+  assert.equal(prompted, 1);
+
+  const installed = startGame("", new Map(), { globals: { navigator: { ...iphone.navigator, standalone: true }, matchMedia: iphone.matchMedia } });
+  assert.equal(installed.document.querySelector("#installBtn").hidden, true);
+  assert.doesNotMatch(installed.document.querySelector("#home").innerHTML, /homeInstallBtn/);
+  const events = [];
+  installed.window.gtag = (...args) => args[0] === "event" && events.push(args[2]);
+  installed.click("#homeDailyBtn");
+  assert.equal(events.at(-1).platform, "home-screen");
+
+  assert.equal(startGame("", new Map(), { app: true }).document.querySelector("#installBtn").hidden, true);
 });
