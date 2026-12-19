@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "89";
+  const GAME_VERSION = "90";
   const IS_APP = Boolean(window.Capacitor);
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
@@ -1082,7 +1082,10 @@
   }
 
   // Every event says which kind of puzzle and app it came from; puzzle numbers help find hard puzzles.
-  const PLATFORM = IS_APP ? "android-app" : "web";
+  // Opened from a Home Screen icon (iPhone or Android) or as an installed app on a computer, not in a browser tab.
+  const STANDALONE = !IS_APP && (navigator.standalone === true
+    || (typeof matchMedia === "function" && matchMedia("(display-mode: standalone)").matches));
+  const PLATFORM = IS_APP ? "android-app" : STANDALONE ? "home-screen" : "web";
   // Analytics knows whether the player is signed in (remembered from the last visit until sign-in loads),
   // and the account's random Firebase ID (never the email) so one person counts once across devices.
   const SIGNED_IN_KEY = "squaroku-signed-in";
@@ -1858,6 +1861,54 @@
   }
 
   // Feedback opens the player's email app with the puzzle details filled in; there is no server.
+  // ---------- Add to Home Screen ----------
+  // Chrome and Edge (Android and computers) have their own install prompt; iPhone and other browsers get steps.
+  const CAN_INSTALL = !IS_APP && !STANDALONE;
+  const IS_PHONE = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+  let installPrompt = null;
+  function installDevice() {
+    const agent = navigator.userAgent || "";
+    if (/iPhone|iPad|iPod/.test(agent) || (/Macintosh/.test(agent) && navigator.maxTouchPoints > 1)) return "ios";
+    return /Android/.test(agent) ? "android" : "computer";
+  }
+  const INSTALL_STEPS = {
+    ios: `<li>Tap <b>Share</b> (the square with an up arrow) in Safari. If you can't see it, tap <b>⋯</b> first.</li>
+      <li>Tap <b>Add to Home Screen</b> (scroll down if needed).</li>
+      <li>Tap <b>Add</b>.</li>`,
+    android: `<li>Tap the browser menu <b>⋮</b> (top right in Chrome).</li>
+      <li>Tap <b>Add to Home screen</b> or <b>Install app</b>.</li>
+      <li>Tap <b>Install</b> or <b>Add</b>.</li>`,
+    computer: `<li>In Chrome or Edge, click the install icon at the right end of the address bar, or choose <b>Install Squaroku</b> from the browser menu.</li>
+      <li>In Safari on a Mac, choose <b>File → Add to Dock</b>.</li>`,
+  };
+  function showInstall(from) {
+    if (installPrompt) {
+      const prompt = installPrompt;
+      installPrompt = null;
+      trackEvent("install_opened", { from, method: "prompt" });
+      prompt.prompt();
+      prompt.userChoice.then(({ outcome }) => trackEvent("install_choice", { outcome })).catch(() => {});
+      return;
+    }
+    const device = installDevice();
+    trackEvent("install_opened", { from, method: "steps", device });
+    openModal(`<h2 id="installTitle">Add to Home Screen</h2>
+       <p>Open Squaroku from its own icon, full screen like an app. It works offline too.</p>
+       <ol class="install-steps">${INSTALL_STEPS[device]}</ol>
+       <button class="btn" id="installDoneBtn">GOT IT</button>`, () => {
+      $("#installDoneBtn").onclick = closeModal;
+      $("#installDoneBtn").focus();
+    });
+  }
+  window.addEventListener("beforeinstallprompt", (event) => {
+    event.preventDefault();
+    installPrompt = event;
+  });
+  window.addEventListener("appinstalled", () => {
+    installPrompt = null;
+    trackEvent("app_installed");
+  });
+
   function showFeedback() {
     trackEvent("feedback_opened");
     openModal(`<h2 id="feedbackTitle">Send feedback</h2>
@@ -1921,6 +1972,7 @@
 
   const homeLevel = DIFFICULTY;
   const CALENDAR_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>`;
+  const PHONE_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M12 7v7M9 11l3 3 3-3M10.5 18.5h3"/></svg>`;
   const ACCOUNT_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a5 5 0 0 1 0-10 6 6 0 0 1 11.3 1.5A4.3 4.3 0 0 1 17.5 18Z"/><path d="M12 15.5v-5M9.8 12.6 12 10.4l2.2 2.2"/></svg>`;
   const PIECES_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4z"/><path d="M13 13h7v7h-7z" stroke-dasharray="2.5 2"/></svg>`;
   // A signed-in player's first name (set by cloud.js), remembered so Home greets them before sign-in finishes loading.
@@ -1998,9 +2050,12 @@
       </button>
       ${statsPanelHTML("next", "homeStatsBtn", counts)}
       ${homeLevel === "beginner" ? "" : `<button class="home-beginner" id="homeBeginnerBtn">🌱 New to Squaroku? <b>Try Beginner</b></button>`}
-      <button class="home-signin" id="homeSignInBtn">${ACCOUNT_ICON}Sign in</button>`;
+      <button class="home-signin" id="homeSignInBtn">${ACCOUNT_ICON}Sign in</button>
+      ${CAN_INSTALL && IS_PHONE ? `<button class="home-install" id="homeInstallBtn">${PHONE_ICON}Add to Home Screen</button>` : ""}`;
     const action = (name) => trackEvent("home_action", { action: name, difficulty: homeLevel });
     $("#homeSignInBtn").onclick = () => window.squarokuCloud?.open();
+    const installBtn = $("#homeInstallBtn");
+    if (CAN_INSTALL && IS_PHONE) installBtn.onclick = () => showInstall("home");
     $("#homeDailyBtn").onclick = () => { action("daily"); changeGame(MODE, DAILY_OFFSET + daily, true, homeLevel); };
     $("#homeNextBtn").onclick = () => { action("next"); changeGame(MODE, next, true, homeLevel); };
     const beginnerBtn = $("#homeBeginnerBtn");
@@ -2085,6 +2140,8 @@
     trackEvent("play_again", { from: state });
     reset();
   };
+  $("#installBtn").hidden = !CAN_INSTALL;
+  $("#installBtn").onclick = () => { setMenuOpen(false); showInstall("menu"); };
   $("#feedbackBtn").onclick = () => { setMenuOpen(false); showFeedback(); };
   $("#privacyBtn").onclick = () => {
     setMenuOpen(false);
@@ -2139,6 +2196,13 @@
   window.visualViewport && window.visualViewport.addEventListener("resize", () => {
     if (window.visualViewport.scale === 1) layout();
   });
+
+  // The service worker (sw.js) keeps a copy of the game for offline play and the Home Screen.
+  if (!IS_APP && !PREVIEW && window.isSecureContext && navigator.serviceWorker) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("sw.js").catch((error) => console.warn("Offline copy unavailable", error));
+    });
+  }
 
   setupConsentBanner();
   applyPalette();

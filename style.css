@@ -567,6 +567,8 @@ body.beginner #helpIconBtn.labelled { background: #205da8; color: #fff; }
 .modal h2 { margin: 0 0 6px; font-size: 26px; }
 .modal p { margin: 8px 0; line-height: 1.4; }
 .modal ul { text-align: left; padding-left: 20px; line-height: 1.5; margin: 12px 0; }
+.modal .install-steps { text-align: left; padding-left: 22px; line-height: 1.45; margin: 14px 0 18px; }
+.install-steps li + li { margin-top: 8px; }
 .modal .sub { color: var(--muted); font-size: 14px; }
 .modal .big { font-size: 40px; font-weight: 800; margin: 6px 0; font-variant-numeric: tabular-nums; }
 
@@ -1325,8 +1327,9 @@ div.home-stats { cursor: default; }
 .home-stats b { font-size: 26px; }
 .home-stats div span { flex-basis: 100%; font-size: 13px; color: #555; }
 
-/* Optional sign-in (cloud.js). The Home link only shows once sign-in has loaded and nobody is signed in. */
-.home-signin {
+/* Optional sign-in (cloud.js). The Home link only shows once sign-in has loaded and nobody is signed in.
+   Add to Home Screen uses the same link style and shows in phone browsers. */
+.home-signin, .home-install {
   display: none;
   align-items: center;
   justify-content: center;
@@ -1354,8 +1357,9 @@ div.home-stats { cursor: default; }
   cursor: pointer;
 }
 .home-beginner b { text-decoration: underline; text-underline-offset: 3px; }
-body.cloud-out .home-signin { display: flex; }
-.home-signin svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+body.cloud-out .home-signin, .home-install { display: flex; }
+.home-install { margin-top: -4px; font-weight: 600; color: #555; }
+.home-signin svg, .home-install svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .btn.account-google {
   display: flex;
   align-items: center;
