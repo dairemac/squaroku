@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "98";
+  const GAME_VERSION = "99";
   const IS_APP = Boolean(window.Capacitor);
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
@@ -46,6 +46,7 @@
   const MAX_PUZZLE_NO = DAILY_OFFSET - 1;
   const DAILY_START_DAY = Date.UTC(2026, 11, 14) / 86400000; // Daily #1, as a local calendar day
   const ANALYTICS_CONSENT_KEY = "squaroku-analytics-consent";
+  const MEASUREMENT_ID = "G-M9YTNKC6MT";
   const FEEDBACK_EMAIL = "squaroku@gmail.com";
   const CURRENT_VERSION = 3;
   const QUERY = new URLSearchParams(location.search);
@@ -1325,7 +1326,7 @@
     try { localStorage.setItem(SIGNED_IN_KEY, signedIn ? "1" : "0"); } catch (error) {}
   }
   function trackEvent(name, parameters = {}) {
-    if (PREVIEW || typeof window.gtag !== "function") return;
+    if (PREVIEW || window[`ga-disable-${MEASUREMENT_ID}`] || typeof window.gtag !== "function") return;
     try {
       if (signedIn !== sentIdentity) {
         window.gtag("set", { user_properties: { signed_in: signedIn ? "yes" : "no" } });
@@ -2262,33 +2263,78 @@
     });
   }
 
-  // In Europe analytics loads only after the player agrees (elsewhere index.html turns it on and there is no banner);
-  // the choice can be changed on the privacy page.
-  function setupConsentBanner() {
-    const banner = $("#consentBanner");
-    let choice = null;
+  // In regions that previously required opt-in, measure without analytics cookies
+  // unless the player has explicitly enabled them. Never override a saved refusal.
+  function analyticsStorage(choice) {
+    if (choice === "granted") return "granted";
+    let zone;
     try {
-      choice = localStorage.getItem(ANALYTICS_CONSENT_KEY);
+      zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     } catch (error) {
-      console.warn("Could not load analytics choice", error);
+      console.warn("Could not determine analytics region", error);
     }
-    const asks = typeof window.squarokuAsksConsent !== "function" || window.squarokuAsksConsent();
-    banner.hidden = PREVIEW || !asks || choice === "granted" || choice === "denied";
-    const decide = (value) => {
+    const restricted = !zone || /^(Europe|Arctic)\/|^Atlantic\/(Reykjavik|Canary|Madeira|Azores|Faroe)$|^Asia\/(Nicosia|Famagusta)$|^Indian\/(Reunion|Mayotte)$|^America\/(Guadeloupe|Martinique|Cayenne|St_Barthelemy|Marigot)$|^(Etc\/)?(UTC|GMT|UCT|Universal|Zulu)/.test(zone);
+    return restricted ? "denied" : "granted";
+  }
+
+  function applyAnalytics(choice) {
+    const enabled = choice !== "denied";
+    $("#analyticsBtn").setAttribute("aria-pressed", String(enabled));
+    const wasDisabled = window[`ga-disable-${MEASUREMENT_ID}`];
+    window[`ga-disable-${MEASUREMENT_ID}`] = !enabled;
+    if (!enabled) return;
+    if (window.gtag) {
+      if (wasDisabled) window.gtag("consent", "update", { analytics_storage: analyticsStorage(choice) });
+      return;
+    }
+
+    window.dataLayer = window.dataLayer || [];
+    window.gtag = function () { window.dataLayer.push(arguments); };
+    window.gtag("consent", "default", {
+      analytics_storage: analyticsStorage(choice),
+      ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied",
+    });
+    window.gtag("js", new Date());
+    window.gtag("config", MEASUREMENT_ID, { page_location: location.origin + location.pathname });
+    const script = document.createElement("script");
+    script.async = true;
+    script.src = `https://www.googletagmanager.com/gtag/js?id=${MEASUREMENT_ID}`;
+    document.head.appendChild(script);
+  }
+
+  function setupAnalytics() {
+    if (PREVIEW || (!IS_APP && ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname))) return;
+    const button = $("#analyticsBtn");
+    try {
+      applyAnalytics(localStorage.getItem(ANALYTICS_CONSENT_KEY));
+    } catch (error) {
+      console.warn("Could not start analytics", error);
+      return;
+    }
+    button.hidden = false;
+    button.onclick = () => {
+      const enabled = button.getAttribute("aria-pressed") !== "true";
+      const choice = enabled ? "enabled" : "denied";
       try {
-        localStorage.setItem(ANALYTICS_CONSENT_KEY, value);
+        localStorage.setItem(ANALYTICS_CONSENT_KEY, choice);
       } catch (error) {
         console.warn("Could not save analytics choice", error);
+        toast("Couldn't save your analytics choice.");
+        return;
       }
-      banner.hidden = true;
-      if (value === "granted" && typeof window.squarokuLoadAnalytics === "function") {
-        window.squarokuLoadAnalytics();
-        trackEntry();
+      applyAnalytics(choice);
+      if (!enabled) {
+        for (const cookie of document.cookie.split(";")) {
+          const name = cookie.split("=")[0].trim();
+          if (!name.startsWith("_ga")) continue;
+          const domain = location.hostname.replace(/^www\./, "");
+          for (const suffix of ["", `; domain=${domain}`, `; domain=.${domain}`]) {
+            document.cookie = `${name}=; Max-Age=0; path=/${suffix}`;
+          }
+        }
       }
-      layout();
+      toast(enabled ? "Google Analytics is on." : "Google Analytics is off.");
     };
-    $("#consentOk").onclick = () => decide("granted");
-    $("#consentNo").onclick = () => decide("denied");
   }
 
   // ---------- home ----------
@@ -2536,11 +2582,6 @@
   $("#installBtn").hidden = !CAN_INSTALL;
   $("#installBtn").onclick = () => { setMenuOpen(false); showInstall("menu"); };
   $("#feedbackBtn").onclick = () => { setMenuOpen(false); showFeedback(); };
-  $("#privacyBtn").onclick = () => {
-    setMenuOpen(false);
-    if (!canLeave()) return;
-    location.href = new URL("privacy.html", location.href).href;
-  };
   helpBtn.onclick = () => { setMenuOpen(false); showGuide(); };
   helpIconBtn.onclick = showGuide;
   hintBtn.onclick = DIFFICULTY === "beginner" ? showMe : addDot;
@@ -2593,7 +2634,9 @@
     else if (statsView === "stats") $("#statisticsContent").innerHTML = statsHTML();
   }
   window.addEventListener("storage", (event) => {
-    if (event.storageArea === localStorage) progressChanged(event.key);
+    if (event.storageArea !== localStorage) return;
+    if (event.key === ANALYTICS_CONSENT_KEY && !$("#analyticsBtn").hidden) applyAnalytics(event.newValue);
+    progressChanged(event.key);
   });
   // Progress arrived from the player's account (cloud.js).
   window.addEventListener("squaroku:synced", () => progressChanged(null));
@@ -2617,7 +2660,7 @@
     });
   }
 
-  setupConsentBanner();
+  setupAnalytics();
   applyPalette();
   reset();
   if (!IS_HOME && isCompleted(MODE, VERSION, PUZZLE_NO)) showSolved();

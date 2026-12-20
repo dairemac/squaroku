@@ -33,6 +33,7 @@ function startGame(search, store = new Map(), { blackSquares = false, firstVisit
     appendChild(child) { this.children.push(child); }
     remove() {}
     setAttribute(name, value) { this.attributes[name] = String(value); }
+    getAttribute(name) { return this.attributes[name] ?? null; }
     removeAttribute(name) { delete this.attributes[name]; }
     addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); }
     removeEventListener(type, fn) {
@@ -58,6 +59,8 @@ function startGame(search, store = new Map(), { blackSquares = false, firstVisit
     createElement() { return new Element(); },
     currentScript: { src: `https://example.test/game.js?v=${pageVersion}` },
     documentElement: new Element(),
+    head: new Element(),
+    cookie: "",
     body: new Element(),
     addEventListener(type, fn) { (documentListeners[type] ||= []).push(fn); },
   };
@@ -262,13 +265,11 @@ test("Beginner resumes a pending hint; undoing an automatic placement still coun
   assert.equal(result.countsForTime, undefined);
 });
 
-test("share attribution counts one arrival after consent and distinguishes handoff from cancellation", async () => {
+test("share attribution counts one arrival on first load and distinguishes handoff from cancellation", async () => {
   const events = [];
   const gtag = (type, name, data) => { if (type === "event") events.push([name, data]); };
-  const session = startGame("?difficulty=easy&shared=result&other=private#1");
+  const session = startGame("?difficulty=easy&shared=result&other=private#1", new Map(), { windowProps: { gtag } });
   assert.equal(session.location.searchParams.has("shared"), false);
-  session.window.squarokuLoadAnalytics = () => { session.window.gtag = gtag; };
-  session.click("#consentOk");
   await session.click("#sharePuzzleBtn");
   assert.deepEqual(events.map(([name]) => name), ["shared_link_opened", "board_viewed", "share", "share_handoff"]);
   assert.equal(events[0][1].content, "result");
@@ -1672,36 +1673,62 @@ test("daily puzzles have their own links, label, arrows and share text", async (
   assert.match(next.getShared(), /Perfect fit · no added dots\n🔥 2-day streak\nCan you solve it too\? 👉 https:\/\/example\.test\/\?difficulty=easy&shared=result#daily-4$/);
 });
 
-test("analytics waits for consent and records leaving a daily without an account identifier", () => {
+test("analytics starts on the first view everywhere, without assuming consent to cookies", () => {
+  for (const [zone, storage] of [["Europe/Dublin", "denied"], ["UTC", "denied"], ["", "denied"], ["America/New_York", "granted"]]) {
+    const store = new Map();
+    const options = { globals: { Intl: { DateTimeFormat: () => ({ resolvedOptions: () => ({ timeZone: zone }) }) } } };
+    const session = startGame("?shared=puzzle&source=private#1", store, options);
+    assert.equal(session.document.head.children.length, 1);
+    const queue = session.window.dataLayer;
+    assert.equal(queue[0][0], "consent");
+    assert.equal(queue[0][2].analytics_storage, storage, zone);
+    assert.equal(queue[0][2].ad_storage, "denied");
+    assert.ok(queue.some((args) => args[0] === "event" && args[1] === "board_viewed"));
+    assert.doesNotMatch(JSON.stringify(queue), /source=private/);
+    assert.equal(store.has("squaroku-analytics-consent"), false);
+  }
+  assert.equal(startGame("?first-run=1").document.head.children.length, 0);
+});
+
+test("a saved opt-out blocks loading and the in-game switch stops events immediately and across visits", () => {
+  const store = new Map([["squaroku-analytics-consent", "denied"]]);
+  const session = startGame("#1", store);
+  assert.equal(session.document.head.children.length, 0);
+  session.click("#analyticsBtn");
+  assert.equal(session.document.head.children.length, 1);
+  session.click("#hintBtn");
+  const queue = session.window.dataLayer;
+  assert.ok(queue.some((args) => args[1] === "dot_added"));
+  session.document.cookie = "_ga=abc; unrelated=value";
+  session.click("#analyticsBtn");
+  assert.match(session.document.cookie, /^_ga=; Max-Age=0/);
+  const count = queue.length;
+  session.click("#hintBtn");
+  assert.equal(queue.length, count);
+  assert.equal(startGame("", store).document.head.children.length, 0);
+});
+
+test("turning analytics back on does not restore a withdrawn cookie grant in Europe", () => {
+  const key = "squaroku-analytics-consent";
+  const store = new Map([[key, "granted"]]);
+  const session = startGame("", store, { globals: {
+    Intl: { DateTimeFormat: () => ({ resolvedOptions: () => ({ timeZone: "Europe/Dublin" }) }) },
+  } });
+  const queue = session.window.dataLayer;
+  assert.equal(queue[0][2].analytics_storage, "granted");
+  session.window.dispatch("storage", { storageArea: session.localStorage, key, newValue: "denied" });
+  session.click("#analyticsBtn");
+  assert.equal(queue.at(-1)[1], "update");
+  assert.equal(queue.at(-1)[2].analytics_storage, "denied");
+  assert.equal(session.document.head.children.length, 1);
+});
+
+test("analytics records leaving a daily without an account identifier", () => {
   const store = new Map();
-  const first = startGame("#1", store);
-  const banner = first.document.querySelector("#consentBanner");
-  assert.equal(banner.hidden, false);
-  let loads = 0;
-  first.window.squarokuLoadAnalytics = () => loads++;
-  first.click("#consentNo");
-  assert.equal(banner.hidden, true);
-  assert.equal(store.get("squaroku-analytics-consent"), "denied");
-  assert.equal(loads, 0);
-  assert.equal(startGame("#1", store).document.querySelector("#consentBanner").hidden, true);
-
-  store.delete("squaroku-analytics-consent");
-  const second = startGame("#1", store);
-  second.window.squarokuLoadAnalytics = () => loads++;
-  second.click("#consentOk");
-  assert.equal(store.get("squaroku-analytics-consent"), "granted");
-  assert.equal(loads, 1);
-  assert.equal(startGame("?first-run=1", new Map()).document.querySelector("#consentBanner").hidden, true);
-  // Outside Europe there is no banner: index.html has already turned analytics on.
-  const abroad = startGame("#1", new Map(), { windowProps: { squarokuAsksConsent: () => false } });
-  assert.equal(abroad.document.querySelector("#consentBanner").hidden, true);
-  assert.equal(startGame("#1", new Map(), { windowProps: { squarokuAsksConsent: () => true } })
-    .document.querySelector("#consentBanner").hidden, false);
-
   const clock = { now: new Date(2026, 11, 16, 12).getTime() };
-  const daily = startGame("#daily-3", store, { clock });
   const events = [];
-  daily.window.gtag = (...args) => events.push(JSON.parse(JSON.stringify(args.slice(1))));
+  const gtag = (...args) => events.push(JSON.parse(JSON.stringify(args.slice(1))));
+  const daily = startGame("#daily-3", store, { clock, windowProps: { gtag } });
   daily.click("#hintBtn");
   daily.advanceTime(30000);
   daily.window.dispatch("pagehide");
@@ -1725,7 +1752,7 @@ test("analytics waits for consent and records leaving a daily without an account
   assert.equal(laterEvents.at(-1)[1].signed_in, "yes");
 });
 
-test("Send feedback opens an email with the puzzle details, and Privacy opens the privacy page", () => {
+test("Send feedback opens an email with the puzzle details", () => {
   const session = startGame("?difficulty=medium#4");
   session.click("#feedbackBtn");
   assert.match(session.document.querySelector("#modal").innerHTML, /Send feedback/);
@@ -1735,9 +1762,6 @@ test("Send feedback opens an email with the puzzle details, and Privacy opens th
   assert.equal(mail.protocol + mail.pathname, "mailto:squaroku@gmail.com");
   assert.equal(mail.searchParams.get("subject"), "Squaroku feedback");
   assert.match(mail.searchParams.get("body"), /^Love it\n\n---\nSquaroku: #4\nLevel: Medium\nGame version: \d+\nPlatform: web\n/);
-  const privacy = startGame("#4");
-  privacy.click("#privacyBtn");
-  assert.equal(privacy.location.href, "https://example.test/privacy.html");
 });
 
 test("older best results import once without inventing streak history", () => {

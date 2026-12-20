@@ -126,13 +126,13 @@ async function start() {
     game.openModal(`<h2>Sign in</h2>
       <p>Sign in to keep your solved Squarokus, stats and streaks, and play on any device.</p>
       <button class="btn account-google" id="googleSignInBtn">${GOOGLE_ICON}Continue with Google</button>
-      ${IS_APP ? `<p class="sub">Opens your browser to sign in. <a href="privacy.html">Privacy</a></p>` : `<p class="account-or">or</p>
+      ${IS_APP ? `<p class="sub">Opens your browser to sign in.</p>` : `<p class="account-or">or</p>
       <form id="emailSignInForm" class="account-email">
         <label class="visually-hidden" for="signInEmail">Your email</label>
         <input id="signInEmail" type="email" autocomplete="email" required placeholder="Your email" />
         <button class="btn alt" type="submit">EMAIL ME A SIGN-IN LINK</button>
       </form>
-      <p class="sub">No password needed. <a href="privacy.html">Privacy</a></p>`}
+      <p class="sub">No password needed.</p>`}
       <button class="btn ghost" id="accountCloseBtn">NOT NOW</button>`, () => {
       document.querySelector("#accountCloseBtn").onclick = close;
       document.querySelector("#googleSignInBtn").onclick = async () => {
