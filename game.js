@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "97";
+  const GAME_VERSION = "98";
   const IS_APP = Boolean(window.Capacitor);
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
@@ -2444,7 +2444,7 @@
     };
     $("#homeSignInBtn").onclick = () => window.squarokuCloud?.open();
     const installBtn = $("#homeInstallBtn");
-    if (CAN_INSTALL && IS_PHONE) installBtn.onclick = () => showInstall("home");
+    if (installBtn) installBtn.onclick = () => showInstall("home");
     $("#homeDailyBtn").onclick = () => { action(resumeDaily ? "resume" : "daily"); changeGame(MODE, DAILY_OFFSET + todayDailyNo(), true, homeLevel); };
     $("#homeNextBtn").onclick = () => { action(resumeNext ? "resume" : "next"); changeGame(MODE, next, true, homeLevel); };
     const beginnerBtn = $("#homeBeginnerBtn");

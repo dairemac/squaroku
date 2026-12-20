@@ -50,6 +50,8 @@ function startGame(search, store = new Map(), { blackSquares = false, firstVisit
   const documentListeners = {};
   const document = {
     querySelector(selector) {
+      if (selector.startsWith("#home") && selector.endsWith("Btn") && selector !== "#homeMenuBtn"
+          && !elements.get("#home")?.innerHTML?.includes(`id="${selector.slice(1)}"`)) return null;
       if (!elements.has(selector)) elements.set(selector, new Element());
       return elements.get(selector);
     },
@@ -1941,6 +1943,24 @@ test("Home safely leaves an unfinished game and offers Resume at the original le
   solved.runTimeout(900);
   solved.click("#resultHomeBtn");
   assert.equal(String(solved.location.href), "https://example.test/");
+});
+
+test("touchscreen visitors can open Daily and Library before the install link appears", () => {
+  const options = {
+    clock: { now: new Date(2026, 11, 16, 12).getTime() },
+    globals: { matchMedia: (query) => ({ matches: query === "(pointer: coarse)" }) },
+  };
+  const store = new Map();
+  for (const [id, hash] of [["#homeDailyBtn", "#daily-3"], ["#homeNextBtn", "#1"]]) {
+    const home = startGame("", store, options);
+    assert.equal(home.document.querySelector("#homeInstallBtn"), null);
+    home.click(id);
+    assert.equal(home.location.hash, hash);
+    const puzzle = startGame(home.location.search + home.location.hash, store, options);
+    puzzle.move(puzzle.game.pieces[0], 0, 0);
+    assert.equal(puzzle.game.state, "running");
+    assert.ok(puzzle.game.pieces[0].pos);
+  }
 });
 
 test("Add to Home Screen shows steps for the player's phone, and is hidden in the app and once installed", () => {
