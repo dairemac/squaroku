@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "96";
+  const GAME_VERSION = "97";
   const IS_APP = Boolean(window.Capacitor);
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
@@ -54,6 +54,7 @@
   const BLOCKED_MODE = false;
   const RESULTS_KEY = "squaroku-dot-results-v1";
   const ATTEMPTS_KEY = "squaroku-attempts-v1";
+  const DRAFTS_KEY = "squaroku-unfinished-v1";
   const MODE = BLOCKED_MODE ? "blocked" : "classic";
   const HASH_NUMBER = location.hash ? location.hash.slice(1) : null;
   const IS_DAILY = !START_PREVIEW && /^daily-/.test(HASH_NUMBER || "");
@@ -409,6 +410,7 @@
   canonical.searchParams.delete("mode");
   canonical.searchParams.delete("level-change");
   canonical.searchParams.delete("updated");
+  canonical.searchParams.delete("shared");
   if (IS_HOME) canonical.searchParams.delete("difficulty");
   else canonical.searchParams.set("difficulty", DIFFICULTY);
   if (PREVIEW) canonical.searchParams.set("first-run", "preview");
@@ -442,6 +444,10 @@
   let L = {}; // layout metrics
   let drag = null;
   let tap = { piece: null, t: 0, timer: 0 };
+  const undoStack = [];
+  let placedOnce = false;
+  let resumed = false;
+  let draftError = false;
 
   // ---------- build DOM ----------
   const boardCells = [];
@@ -524,7 +530,8 @@
     if (IS_APP && chosen.cell > 22) chosen = fit(Math.max(22, Math.round(chosen.cell * 0.85)), chosen.side) || chosen;
     const { cell, tcell, slot, boardOuter, cols, rows, total, width } = chosen;
     // Side by side, the game stays just under its controls rather than floating on tall screens.
-    const top = Math.max(0, Math.min(chosen.side ? 24 : Infinity, Math.floor((PH - total) / 3)));
+    const groupTop = Math.max(0, Math.min(chosen.side ? 24 : Infinity, Math.floor((PH - total) / 3)));
+    const top = chosen.side ? groupTop + Math.floor((total - boardOuter) / 2) : groupTop;
     const trayW = cols * slot + (cols - 1) * gap;
     const trayH = rows * slot + (rows - 1) * gap;
     // Side by side, the tray is on the left so pieces are dragged left to right onto the board.
@@ -538,7 +545,7 @@
     boardEl.style.top = top + "px";
 
     const trayLeft = chosen.side ? groupLeft : Math.round((PW - trayW) / 2);
-    const trayTop = chosen.side ? top + Math.round((boardOuter - trayH) / 2) : top + boardOuter + trayGap;
+    const trayTop = chosen.side ? groupTop + Math.floor((total - trayH) / 2) : top + boardOuter + trayGap;
     trayEl.style.left = trayLeft + "px";
     trayEl.style.top = trayTop + "px";
     trayEl.style.width = trayW + "px";
@@ -716,6 +723,13 @@
     updateDead();
     updateClues();
     updateControls();
+    const tip = $("#playTip");
+    tip.hidden = IS_HOME || Object.keys(completed).length > 0 || state === "won" || state === "solved";
+    if (!tip.hidden) {
+      tip.textContent = boardCells.flat().some((cell) => cell.classList.contains("dead"))
+        ? "That gap can't be filled. Move a piece or tap Undo."
+        : `Drag to match ${colorblind ? "symbols" : "colours"}. Tap to turn. Fill the square.`;
+    }
   }
 
   // Added dots can bring a game into an easier level's range; it never shows as harder than chosen.
@@ -739,6 +753,7 @@
     const locked = state !== "ready";
     const level = locked ? currentLevel() : DIFFICULTY;
     startOverBtn.disabled = state !== "running";
+    $("#undoBtn").disabled = state !== "running" || !undoStack.length;
     difficultySelect.disabled = locked;
     difficultySelect.value = level;
     difficultyWrap.classList.toggle("locked", locked);
@@ -748,16 +763,171 @@
   // Clear the board and added dots and unlock the level; the attempt continues, so it isn't counted as a loss.
   function startOver() {
     if (state !== "running" || pausedAt !== null || drag) return;
+    if ((filledCount() || hints || showMeHints || rotations) &&
+        !window.confirm("Start over? This clears your pieces and hints. Your time will keep running.")) return;
     const attempt = attemptId, live = attemptLive, shown = clockShown;
+    const hadPlacement = placedOnce;
     trackEvent("start_over", { difficulty: DIFFICULTY, added_dots: hints, filled: filledCount() });
     updateClock();
     const ms = activeMs;
     reset();
     attemptId = attempt;
+    placedOnce = hadPlacement;
     attemptLive = live;
     activeMs = ms;
     clockShown = shown;
     updateClock();
+    saveDraft();
+  }
+
+  // Only the arrangement is undoable. Hints, elapsed time and attempt history stay put.
+  const turns = PIECE_DEFS.map((def) => orientations(def.cells));
+  function arrangement() {
+    return pieces.map((p) => {
+      const turn = turns[p.i].findIndex((cells) => cellKey(cells) === cellKey(p.cells));
+      return p.pos ? [turn, p.pos.r, p.pos.c] : [turn];
+    });
+  }
+
+  function restoreArrangement(board) {
+    const used = new Set(BLOCKED_KEYS);
+    if (!Array.isArray(board) || board.length !== pieces.length) throw new Error("Invalid board size");
+    const restored = board.map((entry, i) => {
+      if (!Array.isArray(entry) || ![1, 3].includes(entry.length) || !entry.every(Number.isInteger)) {
+        throw new Error("Invalid piece");
+      }
+      const [turn, r, c] = entry;
+      const cells = turns[i][turn];
+      if (!cells) throw new Error("Invalid rotation");
+      if (entry.length === 1) return { cells, pos: null };
+      if (!inBounds(cells, r, c)) throw new Error("Piece outside board");
+      for (const [y, x] of cells) {
+        const square = (r + y) * N + c + x;
+        if (used.has(square)) throw new Error("Overlapping pieces");
+        used.add(square);
+      }
+      return { cells, pos: { r, c } };
+    });
+    pieces.forEach(lift);
+    pieces.forEach((p, i) => {
+      p.cells = restored[i].cells;
+      place(p, restored[i].pos);
+      p.el.classList.remove("hint-placed");
+    });
+  }
+
+  function finishMove(before, placed = false) {
+    if (JSON.stringify(before) !== JSON.stringify(arrangement())) {
+      undoStack.push(before);
+      if (undoStack.length > 50) undoStack.shift();
+    }
+    if (placed && !placedOnce) {
+      placedOnce = true;
+      trackEvent("first_piece_placed", { difficulty: DIFFICULTY, duration_s: attemptSeconds() });
+    }
+    refresh();
+    checkWin();
+    if (state === "running") saveDraft();
+  }
+
+  function undoMove() {
+    if (state !== "running" || drag || pausedAt !== null) return;
+    flushPendingTap();
+    if (state !== "running" || !undoStack.length) return;
+    clearShowMe();
+    restoreArrangement(undoStack.pop());
+    refresh();
+    layout();
+    saveDraft();
+  }
+
+  // Local only: the account syncs results, not partially played boards.
+  const draftKey = puzzleKey(MODE, VERSION, PUZZLE_NO);
+  function readDrafts() {
+    const data = JSON.parse(localStorage.getItem(DRAFTS_KEY) || "{}");
+    if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Invalid saved games");
+    return data;
+  }
+
+  function draftWarning(error) {
+    console.warn("Could not access unfinished game", error);
+    if (!draftError) toast("Couldn't save or load progress on this device.");
+    draftError = true;
+  }
+
+  function saveDraft() {
+    if (!attemptLive || !attemptId || IS_HOME) return false;
+    try {
+      const latest = loadCompleted();
+      if (!latest || latest[completionKey(MODE, VERSION, PUZZLE_NO)]) return false;
+      const drafts = readDrafts();
+      updateClock();
+      drafts[draftKey] = {
+        id: attemptId, updated: Date.now(), running: state === "running",
+        board: drag?.before || arrangement(), extra: CLUES.slice(BASE_CLUES).map((cl) => cl.i),
+        showMeHints, outlined: shownPiece?.i ?? null, activeMs, clockShown, placedOnce, moves, rotations,
+      };
+      localStorage.setItem(DRAFTS_KEY, JSON.stringify(drafts));
+      draftError = false;
+      return true;
+    } catch (error) {
+      draftWarning(error);
+      return false;
+    }
+  }
+
+  function clearSolvedDrafts() {
+    try {
+      const drafts = readDrafts();
+      for (const level of Object.keys(DIFFICULTIES)) delete drafts[puzzleKey(MODE, VERSION, PUZZLE_NO, level)];
+      localStorage.setItem(DRAFTS_KEY, JSON.stringify(drafts));
+    } catch (error) {
+      draftWarning(error);
+    }
+  }
+
+  function restoreDraft() {
+    try {
+      const saved = readDrafts()[draftKey];
+      if (!saved) return;
+      const history = loadAttempts();
+      if (!history?.some((a) => a.id === saved.id && a.puzzle === draftKey && a.dots === null)) return;
+      const { extra, outlined } = saved;
+      if (!Number.isFinite(saved.activeMs) || saved.activeMs < 0 ||
+          ![saved.moves, saved.rotations, saved.showMeHints].every((n) => Number.isSafeInteger(n) && n >= 0) ||
+          ![saved.running, saved.clockShown, saved.placedOnce].every((v) => typeof v === "boolean") ||
+          !Array.isArray(extra) || BASE_CLUES + extra.length > MAX_DOTS ||
+          new Set([...ANSWER.clues, ...extra]).size !== BASE_CLUES + extra.length ||
+          extra.some((i) => !Number.isInteger(i) || !(ANSWER.owner[i] >= 0)) ||
+          (outlined !== null && (DIFFICULTY !== "beginner" || !Number.isInteger(outlined) || !pieces[outlined]))) {
+        throw new Error("Invalid saved attempt");
+      }
+      restoreArrangement(saved.board);
+      extra.forEach((i) => CLUES.push(makeClue(i)));
+      hints = extra.length;
+      showMeHints = saved.showMeHints;
+      moves = saved.moves;
+      rotations = saved.rotations;
+      placedOnce = saved.placedOnce;
+      activeMs = saved.activeMs;
+      clockShown = saved.clockShown;
+      attemptId = saved.id;
+      attemptLive = true;
+      state = saved.running ? "running" : "ready";
+      bestFilled = filledCount();
+      resumed = true;
+      if (outlined !== null) outlinePiece(pieces[outlined]);
+      updateDotButton();
+      refresh();
+      layout();
+      updateClock();
+    } catch (error) {
+      draftWarning(error);
+    }
+  }
+
+  function canLeave() {
+    return !attemptLive || saveDraft() || window.confirm("Leave this game? Your current board won't be saved.");
   }
 
   // Mark empty regions that can never be filled: size not a multiple of 4,
@@ -849,6 +1019,7 @@
 
   // Beginner: a second Hint on the outlined piece puts it in its answer squares.
   function placeForYou(piece) {
+    const before = arrangement();
     clearShowMe();
     const cells = TARGET[piece.i];
     const keys = new Set(cells.map(([r, c]) => r * N + c));
@@ -862,9 +1033,8 @@
     piece.el.classList.add("hint-placed");
     setTimeout(() => piece.el.classList.remove("hint-placed"), 2000);
     render(piece);
-    refresh();
     layout();
-    checkWin();
+    finishMove(before);
   }
 
   function showMe() {
@@ -873,6 +1043,15 @@
     if (shownPiece && misplaced(shownPiece)) return placeForYou(shownPiece);
     const piece = pieces.find(misplaced);
     if (!piece) return;
+    outlinePiece(piece);
+    showMeHints++;
+    trackEvent("show_me_used", { show_me_hints: showMeHints });
+    layout();
+    saveDraft();
+    toast("Drag the outlined piece to the outlined squares, or tap Hint again to place it");
+  }
+
+  function outlinePiece(piece) {
     clearShowMe();
     shownPiece = piece;
     piece.el.classList.add("show-me-piece");
@@ -882,10 +1061,6 @@
       play.appendChild(el);
       showMeMarkers.push({ el, i: r * N + c });
     });
-    showMeHints++;
-    trackEvent("show_me_used", { show_me_hints: showMeHints });
-    layout();
-    toast("Drag the outlined piece to the outlined squares, or tap Hint again to place it");
   }
 
   // Reveal one more clue dot. Prefer a piece that has no dot yet and isn't already placed correctly.
@@ -911,15 +1086,18 @@
     updateDotButton();
     refresh();
     checkWin();
+    if (state === "running") saveDraft();
   }
 
   function rotate(p, dir) {
     if (state !== "running") return;
+    const before = arrangement();
     const next = rotateCells(p.cells, dir);
     if (!p.pos) {
       p.cells = next;
       rotations++;
       render(p);
+      finishMove(before);
       return;
     }
     const a = dims(p.cells), b = dims(next);
@@ -934,8 +1112,7 @@
         setOcc(p, p.i);
         rotations++;
         render(p);
-        refresh();
-        checkWin();
+        finishMove(before);
         return;
       }
     }
@@ -990,8 +1167,10 @@
       if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < DRAG_THRESHOLD) return;
       drag.moved = true;
       flushPendingTap();
+      drag.before = arrangement();
       lift(p);
       refresh();
+      CLUES.forEach((cl) => cl.el.classList.toggle("matching", cl.k === p.i));
       p.el.classList.add("dragging");
       p.el.classList.remove("placed");
       // Keep the grab point under the finger after the piece is scaled up from the tray.
@@ -1029,6 +1208,7 @@
     window.removeEventListener("pointercancel", onPointerCancel);
     const p = drag.piece;
     p.el.classList.remove("dragging");
+    CLUES.forEach((cl) => cl.el.classList.remove("matching"));
     clearHints();
     drag = null;
     return p;
@@ -1036,7 +1216,7 @@
 
   function onPointerUp(e) {
     if (!drag || e.pointerId !== drag.id) return;
-    const { moved, target, from, overBoard: over } = drag;
+    const { moved, target, from, overBoard: over, before } = drag;
     const p = endDrag();
     if (!moved) {
       handleTap(p);
@@ -1057,9 +1237,8 @@
       shake(p);
     }
     render(p);
-    refresh();
-    checkWin();
     if (p === shownPiece) clearShowMe();
+    finishMove(before, Boolean(target));
     maybeShowRotationTip();
     if (state !== "running") return;
     const filled = filledCount();
@@ -1137,24 +1316,20 @@
   const STANDALONE = !IS_APP && (navigator.standalone === true
     || (typeof matchMedia === "function" && matchMedia("(display-mode: standalone)").matches));
   const PLATFORM = IS_APP ? "android-app" : STANDALONE ? "home-screen" : "web";
-  // Analytics knows whether the player is signed in (remembered from the last visit until sign-in loads),
-  // and the account's random Firebase ID (never the email) so one person counts once across devices.
+  // Keep account identifiers out of gameplay analytics.
   const SIGNED_IN_KEY = "squaroku-signed-in";
-  let accountId = "";
   let signedIn = (() => { try { return localStorage.getItem(SIGNED_IN_KEY) === "1"; } catch (error) { return false; } })();
   let sentIdentity = null;
   function setAccount(uid) {
-    accountId = uid ? String(uid) : "";
     signedIn = Boolean(uid);
     try { localStorage.setItem(SIGNED_IN_KEY, signedIn ? "1" : "0"); } catch (error) {}
   }
   function trackEvent(name, parameters = {}) {
     if (PREVIEW || typeof window.gtag !== "function") return;
     try {
-      const identity = `${signedIn}:${accountId}`;
-      if (identity !== sentIdentity) {
-        window.gtag("set", { user_id: accountId || null, user_properties: { signed_in: signedIn ? "yes" : "no" } });
-        sentIdentity = identity;
+      if (signedIn !== sentIdentity) {
+        window.gtag("set", { user_properties: { signed_in: signedIn ? "yes" : "no" } });
+        sentIdentity = signedIn;
       }
       const context = IS_HOME ? { platform: PLATFORM } : {
         puzzle_type: IS_DAILY ? "daily" : "numbered", puzzle_no: IS_DAILY ? DAILY_NO : PUZZLE_NO, platform: PLATFORM,
@@ -1162,6 +1337,19 @@
       window.gtag("event", name, { ...context, signed_in: signedIn ? "yes" : "no", ...parameters });
     } catch (error) {
       console.warn("Could not send analytics event", error);
+    }
+  }
+
+  function trackEntry() {
+    if (IS_HOME) {
+      trackEvent("home_opened", { returning: (loadAttempts() || []).length > 0 });
+      return;
+    }
+    const content = QUERY.get("shared");
+    if (content === "puzzle" || content === "result") trackEvent("shared_link_opened", { content });
+    if (state === "ready" || state === "running") {
+      trackEvent("board_viewed", { difficulty: DIFFICULTY });
+      if (resumed) trackEvent("puzzle_resumed", { difficulty: DIFFICULTY });
     }
   }
 
@@ -1188,7 +1376,7 @@
     }
     attemptId = Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(16)).join("-");
     history.push({ id: attemptId, puzzle: key, dots: null, startDots: BASE_CLUES });
-    saveAttempts(history);
+    if (!saveAttempts(history)) attemptId = null;
   }
 
   // "yes" when this puzzle was already solved on this device, so first tries and first solves can be counted apart from replays.
@@ -1252,6 +1440,7 @@
       completed[completionKey(MODE, VERSION, PUZZLE_NO)] = true;
       try {
         localStorage.setItem(COMPLETED_KEY, JSON.stringify(completed));
+        clearSolvedDrafts();
         notifySaved();
       } catch (error) {
         console.warn("Could not save completed puzzle", error);
@@ -1288,6 +1477,8 @@
 
   function reset() {
     stopGame();
+    undoStack.length = 0;
+    placedOnce = false;
     state = "ready";
     attemptId = null;
     attemptLive = false;
@@ -1355,6 +1546,7 @@
     if (history) {
       const attempt = history.find((entry) => entry.id === attemptId);
       if (attempt) {
+        if (attempt.dots !== null) return; // Another tab already finished this same attempt.
         const previous = countedTimes(history.filter((entry) => entry !== attempt), DIFFICULTY);
         solveTime.newBest = countsForTime && previous.length > 0 && seconds < Math.min(...previous);
         attempt.dots = hints;
@@ -1414,13 +1606,16 @@
     try {
       localStorage.setItem(ATTEMPTS_KEY, JSON.stringify(history));
       notifySaved();
+      return true;
     } catch (error) {
       console.warn("Could not save attempt history", error);
       toast("Attempt history could not be saved");
+      return false;
     }
   }
 
   function resultLabel(dots) {
+    if (!dots && DIFFICULTY !== "expert") return "Perfect fit";
     if (dots <= 4) return ["Dotless Expert", "Squaroku Pro", "Sharp Thinker", "Clever Solver", "Nicely Done"][dots];
     if (dots <= 6) return "Looking Good";
     if (dots <= 9) return "Keep It Rolling";
@@ -1618,7 +1813,7 @@
     );
   }
   function changeGame(mode, number, confirmed = false, difficulty = DIFFICULTY) {
-    if (!confirmed && state === "running" && !window.confirm("Leave this game? Your progress will be lost.")) return;
+    if (!confirmed && !canLeave()) return;
     if (difficulty !== DIFFICULTY) {
       try {
         localStorage.setItem(DIFFICULTY_KEY, difficulty);
@@ -1637,7 +1832,7 @@
     location.href = next;
   }
   function nextGame() {
-    if (state === "running" && !window.confirm("Leave this game? Your progress will be lost.")) return;
+    if (!canLeave()) return;
     try {
       const latest = loadCompleted();
       if (latest) completed = latest;
@@ -1704,8 +1899,8 @@
     };
     return [{
       title: "Drag pieces onto the board",
-      text: "Pick one up from below and drop it in.",
-      label: "A piece is dragged from below into an empty space on the board.",
+      text: "Pick one up from the tray and drop it in.",
+      label: "A piece is dragged from the tray into an empty space on the board.",
       scene: guideBoard("", { 5: "g1-hl", 6: "g1-hl", 9: "g1-hl", 10: "g1-hl" })
         + guidePiece("g1-o", "o", 2) + guideTouch("g1-t"),
     }, {
@@ -1910,9 +2105,11 @@
     showFullScreen("Results");
   }
 
-  function shareUrl() {
-    const url = new URL(location.href);
-    if (PREVIEW) url.searchParams.delete("first-run");
+  function shareUrl(content) {
+    const url = new URL(location.pathname, location.origin);
+    url.searchParams.set("difficulty", DIFFICULTY);
+    url.searchParams.set("shared", content);
+    url.hash = puzzleHash(PUZZLE_NO);
     return url.href;
   }
 
@@ -1928,7 +2125,8 @@
     const detail = DIFFICULTY === "beginner"
       ? `💡 ${countText(showMeHints, "hint")}`
       : `⭐ ${resultLabel(hints)} · ${countText(hints, "added dot")}`;
-    return `✅ I solved Squaroku ${PUZZLE_NAME} (${level})\n${detail}${timePart()}${streakLine()}\nCan you beat that? 👉 ${shareUrl()}`;
+    const invite = (DIFFICULTY === "beginner" ? showMeHints : hints) ? "Can you beat that?" : "Can you solve it too?";
+    return `✅ I solved Squaroku ${PUZZLE_NAME} (${level})\n${detail}${timePart()}${streakLine()}\n${invite} 👉 ${shareUrl("result")}`;
   }
 
   function streakLine() {
@@ -1947,6 +2145,7 @@
     if (navigator.share && matchMedia("(pointer: coarse)").matches) {
       try {
         await navigator.share({ text });
+        trackEvent("share_handoff", { method: "native" });
         return;
       } catch (err) {
         if (err && err.name === "AbortError") return;
@@ -1954,6 +2153,7 @@
     }
     try {
       await navigator.clipboard.writeText(text);
+      trackEvent("share_handoff", { method: "clipboard" });
       toast(successMessage);
     } catch {
       toast("Couldn't copy – sorry!");
@@ -2081,7 +2281,10 @@
         console.warn("Could not save analytics choice", error);
       }
       banner.hidden = true;
-      if (value === "granted" && typeof window.squarokuLoadAnalytics === "function") window.squarokuLoadAnalytics();
+      if (value === "granted" && typeof window.squarokuLoadAnalytics === "function") {
+        window.squarokuLoadAnalytics();
+        trackEntry();
+      }
       layout();
     };
     $("#consentOk").onclick = () => decide("granted");
@@ -2090,7 +2293,7 @@
 
   // ---------- home ----------
   function goHome() {
-    if (state === "running" && !window.confirm("Leave this game? Your progress will be lost.")) return;
+    if (!canLeave()) return;
     const home = new URL(location.href);
     for (const param of ["difficulty", "p", "v", "mode"]) home.searchParams.delete(param);
     home.hash = "";
@@ -2161,44 +2364,102 @@
   }
   const TILE_ARROW = `<svg class="tile-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>`;
 
+  // A separate four-piece example: one clockwise turn finishes the square.
+  let practised = false;
+  function practiceHTML() {
+    const colours = ["#0d9488", "#f97316", "#7e22ce", "#205da8"];
+    const cell = (n) => `<i class="pc" style='background:${colours[n]};color:${n === 1 ? "#111" : "#fff"};--sym:${symbolMask(["plus", "square", "heart", "circle"][n])}'></i>`;
+    const board = [0, 0, 0, 1, 3, 0, 1, 1, 3, 3, 2, 1, 3, 2, 2, 2];
+    return `<button id="practiceBtn" ${practised ? "disabled" : ""}>
+      <span class="sample-board" aria-hidden="true">${board.map((n, i) => n !== 1 || practised ? cell(n)
+        : `<i class="empty">${i === 7 ? cell(1) : ""}</i>`).join("")}</span>
+      <span class="sample-action">${practised ? `${TICK_ICON} Perfect fit!` :
+        `<span class="sample-piece" aria-hidden="true">${cell(1).repeat(4)}</span>Tap to turn ↻`}</span>
+    </button>`;
+  }
+
+  function latestDraft() {
+    try {
+      const drafts = readDrafts();
+      const attempts = loadAttempts() || [];
+      let latest = null;
+      for (const [key, draft] of Object.entries(drafts)) {
+        const [, , level, num] = key.split(":");
+        const number = Number(num);
+        if (!Number.isSafeInteger(number) || number <= 0 || number === DAILY_OFFSET ||
+            number > DAILY_OFFSET + todayDailyNo() + 1 || !Object.hasOwn(DIFFICULTIES, level) ||
+            key !== puzzleKey(MODE, VERSION, number, level) || isCompleted(MODE, VERSION, number) ||
+            !Number.isFinite(draft?.updated) || !attempts.some((a) => a.id === draft.id && a.puzzle === key && a.dots === null)) continue;
+        if (!latest || latest.updated <= draft.updated) latest = { number, level, updated: draft.updated };
+      }
+      return latest;
+    } catch (error) {
+      draftWarning(error);
+      return null;
+    }
+  }
+
   function renderHome() {
     const counts = progressCounts();
     const { played } = counts;
     const daily = todayDailyNo();
     const solved = todaySolved();
     const next = findUncompleted(MODE, 1);
+    const draft = latestDraft();
+    const fresh = !played && !counts.solved && !counts.dailiesDone;
+    const resumeDaily = draft?.number === DAILY_OFFSET + daily && draft.level === homeLevel;
+    const resumeNext = draft?.number === next && draft.level === homeLevel;
+    const separateResume = draft && !resumeDaily && !resumeNext;
+    const resumeName = draft && (draft.number > DAILY_OFFSET ? `Daily #${draft.number - DAILY_OFFSET}` : `Squaroku #${draft.number}`);
+    $("#home").classList.toggle("first-visit", fresh);
     $("#home").innerHTML = `
-      <h2 class="home-welcome">${greeting(played ? "Welcome back" : "Welcome")}</h2>
+      <h2 class="home-welcome">${fresh && !playerName ? "Nine pieces. One perfect fit." : greeting(played ? "Welcome back" : "Welcome")}</h2>
+      ${fresh ? `<div class="practice"><p>Match the dots. Fill the square.</p>${practiceHTML()}</div>` : ""}
+      ${separateResume ? `<button id="resumeBtn">Resume ${resumeName} · ${DIFFICULTIES[draft.level].label} →</button>` : ""}
       <button class="home-tile daily" id="homeDailyBtn">${CALENDAR_ICON}
-        <span><span class="tile-title">Today's Squaroku</span>
-        <span class="tile-sub">🌍 Everyone · ${new Date().toLocaleDateString(undefined, { day: "numeric", month: "short" })}</span></span>
+        <span><span class="tile-title">${resumeDaily ? "Resume today's puzzle" : fresh ? "Play today's puzzle" : "Today's Squaroku"}</span>
+        <span class="tile-sub">${fresh ? "Same for everyone" : "🌍 Everyone"} · ${new Date().toLocaleDateString(undefined, { day: "numeric", month: "short" })}</span></span>
         ${solved ? SOLVED_PILL : TILE_ARROW}
       </button>
-      ${statsPanelHTML("daily", "homeDailyStatsBtn", counts)}
+      ${counts.dailiesDone ? statsPanelHTML("daily", "homeDailyStatsBtn", counts) : ""}
       <button class="home-tile next" id="homeNextBtn">${PIECES_ICON}
-        <span><span class="tile-title">Squaroku #${next}</span>
+        <span><span class="tile-title">${resumeNext ? "Resume " : ""}Squaroku #${next}</span>
         <span class="tile-sub">📚 Library</span></span>
         ${TILE_ARROW}
       </button>
-      ${statsPanelHTML("next", "homeStatsBtn", counts)}
-      ${homeLevel === "beginner" ? "" : `<button class="home-beginner" id="homeBeginnerBtn">🌱 New to Squaroku? <b>Try Beginner</b></button>`}
+      ${counts.tried ? statsPanelHTML("next", "homeStatsBtn", counts) : ""}
+      ${homeLevel === "beginner" || counts.solved || counts.dailiesDone ? "" : `<button class="home-beginner" id="homeBeginnerBtn">🌱 New to Squaroku? <b>Try Beginner</b></button>`}
       <button class="home-signin" id="homeSignInBtn">${ACCOUNT_ICON}Sign in</button>
-      ${CAN_INSTALL && IS_PHONE ? `<button class="home-install" id="homeInstallBtn">${PHONE_ICON}Add to Home Screen</button>` : ""}`;
+      ${CAN_INSTALL && IS_PHONE && counts.solved + counts.dailiesDone >= 2 ? `<button class="home-install" id="homeInstallBtn">${PHONE_ICON}Add to Home Screen</button>` : ""}`;
     const action = (name) => trackEvent("home_action", { action: name, difficulty: homeLevel });
+    if (fresh) $("#practiceBtn").onclick = () => {
+      practised = true;
+      action("practice");
+      $(".practice").innerHTML = `<p role="status">That's it! Tap to turn, drag to place.</p>${practiceHTML()}`;
+      $("#homeDailyBtn").focus();
+    };
+    if (separateResume) $("#resumeBtn").onclick = () => {
+      trackEvent("home_action", { action: "resume", difficulty: draft.level });
+      changeGame(MODE, draft.number, true, draft.level);
+    };
     $("#homeSignInBtn").onclick = () => window.squarokuCloud?.open();
     const installBtn = $("#homeInstallBtn");
     if (CAN_INSTALL && IS_PHONE) installBtn.onclick = () => showInstall("home");
-    $("#homeDailyBtn").onclick = () => { action("daily"); changeGame(MODE, DAILY_OFFSET + daily, true, homeLevel); };
-    $("#homeNextBtn").onclick = () => { action("next"); changeGame(MODE, next, true, homeLevel); };
+    $("#homeDailyBtn").onclick = () => { action(resumeDaily ? "resume" : "daily"); changeGame(MODE, DAILY_OFFSET + todayDailyNo(), true, homeLevel); };
+    $("#homeNextBtn").onclick = () => { action(resumeNext ? "resume" : "next"); changeGame(MODE, next, true, homeLevel); };
     const beginnerBtn = $("#homeBeginnerBtn");
     if (beginnerBtn) beginnerBtn.onclick = () => { action("beginner"); changeGame(MODE, next, true, "beginner"); };
-    $("#homeStatsBtn").onclick = $("#homeDailyStatsBtn").onclick = () => { action("stats"); showStats(); };
+    for (const id of ["#homeStatsBtn", "#homeDailyStatsBtn"]) {
+      const button = $(id);
+      if (button) button.onclick = () => { action("stats"); showStats(); };
+    }
   }
 
   // ---------- boot ----------
   const menuBtn = $("#menuBtn");
   const gameMenu = $("#gameMenu");
   $("#puzzleNumber").textContent = IS_DAILY ? PUZZLE_NAME : `Squaroku #${PUZZLE_NO}`;
+  $("#puzzleNumber").dataset.short = PUZZLE_NAME;
   for (const [difficulty, options] of Object.entries(DIFFICULTIES)) {
     const option = document.createElement("option");
     option.value = difficulty;
@@ -2265,7 +2526,7 @@
   $("#sharePuzzleBtn").onclick = () => {
     setMenuOpen(false);
     trackEvent("share", { content: "puzzle" });
-    return shareMessage(`🧩 Can you solve Squaroku ${PUZZLE_NAME} (${DIFFICULTIES[DIFFICULTY].label})?\n👉 ${shareUrl()}`, "Copied Squaroku link to clipboard");
+    return shareMessage(`🧩 Can you solve Squaroku ${PUZZLE_NAME} (${DIFFICULTIES[DIFFICULTY].label})?\n👉 ${shareUrl("puzzle")}`, "Copied Squaroku link to clipboard");
   };
   finishedNextBtn.onclick = nextGame;
   $("#playAgainBtn").onclick = () => {
@@ -2277,13 +2538,14 @@
   $("#feedbackBtn").onclick = () => { setMenuOpen(false); showFeedback(); };
   $("#privacyBtn").onclick = () => {
     setMenuOpen(false);
-    if (state === "running" && !window.confirm("Leave this game? Your progress will be lost.")) return;
+    if (!canLeave()) return;
     location.href = new URL("privacy.html", location.href).href;
   };
   helpBtn.onclick = () => { setMenuOpen(false); showGuide(); };
   helpIconBtn.onclick = showGuide;
   hintBtn.onclick = DIFFICULTY === "beginner" ? showMe : addDot;
   startOverBtn.onclick = startOver;
+  $("#undoBtn").onclick = undoMove;
   $("#statsBtn").onclick = () => { setMenuOpen(false); trackEvent("stats_opened"); showStats(); };
   $("#cbBtn").onclick = () => {
     colorblind = !colorblind;
@@ -2292,6 +2554,8 @@
       toast("Colour-blind preference could not be saved");
     }
     applyPalette();
+    refresh();
+    if (IS_HOME) renderHome();
     trackEvent("colorblind_toggled", { on: colorblind });
   };
   $("#clockBtn").setAttribute("aria-pressed", showClock);
@@ -2305,9 +2569,14 @@
     updateClock();
     trackEvent("clock_toggled", { on: showClock });
   };
-  document.addEventListener("visibilitychange", updateClock);
+  document.addEventListener("visibilitychange", () => {
+    updateClock();
+    if (document.hidden) saveDraft();
+    else if (IS_HOME) renderHome();
+  });
   $("#accountBtn").onclick = () => { setMenuOpen(false); window.squarokuCloud?.open(); };
   function progressChanged(key) {
+    if (IS_HOME && key === DRAFTS_KEY) renderHome();
     if (key === COMPLETED_KEY || key === null) {
       const latest = loadCompleted();
       if (latest) {
@@ -2329,10 +2598,10 @@
   // Progress arrived from the player's account (cloud.js).
   window.addEventListener("squaroku:synced", () => progressChanged(null));
   window.addEventListener("hashchange", () => location.reload());
-  // Leaving mid-puzzle is the clearest sign a puzzle was too hard or confusing.
   window.addEventListener("pagehide", () => {
+    saveDraft();
     if (state === "running") {
-      trackEvent("puzzle_abandoned", { difficulty: DIFFICULTY, added_dots: hints, show_me_hints: showMeHints,
+      trackEvent("puzzle_left", { difficulty: DIFFICULTY, added_dots: hints, show_me_hints: showMeHints,
         filled: filledCount(), duration_s: attemptSeconds() });
     }
   });
@@ -2352,6 +2621,7 @@
   applyPalette();
   reset();
   if (!IS_HOME && isCompleted(MODE, VERSION, PUZZLE_NO)) showSolved();
+  else if (!IS_HOME) restoreDraft();
   $("#home").hidden = !IS_HOME;
   $("#timerWrap").hidden = IS_HOME;
   play.hidden = IS_HOME;
@@ -2364,10 +2634,8 @@
       try { localStorage.setItem(DIFFICULTY_KEY, DIFFICULTY); } catch (error) { console.warn("Could not save difficulty preference", error); }
     }
     renderHome();
-    trackEvent("home_opened", { returning: (loadAttempts() || []).length > 0 });
-  } else if (IS_DAILY && DAILY_NO === todayDailyNo()) {
-    toast("Today's Squaroku: the same for everyone today", 3500);
   }
+  trackEntry();
   // Help never opens by itself; the ? button is highlighted until a new player opens the guide or solves a puzzle.
   let guideSeen = false;
   try {
