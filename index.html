@@ -2,32 +2,6 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <script>
-    // Players in Europe (EU, EEA, UK and Switzerland, judged by the device's time zone) are asked before Google Analytics
-    // loads; elsewhere it is on unless they switch it off on the privacy page. Unknown or UTC time zones are asked too.
-    window.squarokuAsksConsent = function () {
-      let zone = "";
-      try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (error) {}
-      return !zone || /^(Europe|Arctic)\/|^Atlantic\/(Reykjavik|Canary|Madeira|Azores|Faroe)$|^Asia\/(Nicosia|Famagusta)$|^Indian\/(Reunion|Mayotte)$|^America\/(Guadeloupe|Martinique|Cayenne|St_Barthelemy|Marigot)$|^(Etc\/)?(UTC|GMT|UCT|Universal|Zulu)/.test(zone);
-    };
-    // Never in previews.
-    window.squarokuLoadAnalytics = function () {
-      if (window.gtag || ["1", "preview"].includes(new URLSearchParams(location.search).get("first-run"))
-          || (!window.Capacitor && ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname))) return;
-      const script = document.createElement("script");
-      script.async = true;
-      script.src = "https://www.googletagmanager.com/gtag/js?id=G-M9YTNKC6MT";
-      document.head.appendChild(script);
-      window.dataLayer = window.dataLayer || [];
-      window.gtag = function(){window.dataLayer.push(arguments);};
-      window.gtag("js", new Date());
-      window.gtag("config", "G-M9YTNKC6MT", { page_location: location.origin + location.pathname });
-    };
-    try {
-      const choice = localStorage.getItem("squaroku-analytics-consent");
-      if (choice === "granted" || (choice !== "denied" && !window.squarokuAsksConsent())) window.squarokuLoadAnalytics();
-    } catch (error) {}
-  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#f4f6f8" />
   <meta name="description" content="Squaroku is a free daily puzzle game. Fit nine pieces into a 6×6 square so every coloured dot is covered by its piece. One answer, five levels, no sign-up." />
@@ -73,7 +47,7 @@
   }
   </script>
   <link rel="preload" href="fonts/figtree.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="stylesheet" href="style.css?v=93" />
+  <link rel="stylesheet" href="style.css?v=94" />
 </head>
 <body>
   <noscript>
@@ -96,7 +70,7 @@
             <button id="clockBtn" aria-pressed="false"><svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M10 2.5h4"/></svg>Show clock</button>
             <button id="installBtn" hidden><svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M12 7v7M9 11l3 3 3-3M10.5 18.5h3"/></svg>Add to Home Screen</button>
             <button id="feedbackBtn"><svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4Z"/></svg>Send feedback</button>
-            <button id="privacyBtn"><svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Privacy</button>
+            <button id="analyticsBtn" aria-pressed="false" hidden><svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18M7 15l5-6 4 4 5-8"/></svg>Google Analytics</button>
           </nav>
         </div>
       </div>
@@ -136,13 +110,6 @@
       <div id="tray"></div>
     </main>
 
-    <div id="consentBanner" role="region" aria-label="Analytics choice" hidden>
-      <p>Allow analytics to improve the game? <a href="privacy.html">Privacy</a></p>
-      <div class="consent-actions">
-        <button class="consent-btn" id="consentNo">No thanks</button>
-        <button class="consent-btn" id="consentOk">OK</button>
-      </div>
-    </div>
   </div>
 
   <div id="overlay" class="overlay">
@@ -154,7 +121,7 @@
   <script src="puzzle.js?v=17"></script>
   <!-- Email sign-in links arrive as page parameters that game.js tidies away; cloud.js needs the original. -->
   <script>window.SQUAROKU_START_URL = location.href;</script>
-  <script src="game.js?v=98"></script>
-  <script type="module" src="cloud.js?v=5"></script>
+  <script src="game.js?v=99"></script>
+  <script type="module" src="cloud.js?v=6"></script>
 </body>
 </html>

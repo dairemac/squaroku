@@ -51,7 +51,8 @@
   <p>We use these only to sign you in and keep your progress. Signing out keeps your progress on the device. To delete your account and the progress stored in it, open the menu, tap Account, then Delete account, or email us.</p>
 
   <h2>Analytics</h2>
-  <p>In Europe (the EU, the UK and Switzerland), analytics is off unless you tap OK on the analytics banner. Elsewhere it is on unless you switch it off below. When it is on, Squaroku uses Google Analytics to count how the game is played: for example, when you place your first piece, leave, resume or finish a puzzle, its level, the number of hints and how long it took. We also count sharing actions and visits from shared links. The game reports whether you are signed in but does not send your account ID, name, email or board layout to analytics. Google Analytics also records general information such as device type, browser and approximate country. We use this only to improve the game. If you choose No thanks, or switch it off below, analytics never loads.</p>
+  <p>Google Analytics is on by default. You can turn it off below or in the game menu. If you previously chose “No thanks”, it stays off. For European, UTC and unknown device time zones, we ask Google not to use analytics cookies unless you previously opted in. Cookieless measurement still sends data to Google.</p>
+  <p>Squaroku measures when you place your first piece, leave, resume or finish a puzzle, its level, the number of hints and how long it took. We also count sharing actions and visits from shared links. The game reports whether you are signed in but does not send your account ID, name, email or board layout to analytics. Google Analytics also records general information such as device type, browser and approximate country. We use this only to improve the game.</p>
   <label class="choice"><input type="checkbox" id="analyticsChoice" /> Allow analytics</label>
   <p id="choiceStatus" aria-live="polite"></p>
 
@@ -67,19 +68,14 @@
       const box = document.getElementById("analyticsChoice");
       const status = document.getElementById("choiceStatus");
       try {
-        // Same rule as the game (index.html): outside Europe analytics is on until switched off.
-        let zone = "";
-        try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (error) {}
-        const asks = !zone || /^(Europe|Arctic)\/|^Atlantic\/(Reykjavik|Canary|Madeira|Azores|Faroe)$|^Asia\/(Nicosia|Famagusta)$|^Indian\/(Reunion|Mayotte)$|^America\/(Guadeloupe|Martinique|Cayenne|St_Barthelemy|Marigot)$|^(Etc\/)?(UTC|GMT|UCT|Universal|Zulu)/.test(zone);
-        const choice = localStorage.getItem(KEY);
-        box.checked = choice === "granted" || (choice !== "denied" && !asks);
+        box.checked = localStorage.getItem(KEY) !== "denied";
       } catch (error) {
         box.disabled = true;
         status.textContent = "Your browser's storage isn't available, so analytics stays off.";
         return;
       }
       box.onchange = () => {
-        localStorage.setItem(KEY, box.checked ? "granted" : "denied");
+        localStorage.setItem(KEY, box.checked ? "enabled" : "denied");
         if (!box.checked) {
           // Remove Google Analytics cookies for this site.
           for (const cookie of document.cookie.split(";")) {

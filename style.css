@@ -148,6 +148,8 @@ body.beginner #helpIconBtn.labelled { background: #205da8; color: #fff; }
   left: 0;
   z-index: 20;
   min-width: 220px;
+  max-height: calc(100dvh - 62px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  overflow-y: auto;
   padding: 6px;
   border: 1px solid var(--bar-line);
   border-radius: 12px;
@@ -184,6 +186,7 @@ body.beginner #helpIconBtn.labelled { background: #205da8; color: #fff; }
 }
 #cbBtn[aria-pressed="true"] .mi, #clockBtn[aria-pressed="true"] .mi { fill: #dbe8f8; }
 #gameMenu [aria-pressed="true"]::after { content: "On"; margin-left: auto; padding: 1px 7px; border-radius: 8px; background: #dbe8f8; color: #205da8; font-size: 11px; font-weight: 800; }
+#analyticsBtn[aria-pressed="false"]::after { content: "Off"; margin-left: auto; color: #555; font-size: 12px; }
 
 #puzzleNav {
   display: flex;
@@ -1261,50 +1264,14 @@ div.home-stats { cursor: default; }
 }
 
 
-#consentBanner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 6px 12px;
-  width: 100%;
-  max-width: 720px;
-  flex-shrink: 0;
-  padding: 8px 10px;
-  border-top: 1px solid var(--line);
-  font-size: 13px;
-}
-#consentBanner[hidden] { display: none; }
-#consentBanner p { margin: 0; flex: 1 1 125px; max-width: max-content; }
-#consentBanner a { color: #205da8; }
 @media (orientation: landscape) and (max-height: 400px) {
   #app { overflow-y: auto; }
   header { height: 44px; }
   #timerWrap { height: 44px; }
   #timerWrap:not(.finished):has(#playTip:not([hidden])) { height: 64px; padding-bottom: 20px; }
   #play { min-height: 156px; }
-  #consentBanner { padding-block: 3px; }
 }
-.consent-actions { display: flex; gap: 8px; }
-@media (max-width: 480px) {
-  #consentBanner { padding: 6px 2px; gap: 4px; }
-  #consentBanner .consent-actions { gap: 0; }
-  #consentBanner #consentOk { min-width: 54px; }
-}
-.consent-btn {
-  min-width: 84px;
-  min-height: 36px;
-  border: 2px solid var(--ink);
-  border-radius: 18px;
-  background: #fff;
-  color: var(--ink);
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
-}
-/* "No thanks" is a quieter text button; OK is the filled one. */
-#consentNo { min-width: 0; padding: 0 10px; border-color: transparent; color: #5f6368; font-weight: 600; text-decoration: underline; }
-#consentOk { background: var(--ink); color: #fff; }, .account-email input {
+.account-email input {
   display: block;
   width: 100%;
   margin: 8px 0 12px;
