@@ -47,7 +47,7 @@
   }
   </script>
   <link rel="preload" href="fonts/figtree.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="stylesheet" href="style.css?v=95" />
+  <link rel="stylesheet" href="style.css?v=96" />
 </head>
 <body>
   <noscript>
@@ -96,7 +96,7 @@
         <button class="tool-btn" id="hintBtn" aria-label="Get a hint: adds a clue dot; 0 added dots" title="Get a hint"><span class="ti" aria-hidden="true">💡</span>Hint<span id="dotCount" aria-hidden="true"></span></button>
       </div>
       <span class="visually-hidden" id="dotAnnouncement" aria-live="polite"></span>
-      <span id="playTip" hidden></span>
+      <span id="playStatus" role="status"></span>
     </div>
 
     <div id="home" hidden></div>
@@ -121,7 +121,7 @@
   <script src="puzzle.js?v=17"></script>
   <!-- Email sign-in links arrive as page parameters that game.js tidies away; cloud.js needs the original. -->
   <script>window.SQUAROKU_START_URL = location.href;</script>
-  <script src="game.js?v=100"></script>
+  <script src="game.js?v=101"></script>
   <script type="module" src="cloud.js?v=6"></script>
 </body>
 </html>
