@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "99";
+  const GAME_VERSION = "100";
   const IS_APP = Boolean(window.Capacitor);
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
@@ -2401,8 +2401,8 @@
         ${stat(TICK_ICON, counts.dailiesDone, "Solved")}
         ${stat("🔥", counts.streak, "Current streak")}
         ${stat("🏆", counts.maxStreak, "Max streak")}
-      </${close}>` : `<${open("Squaroku statistics")}>
-        <span class="panel-title">Squarokus</span>
+      </${close}>` : `<${open("Anytime Squaroku statistics")}>
+        <span class="panel-title">Anytime Squaroku</span>
         ${stat("🧩", counts.tried, "Tried")}
         ${stat(TICK_ICON, counts.solved, "Solved")}
         ${stat("🎯", `${counts.percent}%`, "Solve rate")}
@@ -2470,7 +2470,7 @@
       ${counts.dailiesDone ? statsPanelHTML("daily", "homeDailyStatsBtn", counts) : ""}
       <button class="home-tile next" id="homeNextBtn">${PIECES_ICON}
         <span><span class="tile-title">${resumeNext ? "Resume " : ""}Squaroku #${next}</span>
-        <span class="tile-sub">📚 Library</span></span>
+        <span class="tile-sub">Play anytime</span></span>
         ${TILE_ARROW}
       </button>
       ${counts.tried ? statsPanelHTML("next", "homeStatsBtn", counts) : ""}

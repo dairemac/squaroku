@@ -1157,8 +1157,10 @@ test("a finished board offers the next puzzle or a replay", () => {
   assert.equal(document.querySelector("#finishedBar").hidden, true, "hidden during the confetti");
   assert.equal(document.querySelector("#tools").hidden, true);
   runTimeout(900);
-  assert.match(document.querySelector("#modal").innerHTML, /id="nextBtn">NEXT SQUAROKU<svg/);
-  assert.match(document.querySelector("#modal").innerHTML, /id="againBtn"><svg[^]*?<\/svg>PLAY AGAIN</);
+  const result = document.querySelector("#modal").innerHTML;
+  assert.match(result, /Anytime Squaroku<\/span>[\s\S]*<b>100%<\/b><span>Solve rate/);
+  assert.match(result, /id="shareBtn">SHARE[\s\S]*id="nextBtn">NEXT SQUAROKU<svg/);
+  assert.match(result, /id="againBtn"><svg[^]*?<\/svg>PLAY AGAIN</);
   click("#viewBoardBtn");
   assert.equal(document.querySelector("#overlay").classList.contains("show"), false);
   assert.equal(document.querySelector("#finishedBar").hidden, false);
@@ -1641,7 +1643,7 @@ test("daily puzzles have their own links, label, arrows and share text", async (
   assert.match(result, /result-tile daily[\s\S]*Today's Squaroku[\s\S]*new one tomorrow<\/span><\/span>\s*<span class="solved-pill">[\s\S]*🔥<\/i><b>1<\/b><span>Current streak/);
   assert.doesNotMatch(result, /tile-badge/);
   assert.match(result, /Daily Squaroku<\/span>\s*<div><i[^>]*><svg class="tick"[\s\S]*?<\/svg><\/i><b>1<\/b><span>Solved/);
-  assert.doesNotMatch(result, /Squarokus</);
+  assert.doesNotMatch(result, /Anytime Squaroku/);
   await daily.click("#shareBtn");
   assert.equal(daily.getShared(), "✅ I solved Squaroku Daily #3 (Easy)\n⭐ Perfect fit · no added dots\nCan you solve it too? 👉 https://example.test/?difficulty=easy&shared=result#daily-3");
   daily.click("#nextBtn");
@@ -1906,7 +1908,7 @@ test("opening the site shows a home screen with today's puzzle, the next puzzle 
   assert.match(html, /Nine pieces\. One perfect fit\./);
   assert.match(html, /Play today's puzzle/);
   assert.match(html, /Same for everyone · /);
-  assert.match(html, /📚 Library/);
+  assert.match(html, /Play anytime/);
   assert.doesNotMatch(html, /tile-badge/);
   assert.equal(html.match(/tile-arrow/g).length, 2);
   assert.doesNotMatch(html, /home-stats/);
@@ -1929,7 +1931,7 @@ test("opening the site shows a home screen with today's puzzle, the next puzzle 
   assert.match(again, /🔥<\/i><b>1<\/b><span>Current streak/);
   assert.equal(again.match(/tile-arrow/g).length, 1);
   assert.match(again, /Daily Squaroku<\/span>\s*<div><i[^>]*><svg class="tick"[\s\S]*?<\/svg><\/i><b>1<\/b><span>Solved<\/span><\/div>\s*<div><i[^>]*>(?:<svg class="tick"[\s\S]*?<\/svg>|[^<]*)<\/i><b>1<\/b><span>Current streak<\/span><\/div>\s*<div><i[^>]*>(?:<svg class="tick"[\s\S]*?<\/svg>|[^<]*)<\/i><b>1<\/b><span>Max streak/);
-  assert.match(again, /Squarokus<\/span>\s*<div><i[^>]*>🧩<\/i><b>1<\/b><span>Tried<\/span><\/div>\s*<div><i[^>]*>(?:<svg class="tick"[\s\S]*?<\/svg>|[^<]*)<\/i><b>1<\/b><span>Solved<\/span><\/div>\s*<div><i[^>]*>(?:<svg class="tick"[\s\S]*?<\/svg>|[^<]*)<\/i><b>100%<\/b>/);
+  assert.match(again, /Anytime Squaroku<\/span>\s*<div><i[^>]*>🧩<\/i><b>1<\/b><span>Tried<\/span><\/div>\s*<div><i[^>]*>(?:<svg class="tick"[\s\S]*?<\/svg>|[^<]*)<\/i><b>1<\/b><span>Solved<\/span><\/div>\s*<div><i[^>]*>(?:<svg class="tick"[\s\S]*?<\/svg>|[^<]*)<\/i><b>100%<\/b>/);
   const tried = startGame("?difficulty=easy#2", store, { clock });
   tried.click("#hintBtn");
   tried.click("#startOverBtn");
@@ -1969,7 +1971,7 @@ test("Home safely leaves an unfinished game and offers Resume at the original le
   assert.equal(String(solved.location.href), "https://example.test/");
 });
 
-test("touchscreen visitors can open Daily and Library before the install link appears", () => {
+test("touchscreen visitors can open Daily and Anytime before the install link appears", () => {
   const options = {
     clock: { now: new Date(2026, 11, 16, 12).getTime() },
     globals: { matchMedia: (query) => ({ matches: query === "(pointer: coarse)" }) },
