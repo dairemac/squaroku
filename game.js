@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "100";
+  const GAME_VERSION = "101";
   const IS_APP = Boolean(window.Capacitor);
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
@@ -37,6 +37,7 @@
   const DIFFICULTY_KEY = "squaroku-difficulty-v1";
   const DOUBLE_TAP_MS = 280;
   const DRAG_THRESHOLD = 6;
+  const REPLACE_HOLD_MS = 300;
   const CB_KEY = "squaroku-colorblind";
   const CLOCK_KEY = "squaroku-show-clock";
   const ROTATION_TIP_KEY = "squaroku-hide-rotation-tip";
@@ -194,6 +195,7 @@
   const completionKey = (mode, version, number) => `${mode}:${version}:${number}`;
   const isCompleted = (mode, version, number) => Object.hasOwn(completed, completionKey(mode, version, number));
   const play = $("#play");
+  const playStatus = $("#playStatus");
   const boardEl = $("#board");
   const trayEl = $("#tray");
   const overlay = $("#overlay");
@@ -483,6 +485,9 @@
     play.appendChild(el);
     const p = { i, def, cells: normalize(def.cells), pos: null, el, cellEls };
     el.addEventListener("pointerdown", (e) => onPointerDown(e, p));
+    slotEls[i].addEventListener("pointerdown", (e) => {
+      if (e.pointerType === "touch" && !p.pos) onPointerDown(e, p);
+    });
     el.addEventListener("contextmenu", (e) => e.preventDefault());
     return p;
   });
@@ -721,16 +726,10 @@
   }
 
   function refresh() {
-    updateDead();
+    const hasGap = updateDead();
     updateClues();
     updateControls();
-    const tip = $("#playTip");
-    tip.hidden = IS_HOME || Object.keys(completed).length > 0 || state === "won" || state === "solved";
-    if (!tip.hidden) {
-      tip.textContent = boardCells.flat().some((cell) => cell.classList.contains("dead"))
-        ? "That gap can't be filled. Move a piece or tap Undo."
-        : `Drag to match ${colorblind ? "symbols" : "colours"}. Tap to turn. Fill the square.`;
-    }
+    playStatus.textContent = hasGap && !drag && !Object.keys(completed).length ? "That gap can't be filled." : "";
   }
 
   // Added dots can bring a game into an easier level's range; it never shows as harder than chosen.
@@ -972,6 +971,7 @@
       const isNew = region.some(([r, c]) => !wasDead.has(r * N + c));
       region.forEach(([r, c]) => boardCells[r][c].classList.add("dead", ...(isNew ? ["fresh"] : [])));
     });
+    return deadRegions.length > 0;
   }
 
   const inBounds = (cells, r0, c0) =>
@@ -1128,9 +1128,14 @@
     if (navigator.vibrate) navigator.vibrate(30);
   }
 
-  function clearHints() {
-    boardCells.flat().forEach((d) => d.classList.remove("hint"));
-    pieces.forEach((q) => q.el.classList.remove("bumping"));
+  function clearDropTarget() {
+    const target = drag.target;
+    if (!target) return;
+    clearTimeout(target.hold);
+    target.cells.forEach(([r, c]) => boardCells[r][c].classList.remove("hint"));
+    target.bump.forEach((q) => q.el.classList.remove("bumping"));
+    if (drag.touch && target.bump.length) playStatus.textContent = "";
+    drag.target = null;
   }
 
   // ---------- input ----------
@@ -1151,7 +1156,6 @@
       fx: (e.clientX - rect.left) / cs,
       fy: (e.clientY - rect.top) / cs,
       moved: false,
-      from: p.pos,
       touch: e.pointerType !== "mouse",
       target: null,
     };
@@ -1163,39 +1167,57 @@
   function onPointerMove(e) {
     if (!drag || e.pointerId !== drag.id) return;
     e.preventDefault();
+    updateDrag(e);
+  }
+
+  function updateDrag(e) {
     const p = drag.piece;
     if (!drag.moved) {
       if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < DRAG_THRESHOLD) return;
       drag.moved = true;
       flushPendingTap();
       drag.before = arrangement();
+      drag.from = p.pos;
       lift(p);
       refresh();
       CLUES.forEach((cl) => cl.el.classList.toggle("matching", cl.k === p.i));
       p.el.classList.add("dragging");
       p.el.classList.remove("placed");
-      // Keep the grab point under the finger after the piece is scaled up from the tray.
-      drag.fx = Math.min(drag.fx, dims(p.cells).w - 0.01);
-      drag.fy = Math.min(drag.fy, dims(p.cells).h - 0.01);
+      // A finger can start in the tray padding. Anchor it inside the scaled-up piece.
+      const { w, h } = dims(p.cells);
+      const grip = (offset, size) => drag.touch
+        ? Math.max(0.5, Math.min(offset, size - 0.5)) : Math.min(offset, size - 0.01);
+      drag.fx = grip(drag.fx, w);
+      drag.fy = grip(drag.fy, h);
     }
     const pr = play.getBoundingClientRect();
-    const liftY = drag.touch ? L.cell * 0.8 : 0;
+    // Keep the piece visible without shifting a centred drop into the row above.
+    const liftY = drag.touch ? L.cell / 3 : 0;
     const x = e.clientX - pr.left - drag.fx * L.cell;
     const y = e.clientY - pr.top - drag.fy * L.cell - liftY;
     drawPiece(p, x, y, L.cell);
+    drag.overBoard = overBoard(e, pr);
 
     const r = Math.round((y - L.gy) / L.cell);
     const c = Math.round((x - L.gx) / L.cell);
-    clearHints();
-    drag.target = null;
-    if (inBounds(p.cells, r, c) && avoidsBlocked(p.cells, r, c)) {
-      const abs = p.cells.map(([dr, dc]) => [r + dr, c + dc]);
-      const bump = blockersAt(abs);
-      drag.target = { r, c, bump };
-      abs.forEach(([R, C]) => boardCells[R][C].classList.add("hint"));
-      bump.forEach((q) => q.el.classList.add("bumping"));
-    }
-    drag.overBoard = overBoard(e, pr);
+    if (drag.target?.r === r && drag.target.c === c) return;
+    clearDropTarget();
+    if (!inBounds(p.cells, r, c) || !avoidsBlocked(p.cells, r, c)) return;
+    const cells = p.cells.map(([dr, dc]) => [r + dr, c + dc]);
+    const bump = blockersAt(cells);
+    const target = { r, c, cells, bump };
+    drag.target = target;
+    cells.forEach(([R, C]) => boardCells[R][C].classList.add("hint"));
+    const fade = () => bump.forEach((q) => q.el.classList.add("bumping"));
+    if (drag.touch && bump.length) {
+      playStatus.textContent = "Hold to replace";
+      target.hold = setTimeout(() => {
+        if (drag?.target !== target) return;
+        target.hold = null;
+        fade();
+        playStatus.textContent = "Release to replace";
+      }, REPLACE_HOLD_MS);
+    } else fade();
   }
 
   function overBoard(e, pr) {
@@ -1210,13 +1232,20 @@
     const p = drag.piece;
     p.el.classList.remove("dragging");
     CLUES.forEach((cl) => cl.el.classList.remove("matching"));
-    clearHints();
+    clearDropTarget();
     drag = null;
     return p;
   }
 
   function onPointerUp(e) {
     if (!drag || e.pointerId !== drag.id) return;
+    // A quick swipe can end beyond the last pointermove delivered by the browser.
+    if (drag.touch) updateDrag(e);
+    if (drag.target?.hold) {
+      onPointerCancel(e);
+      playStatus.textContent = "Hold to replace a piece.";
+      return;
+    }
     const { moved, target, from, overBoard: over, before } = drag;
     const p = endDrag();
     if (!moved) {
@@ -1900,7 +1929,8 @@
     };
     return [{
       title: "Drag pieces onto the board",
-      text: "Pick one up from the tray and drop it in.",
+      text: IS_PHONE ? "Drag from anywhere in a tray tile. To replace a piece, hold over it until it fades."
+        : "Pick one up from the tray and drop it in.",
       label: "A piece is dragged from the tray into an empty space on the board.",
       scene: guideBoard("", { 5: "g1-hl", 6: "g1-hl", 9: "g1-hl", 10: "g1-hl" })
         + guidePiece("g1-o", "o", 2) + guideTouch("g1-t"),
@@ -2416,7 +2446,8 @@
     const colours = ["#0d9488", "#f97316", "#7e22ce", "#205da8"];
     const cell = (n) => `<i class="pc" style='background:${colours[n]};color:${n === 1 ? "#111" : "#fff"};--sym:${symbolMask(["plus", "square", "heart", "circle"][n])}'></i>`;
     const board = [0, 0, 0, 1, 3, 0, 1, 1, 3, 3, 2, 1, 3, 2, 2, 2];
-    return `<button id="practiceBtn" ${practised ? "disabled" : ""}>
+    return `<p role="status">${practised ? "Tap to turn. Drag to place." : "Match the dots. Fill the square."}</p>
+      <button id="practiceBtn" ${practised ? "disabled" : ""}>
       <span class="sample-board" aria-hidden="true">${board.map((n, i) => n !== 1 || practised ? cell(n)
         : `<i class="empty">${i === 7 ? cell(1) : ""}</i>`).join("")}</span>
       <span class="sample-action">${practised ? `${TICK_ICON} Perfect fit!` :
@@ -2460,28 +2491,30 @@
     $("#home").classList.toggle("first-visit", fresh);
     $("#home").innerHTML = `
       <h2 class="home-welcome">${fresh && !playerName ? "Nine pieces. One perfect fit." : greeting(played ? "Welcome back" : "Welcome")}</h2>
-      ${fresh ? `<div class="practice"><p>Match the dots. Fill the square.</p>${practiceHTML()}</div>` : ""}
+      ${fresh ? `<div class="practice">${practiceHTML()}</div>` : ""}
       ${separateResume ? `<button id="resumeBtn">Resume ${resumeName} · ${DIFFICULTIES[draft.level].label} →</button>` : ""}
       <button class="home-tile daily" id="homeDailyBtn">${CALENDAR_ICON}
-        <span><span class="tile-title">${resumeDaily ? "Resume today's puzzle" : fresh ? "Play today's puzzle" : "Today's Squaroku"}</span>
-        <span class="tile-sub">${fresh ? "Same for everyone" : "🌍 Everyone"} · ${new Date().toLocaleDateString(undefined, { day: "numeric", month: "short" })}</span></span>
+        <span><span class="tile-title">${resumeDaily ? "Resume" : fresh ? "Play today" : "Today's Squaroku"}</span>
+        <span class="tile-sub">${fresh || resumeDaily ? `Daily #${daily}` : "🌍 Everyone"} · ${new Date().toLocaleDateString(undefined, { day: "numeric", month: "short" })}</span></span>
         ${solved ? SOLVED_PILL : TILE_ARROW}
       </button>
       ${counts.dailiesDone ? statsPanelHTML("daily", "homeDailyStatsBtn", counts) : ""}
       <button class="home-tile next" id="homeNextBtn">${PIECES_ICON}
-        <span><span class="tile-title">${resumeNext ? "Resume " : ""}Squaroku #${next}</span>
+        <span><span class="tile-title">${resumeNext ? "Resume" : "Squaroku"} #${next}</span>
         <span class="tile-sub">Play anytime</span></span>
         ${TILE_ARROW}
       </button>
       ${counts.tried ? statsPanelHTML("next", "homeStatsBtn", counts) : ""}
-      ${homeLevel === "beginner" || counts.solved || counts.dailiesDone ? "" : `<button class="home-beginner" id="homeBeginnerBtn">🌱 New to Squaroku? <b>Try Beginner</b></button>`}
-      <button class="home-signin" id="homeSignInBtn">${ACCOUNT_ICON}Sign in</button>
+      <div class="home-links">
+        ${homeLevel === "beginner" || counts.solved || counts.dailiesDone ? "" : `<button class="home-beginner" id="homeBeginnerBtn">Try Beginner</button>`}
+        <button class="home-signin" id="homeSignInBtn">${ACCOUNT_ICON}Sign in</button>
+      </div>
       ${CAN_INSTALL && IS_PHONE && counts.solved + counts.dailiesDone >= 2 ? `<button class="home-install" id="homeInstallBtn">${PHONE_ICON}Add to Home Screen</button>` : ""}`;
     const action = (name) => trackEvent("home_action", { action: name, difficulty: homeLevel });
     if (fresh) $("#practiceBtn").onclick = () => {
       practised = true;
       action("practice");
-      $(".practice").innerHTML = `<p role="status">That's it! Tap to turn, drag to place.</p>${practiceHTML()}`;
+      $(".practice").innerHTML = practiceHTML();
       $("#homeDailyBtn").focus();
     };
     if (separateResume) $("#resumeBtn").onclick = () => {
@@ -2648,7 +2681,9 @@
         filled: filledCount(), duration_s: attemptSeconds() });
     }
   });
-  window.addEventListener("resize", layout);
+  // Large text can wrap the toolbar onto another row without resizing the window.
+  if (window.ResizeObserver) new ResizeObserver(layout).observe(play);
+  else window.addEventListener("resize", layout);
   window.visualViewport && window.visualViewport.addEventListener("resize", () => {
     if (window.visualViewport.scale === 1) layout();
   });

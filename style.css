@@ -41,14 +41,14 @@ button, select, input, textarea { font-family: inherit; }
   flex-direction: column;
   align-items: center;
   height: 100%;
-  padding: env(safe-area-inset-top) 8px env(safe-area-inset-bottom);
+  padding: env(safe-area-inset-top) max(8px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(8px, env(safe-area-inset-left));
   overflow-x: clip; /* the header's shading runs edge to edge */
 }
 
 header {
   width: 100%;
   max-width: 720px;
-  height: 52px;
+  min-height: 52px;
   display: grid;
   grid-template-columns: auto 1fr auto; /* the title sits midway between ☰ and How to play */
   column-gap: 8px;
@@ -74,7 +74,7 @@ h1 {
   margin: 0;
   justify-self: center;
   white-space: nowrap;
-  font-size: 28px;
+  font-size: clamp(18px, 5.6vw, 26px);
   font-weight: 800;
   letter-spacing: 0.02em;
   display: flex;
@@ -96,6 +96,7 @@ h1 {
 }
 .icon-btn:disabled { opacity: 0.35; cursor: default; }
 .icon-btn[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); }
+header .icon-btn { padding: 0; line-height: 1; }
 #helpIconBtn.attention {
   border-color: #205da8;
   color: #205da8;
@@ -112,16 +113,17 @@ h1 {
 .help-label { display: none; }
 #helpIconBtn.labelled {
   width: auto;
+  height: auto;
+  min-height: 40px;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 0 13px 0 14px;
+  gap: 4px;
+  padding: 4px 10px;
   border-radius: 20px;
   border-color: #205da8;
   color: #205da8;
-  white-space: nowrap;
 }
-#helpIconBtn.labelled .help-label { display: inline; font-size: 14px; }
+#helpIconBtn.labelled .help-label { display: inline; font-size: 14px; line-height: 1.1; text-wrap: balance; }
 /* Beginner games make How to play a solid button. */
 body.beginner #helpIconBtn.labelled { background: #205da8; color: #fff; }
 .hdr-right { display: flex; gap: 6px; justify-self: end; }
@@ -131,15 +133,13 @@ body.beginner #helpIconBtn.labelled { background: #205da8; color: #fff; }
 /* The header holds ☰, the title and "How to play ?", so narrow phones shrink each a little. */
 @media (max-width: 389px) {
   header { column-gap: 4px; }
-  header h1 { font-size: 22px; }
   .hdr-left { gap: 4px; }
-  #helpIconBtn.labelled { gap: 4px; padding: 0 9px 0 10px; }
+  #helpIconBtn.labelled { padding-inline: 8px; }
   #helpIconBtn.labelled .help-label { font-size: 13px; }
 }
 @media (max-width: 359px) {
-  header h1, header.help-labelled h1 { font-size: 18px; letter-spacing: 0.02em; }
   .logo-mark { display: none; }
-  #helpIconBtn.labelled { padding: 0 7px 0 8px; }
+  #helpIconBtn.labelled { padding-inline: 6px; }
   #helpIconBtn.labelled .help-label { font-size: 12px; }
 }
 #gameMenu {
@@ -224,6 +224,7 @@ body.beginner #helpIconBtn.labelled { background: #205da8; color: #fff; }
   background: none;
   color: var(--ink);
   font-size: 24px;
+  line-height: 1;
   cursor: pointer;
 }
 #puzzleNav button:disabled { opacity: 0.3; cursor: default; }
@@ -284,27 +285,29 @@ body:not(.cb) :is(.pc, .clue, .gp b, .gd-sym)::before, .clue:is(.ok, .bad)::befo
   width: 100%;
   max-width: 720px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  height: 60px;
+  gap: 4px 6px;
+  min-height: 60px;
+  padding-block: 4px;
   flex-shrink: 0;
   justify-content: space-between;
 }
-#timerWrap:not(.finished):has(#playTip:not([hidden])) { height: 76px; padding-bottom: 22px; }
-#playTip {
-  position: absolute;
-  inset: auto 0 6px;
+/* A warning or a change of drop target must not move the board under a finger. */
+#playStatus {
+  flex-basis: 100%;
+  min-height: 1lh;
   text-align: center;
-  font-size: clamp(11px, 3.4vw, 14px);
+  font-size: 13px;
+  line-height: 1.25;
   font-weight: 600;
   color: #42556a;
 }
-.finished #playTip { display: none; }
+.finished #playStatus { display: none; }
 #difficultyWrap {
   position: relative;
   flex-shrink: 0;
-  width: 92px;
-  height: 34px;
+  min-width: 92px;
 }
 .difficulty-display {
   display: flex;
@@ -312,7 +315,7 @@ body:not(.cb) :is(.pc, .clue, .gp b, .gd-sym)::before, .clue:is(.ok, .bad)::befo
   justify-content: space-between;
   gap: 4px;
   width: 100%;
-  height: 100%;
+  min-height: 34px;
   padding: 0 10px 0 12px;
   border: 1px solid #cfd3d8;
   border-radius: 17px;
@@ -350,24 +353,10 @@ body:not(.cb) :is(.pc, .clue, .gp b, .gd-sym)::before, .clue:is(.ok, .bad)::befo
   border: 0;
 }
 @media (max-width: 420px) {
-  #timerWrap { gap: 3px; }
+  #timerWrap { column-gap: 4px; }
   #puzzleNav { gap: 0; font-size: 11px; }
-  #puzzleNav button { width: 20px; }
   #puzzleStatus { font-size: 0; }
   #puzzleStatus::after { content: ""; display: inline-block; width: 13px; height: 13px; background: var(--tick) center / contain no-repeat; vertical-align: -2px; }
-  #difficultyWrap { width: 76px; }
-  .difficulty-display { padding: 0 7px 0 9px; font-size: 12px; }
-  #timerWrap #tools { gap: 4px; }
-  #tools .tool-btn { min-width: 48px; padding: 0 6px; font-size: 12px; }
-  #tools #hintBtn { min-width: 64px; }
-}
-@media (max-width: 340px) {
-  #puzzleNav .puzzle-label { position: relative; }
-  #puzzleStatus { position: absolute; top: -9px; right: 0; margin: 0; }
-  #tools #startOverBtn { width: 52px; white-space: normal; line-height: 1.1; }
-  #tools #startOverBtn .ti { display: none; }
-  #tools #hintBtn { min-width: 0; padding: 0 8px; }
-  #difficultyWrap { width: 64px; }
 }
 /* A finished board has no tools beside it, so the status shows as a word, not just ✓. */
 #timerWrap.finished #puzzleStatus {
@@ -445,7 +434,7 @@ body.side-play header, body.side-play #timerWrap { max-width: max(720px, var(--p
   align-items: center;
   justify-content: center;
   min-width: 80px;
-  height: 34px;
+  min-height: 34px;
   padding: 0 12px;
   border: 0;
   border-radius: 17px;
@@ -466,12 +455,12 @@ body.side-play header, body.side-play #timerWrap { max-width: max(720px, var(--p
 #undoBtn { background: #e6eef9; color: #154e92; }
 #undoBtn .ti { font-size: 20px; }
 @media (max-width: 570px) {
-  #timerWrap #tools { gap: 4px; }
-  #tools .tool-btn { min-width: 0; padding: 0 8px; font-size: 12px; }
+  #timerWrap #tools { flex-grow: 1; gap: 4px; }
+  #tools .tool-btn { flex-grow: 1; min-width: 0; padding: 0 6px; font-size: 12px; }
   #tools .tool-btn .ti { display: none; }
   #tools #hintBtn { min-width: 44px; }
-  #puzzleNav button { width: 20px; }
-  #difficultyWrap { width: 76px; }
+  #puzzleNav button { width: 24px; }
+  #difficultyWrap { min-width: 76px; }
   .difficulty-display { padding: 0 6px; gap: 1px; font-size: 12px; }
 }
 @media (max-width: 420px) {
@@ -480,23 +469,23 @@ body.side-play header, body.side-play #timerWrap { max-width: max(720px, var(--p
 }
 @media (max-width: 359px) {
   #tools .tool-btn { padding: 0 5px; }
-  #tools #startOverBtn { width: 42px; white-space: normal; line-height: 1.1; }
-  #difficultyWrap { width: 66px; }
+  #difficultyWrap { min-width: 66px; }
   .difficulty-display { font-size: 11px; padding: 0 4px; }
 }
 #dotCount { display: none; }
+#hintBtn.has-count { padding-right: calc(2ch + 14px); }
 #hintBtn.has-count #dotCount {
   position: absolute;
-  top: -7px;
-  right: -5px;
+  top: -4px;
+  right: 0;
   display: flex;
   align-items: center;
   justify-content: center;
   min-width: 20px;
-  height: 20px;
+  min-height: 20px;
   padding: 0 4px;
   border: 2px solid #205da8;
-  border-radius: 10px;
+  border-radius: 16px;
   background: #fff;
   color: #205da8;
   font-size: 11px;
@@ -506,7 +495,7 @@ body.side-play header, body.side-play #timerWrap { max-width: max(720px, var(--p
 .tool-btn:disabled { opacity: 0.4; cursor: default; }
 .tool-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 /* The Android app has more room than a browser, so its buttons are kept a little smaller. */
-.app .tool-btn { min-width: 70px; height: 30px; padding: 0 10px; border-radius: 15px; font-size: 12px; }
+.app .tool-btn { min-width: 70px; min-height: 30px; padding: 0 10px; border-radius: 15px; font-size: 12px; }
 .app .tool-btn .ti { font-size: 13px; }
 .app .hint-btn { padding: 5px 10px; font-size: 13px; }
 #finishedBar {
@@ -542,6 +531,7 @@ body.side-play header, body.side-play #timerWrap { max-width: max(720px, var(--p
 }
 
 #tray { position: absolute; }
+.slot, .piece { touch-action: pinch-zoom; }
 .slot {
   position: absolute;
   border-radius: 8px;
@@ -550,7 +540,6 @@ body.side-play header, body.side-play #timerWrap { max-width: max(720px, var(--p
 
 .piece {
   position: absolute;
-  touch-action: pinch-zoom;
   cursor: grab;
   transition: left 0.14s ease, top 0.14s ease, width 0.14s ease, height 0.14s ease;
   z-index: 2;
@@ -801,6 +790,7 @@ div.home-stats { cursor: default; }
   z-index: 100;
 }
 #toast.show { opacity: 1; }
+body:has(#timerWrap:not([hidden], .finished)) #toast { top: auto; bottom: max(8px, env(safe-area-inset-bottom)); }
 
 .confetti {
   position: fixed;
@@ -1277,9 +1267,8 @@ div.home-stats { cursor: default; }
 
 @media (orientation: landscape) and (max-height: 400px) {
   #app { overflow-y: auto; }
-  header { height: 44px; }
-  #timerWrap { height: 44px; }
-  #timerWrap:not(.finished):has(#playTip:not([hidden])) { height: 64px; padding-bottom: 20px; }
+  header { min-height: 44px; }
+  #timerWrap { min-height: 44px; padding-block: 0; row-gap: 2px; }
   #play { min-height: 156px; }
 }
 .account-email input {
@@ -1309,7 +1298,21 @@ div.home-stats { cursor: default; }
   margin: 0 auto;
   padding: 18px 12px 24px;
 }
-.home-welcome { margin: 0; text-align: center; font-size: 24px; font-weight: 800; letter-spacing: -0.01em; }
+@media (max-width: 359px) {
+  #home { padding-inline: 6px; }
+}
+@media (orientation: portrait) {
+  #home.first-visit { padding-top: min(5vh, 42px); gap: clamp(14px, 2.4vh, 20px); }
+}
+.home-welcome {
+  margin: 0;
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  font-size: clamp(16px, 4.8vw, 20px);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
 #home > * { flex-shrink: 0; }
 #resumeBtn {
   background: #e1f5ee;
@@ -1322,18 +1325,18 @@ div.home-stats { cursor: default; }
   cursor: pointer;
 }
 .practice { text-align: center; }
-.practice p { margin: -6px 0 12px; color: #42556a; font-weight: 600; }
+.practice p { margin: -6px 0 8px; color: #42556a; font-size: 14px; font-weight: 500; text-wrap: balance; }
 #practiceBtn {
-  --unit: clamp(23px, 4vh, 40px);
+  --unit: clamp(21px, min(7vw, 3.5vh), 32px);
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 28px;
-  margin: 0 auto;
-  padding: 8px;
+  gap: clamp(12px, 5vw, 24px);
+  width: 100%;
+  padding: 4px 0;
   font: inherit;
   font-size: 14px;
-  font-weight: 750;
+  font-weight: 650;
   color: #205da8;
   border: none;
   border-radius: 14px;
@@ -1352,11 +1355,22 @@ div.home-stats { cursor: default; }
 .sample-board i, .sample-piece i { border-radius: 14%; }
 .sample-board .empty { background: var(--empty); display: grid; place-items: center; }
 .sample-board .empty i { width: 58%; height: 58%; border-radius: 50%; }
-.sample-action { display: grid; justify-items: center; gap: 10px; width: calc(3 * var(--unit) + 20px); }
-.sample-action svg { width: 36px; height: 36px; }
+.sample-action { display: grid; justify-items: center; gap: 10px; width: min(44%, 142px); text-wrap: balance; }
+.sample-action svg { width: 30px; height: 30px; }
 .sample-piece { grid-template-columns: repeat(3, var(--unit)); }
 .sample-piece i:last-child { grid-column: 2; }
-#home.first-visit .home-tile.daily { background: #a65c0a; }
+#home .home-tile {
+  grid-template-columns: clamp(32px, 9.5vw, 40px) minmax(0, 1fr) auto;
+  column-gap: clamp(8px, 2.5vw, 12px);
+  min-height: 76px;
+  padding: 12px clamp(10px, 3.5vw, 16px);
+  box-shadow: 0 2px 6px rgba(16, 24, 40, 0.12);
+}
+#home .home-tile > svg { width: 100%; height: auto; }
+#home .home-tile .tile-arrow { width: 22px; height: 22px; }
+#home .tile-title { font-size: clamp(16px, 4.5vw, 18px); font-weight: 700; text-wrap: balance; }
+#home .tile-sub { font-size: 13px; opacity: 1; text-wrap: balance; }
+#home .home-tile.daily { background: #a65c0a; }
 #home.first-visit .home-tile.next {
   background: #edf4fc;
   color: #164d8f;
@@ -1364,7 +1378,6 @@ div.home-stats { cursor: default; }
   padding-block: 8px;
   box-shadow: none;
 }
-#home.first-visit .home-beginner { margin-top: 0; }
 .home-tile {
   position: relative;
   display: grid;
@@ -1434,37 +1447,28 @@ div.home-stats { cursor: default; }
 
 /* Optional sign-in (cloud.js). The Home link only shows once sign-in has loaded and nobody is signed in.
    Add to Home Screen uses the same link style and shows in phone browsers. */
-.home-signin, .home-install {
+.home-links { display: flex; flex-wrap: wrap; justify-content: center; column-gap: 12px; }
+.home-beginner, .home-signin, .home-install {
   display: none;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  width: 100%;
-  padding: 10px;
+  gap: 6px;
+  min-height: 44px;
+  padding: 8px;
   border: none;
   background: none;
   font: inherit;
-  font-weight: 700;
+  font-size: 14px;
+  font-weight: 600;
   color: #205da8;
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;
 }
-.home-beginner {
-  width: 100%;
-  margin-top: 10px;
-  padding: 10px;
-  border: none;
-  border-radius: 12px;
-  background: #e8f4e6;
-  font: inherit;
-  color: #2f6b2a;
-  cursor: pointer;
-}
-.home-beginner b { text-decoration: underline; text-underline-offset: 3px; }
+.home-beginner { display: flex; color: #2f6b2a; }
 body.cloud-out .home-signin, .home-install { display: flex; }
-.home-install { margin-top: -4px; font-weight: 600; color: #555; }
-.home-signin svg, .home-install svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.home-install { margin-top: -4px; color: #555; }
+.home-signin svg, .home-install svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .btn.account-google {
   display: flex;
   align-items: center;
@@ -1507,11 +1511,10 @@ body.cloud-out .home-signin, .home-install { display: flex; }
   #home .home-tile.next, #home .home-stats.next { grid-column: 2; }
   #home .home-tile, #home .home-stats + .home-tile { grid-row: 2; margin-top: 0; }
   #home .home-stats { grid-row: 3; }
-  #home .home-beginner { justify-self: center; width: auto; padding: 10px 28px; margin-top: 8px; }
   #home.first-visit .practice { grid-column: 1; grid-row: 2 / span 3; align-self: center; }
   #home.first-visit .home-tile.daily { grid-column: 2; }
   #home.first-visit .home-tile.next { grid-row: 3; }
-  #home.first-visit .home-beginner { grid-column: 2; grid-row: 4; width: 100%; }
+  #home.first-visit .home-links { grid-column: 2; grid-row: 4; }
   #home:has(#resumeBtn) .home-tile { grid-row: 3; }
   #home:has(#resumeBtn) .home-stats { grid-row: 4; }
   #resumeBtn { grid-row: 2; }

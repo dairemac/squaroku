@@ -140,18 +140,84 @@ function startGame(search, store = new Map(), { blackSquares = false, firstVisit
 }
 
 
+const touch = (clientX, clientY) => ({
+  button: 0, pointerId: 7, pointerType: "touch", clientX, clientY, preventDefault() {},
+});
+
+test("a finger can pick up the long bar from its tray padding and drop it in the final release row", () => {
+  const { game, document, window } = startGame("#10");
+  const bar = game.pieces[5];
+  const slot = document.querySelector("#tray").children[bar.i];
+  const { gx, gy, cell, tcell } = game.layout;
+  const rect = bar.el.getBoundingClientRect();
+  const padding = touch(rect.left + 2 * tcell, rect.top - 6);
+  slot.dispatch("pointerdown", padding);
+  window.dispatch("pointermove", touch(gx + 3 * cell, gy + 3.5 * cell));
+  assert.equal(bar.el.classList.contains("dragging"), true);
+  assert.equal(game.boardCells[3][1].classList.contains("hint"), true);
+  window.dispatch("pointerup", touch(gx + 3 * cell, gy + 2.5 * cell));
+  assert.equal(bar.pos.r, 2);
+  assert.equal(bar.pos.c, 1);
+
+  slot.dispatch("pointerdown", padding);
+  window.dispatch("pointermove", touch(gx + 3 * cell, gy + 4.5 * cell));
+  assert.equal(bar.el.classList.contains("dragging"), false, "an empty slot can't move a placed piece");
+});
+
+test("a touch drop only displaces pieces after holding over the same squares", () => {
+  const { game, window, move, click, runTimeout } = startGame("#1");
+  const [top, , , bottom] = game.pieces;
+  move(top, 1, 0);
+  move(bottom, 3, 0);
+  const before = JSON.stringify(game.occ);
+  const { gx, gy, cell } = game.layout;
+  const at = (r, c) => touch(gx + (c + 2) * cell, gy + (r + 0.5) * cell);
+  bottom.el.dispatch("pointerdown", at(3, 0));
+  window.dispatch("pointermove", at(1, 0));
+  assert.equal(top.el.classList.contains("bumping"), false);
+  runTimeout(300);
+  assert.equal(top.el.classList.contains("bumping"), true);
+  window.dispatch("pointerup", at(1, 0));
+  assert.equal(top.pos, null);
+  assert.equal(bottom.pos.r, 1);
+  click("#undoBtn");
+  assert.equal(JSON.stringify(game.occ), before);
+
+  bottom.el.dispatch("pointerdown", at(3, 0));
+  window.dispatch("pointermove", at(1, 0));
+  window.dispatch("pointerup", at(1, 0));
+  assert.equal(JSON.stringify(game.occ), before, "a quick drop restores both pieces");
+  click("#undoBtn");
+  assert.equal(bottom.pos, null, "a rejected drop doesn't consume an Undo");
+});
+
+test("a touch hold does not carry over to different squares", () => {
+  const { game, window, move, runTimeout } = startGame("#1");
+  const [top, , , bottom] = game.pieces;
+  move(top, 1, 0);
+  const { gx, gy, cell, tcell } = game.layout;
+  const rect = bottom.el.getBoundingClientRect();
+  bottom.el.dispatch("pointerdown", touch(rect.left + 2 * tcell, rect.top + tcell / 2));
+  window.dispatch("pointermove", touch(gx + 2 * cell, gy + 1.5 * cell));
+  runTimeout(300);
+  assert.equal(top.el.classList.contains("bumping"), true);
+  const next = touch(gx + 3 * cell, gy + 1.5 * cell);
+  window.dispatch("pointermove", next);
+  window.dispatch("pointerup", next);
+  assert.equal(bottom.pos, null);
+  assert.equal(top.pos.r, 1);
+  assert.equal(top.el.classList.contains("bumping"), false);
+});
+
 test("cancelling a touch drag restores the piece without rotating it", () => {
   const { game, window, move } = startGame("?v=3&p=1");
   const piece = game.pieces[0];
   move(piece, 0, 0);
   const before = JSON.stringify({ pos: piece.pos, cells: piece.cells, occ: game.occ });
   const rect = piece.el.getBoundingClientRect();
-  const event = (x, y) => ({
-    button: 0, pointerId: 7, pointerType: "touch", clientX: x, clientY: y, preventDefault() {},
-  });
-  piece.el.dispatch("pointerdown", event(rect.left + 5, rect.top + 5));
-  window.dispatch("pointermove", event(rect.left + 60, rect.top + 60));
-  window.dispatch("pointercancel", event(rect.left + 60, rect.top + 60));
+  piece.el.dispatch("pointerdown", touch(rect.left + 5, rect.top + 5));
+  window.dispatch("pointermove", touch(rect.left + 60, rect.top + 60));
+  window.dispatch("pointercancel", touch(rect.left + 60, rect.top + 60));
   assert.equal(JSON.stringify({ pos: piece.pos, cells: piece.cells, occ: game.occ }), before);
   assert.equal(piece.el.classList.contains("dragging"), false);
 });
@@ -696,7 +762,7 @@ test("first-run preview isolates progress, persists across puzzles, and restarts
   const previewStore = new Map([["unrelated", "keep"], ["squaroku-first-run-preview-v1", "old preview"]]);
   const welcome = startGame("?first-run=1#99", store, { firstVisit: true, previewStore });
   assert.equal(welcome.location.href, "https://example.test/?first-run=preview");
-  assert.match(welcome.document.querySelector("#home").innerHTML, /Play today's puzzle/);
+  assert.match(welcome.document.querySelector("#home").innerHTML, />Play today</);
   welcome.click("#homeNextBtn");
   assert.equal(String(welcome.location.href), "https://example.test/?first-run=preview&difficulty=easy#1");
   const preview = startGame("?first-run=preview&difficulty=easy#1", store, { firstVisit: true, previewStore });
@@ -1625,6 +1691,18 @@ test("a daily puzzle solved after midnight doesn't count toward the streak", () 
   assert.doesNotMatch(active.document.querySelector("#modal").innerHTML, /tile-badge/);
 });
 
+test("before a first solve the board is quiet unless there is an impossible gap", () => {
+  const { game, document, move, click } = startGame("#1", new Map(), { app: true });
+  const status = document.querySelector("#playStatus");
+  assert.equal(status.textContent, "");
+  move(game.pieces[1], 0, 0); // The S piece cuts off the top-left square.
+  assert.equal(game.boardCells[0][0].classList.contains("dead"), true);
+  assert.match(status.textContent, /gap can't be filled/);
+  click("#undoBtn");
+  assert.equal(status.textContent, "");
+  assert.equal(game.boardCells[0][0].classList.contains("dead"), false);
+});
+
 test("daily puzzles have their own links, label, arrows and share text", async () => {
   const store = new Map([["squaroku-hide-rotation-tip", "1"]]);
   const clock = { now: new Date(2026, 11, 16, 12).getTime() }; // Daily #3
@@ -1635,7 +1713,7 @@ test("daily puzzles have their own links, label, arrows and share text", async (
   assert.equal(document.querySelector("#prevPuzzleBtn").disabled, false);
   assert.equal(document.querySelector("#nextPuzzleBtn").disabled, true);
   assert.equal(document.querySelector("#toast").classList.contains("show"), false);
-  assert.match(document.querySelector("#playTip").textContent, /Tap to turn/);
+  assert.equal(document.querySelector("#playStatus").textContent, "");
   assert.notDeepEqual(daily.game.TARGET, startGame("#3", new Map(), { clock }).game.TARGET);
   solveGame(daily);
   daily.runTimeout(900);
@@ -1906,8 +1984,8 @@ test("opening the site shows a home screen with today's puzzle, the next puzzle 
   assert.equal(document.querySelector("#newGameBtn").hidden, true);
   const html = document.querySelector("#home").innerHTML;
   assert.match(html, /Nine pieces\. One perfect fit\./);
-  assert.match(html, /Play today's puzzle/);
-  assert.match(html, /Same for everyone · /);
+  assert.match(html, />Play today<\/span>\s*<span class="tile-sub">Daily #3 · /);
+  assert.match(html, />Try Beginner</);
   assert.match(html, /Play anytime/);
   assert.doesNotMatch(html, /tile-badge/);
   assert.equal(html.match(/tile-arrow/g).length, 2);
@@ -1915,6 +1993,8 @@ test("opening the site shows a home screen with today's puzzle, the next puzzle 
   assert.ok(html.indexOf("practiceBtn") < html.indexOf("homeDailyBtn"));
   home.click("#practiceBtn");
   assert.match(document.querySelector(".practice").innerHTML, /Perfect fit!/);
+  home.fire("visibilitychange");
+  assert.match(document.querySelector("#home").innerHTML, /Tap to turn\. Drag to place\./);
   assert.equal(store.has("squaroku-attempts-v1"), false);
   assert.match(html, />Squaroku #1</);
   home.window.gtag = (...args) => args[0] === "event" && events.push(JSON.parse(JSON.stringify(args.slice(1))));
