@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "102";
+  const GAME_VERSION = "103";
   const IS_APP = Boolean(window.Capacitor);
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
@@ -544,9 +544,6 @@
     const groupLeft = Math.round((PW - width) / 2);
     const boardLeft = chosen.side ? groupLeft + trayW + SIDE_GAP : Math.round((PW - boardOuter) / 2);
     document.documentElement.style.setProperty("--cell", cell + "px");
-    // The puzzle controls above line up with the game when it is wider than usual.
-    document.documentElement.style.setProperty("--play-w", width + "px");
-    document.body.classList.toggle("side-play", chosen.side);
     boardEl.style.left = boardLeft + "px";
     boardEl.style.top = top + "px";
 
@@ -2045,7 +2042,7 @@
 
   // Statistics is a page under the header, like Home; whatever it covers comes back on Back.
   let statsReturn = null;
-  const STATS_COVERS = ["#home", "#timerWrap", "#finishedBar", "#play"];
+  const STATS_COVERS = ["#home", "#timerWrap", "#play"];
   function showStats(back) {
     if (overlay.classList.contains("show")) {
       closeModal();

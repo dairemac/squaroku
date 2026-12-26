@@ -47,7 +47,7 @@
   }
   </script>
   <link rel="preload" href="fonts/figtree.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="stylesheet" href="style.css?v=96" />
+  <link rel="stylesheet" href="style.css?v=97" />
 </head>
 <body>
   <noscript>
@@ -95,16 +95,16 @@
         <button class="tool-btn" id="startOverBtn" title="Clear the board and added dots" disabled><span class="ti" aria-hidden="true">🧹</span>Start over</button>
         <button class="tool-btn" id="hintBtn" aria-label="Get a hint: adds a clue dot; 0 added dots" title="Get a hint"><span class="ti" aria-hidden="true">💡</span>Hint<span id="dotCount" aria-hidden="true"></span></button>
       </div>
+      <div id="finishedBar" hidden>
+        <button class="hint-btn" id="playAgainBtn"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v5h5"/><path d="M4.6 10A8 8 0 1 1 6 16.5"/></svg>Play again</button>
+        <button class="hint-btn" id="finishedNextBtn">Next Squaroku<svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+      </div>
       <span class="visually-hidden" id="dotAnnouncement" aria-live="polite"></span>
       <span id="playStatus" role="status"></span>
     </div>
 
     <div id="home" hidden></div>
     <div id="statsPage" hidden></div>
-    <div id="finishedBar" hidden>
-      <button class="hint-btn" id="playAgainBtn"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v5h5"/><path d="M4.6 10A8 8 0 1 1 6 16.5"/></svg>Play again</button>
-      <button class="hint-btn" id="finishedNextBtn">Next Squaroku<svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
-    </div>
     <main id="play">
       <div id="board"></div>
       <div id="tray"></div>
@@ -121,7 +121,7 @@
   <script src="puzzle.js?v=17"></script>
   <!-- Email sign-in links arrive as page parameters that game.js tidies away; cloud.js needs the original. -->
   <script>window.SQUAROKU_START_URL = location.href;</script>
-  <script src="game.js?v=102"></script>
+  <script src="game.js?v=103"></script>
   <script type="module" src="cloud.js?v=7"></script>
 </body>
 </html>
