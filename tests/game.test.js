@@ -1270,6 +1270,23 @@ test("a solved Squaroku reopens showing its answer until Play again", () => {
   assert.equal(document.querySelector("#timerWrap").classList.contains("finished"), false);
   solveGame({ game, document, click, move });
 });
+test("Play again stays playable across difficulty changes without clearing completion", () => {
+  const store = new Map();
+  solveGame(startGame("#2", store));
+  let session = startGame("#2", store);
+  session.click("#playAgainBtn");
+  for (const level of ["hard", "easy"]) {
+    const selector = session.document.querySelector("#difficultySelect");
+    selector.value = level;
+    selector.onchange();
+    const { search, hash } = session.location;
+    session = startGame(search + hash, store);
+    assert.equal(session.game.state, "ready");
+    assert.ok(session.game.pieces.every((piece) => piece.pos === null));
+    assert.equal(session.location.href, `https://example.test/?difficulty=${level}#2`);
+  }
+  assert.equal(startGame("#2", store).game.state, "solved");
+});
 test("games open ready without a splash and instructions remain in the menu", () => {
   for (const search of ["?p=1", "?mode=blocked&p=1"]) {
     const { game, document, click, move } = startGame(search);

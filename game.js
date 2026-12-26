@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "101";
+  const GAME_VERSION = "102";
   const IS_APP = Boolean(window.Capacitor);
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
@@ -1858,6 +1858,9 @@
     next.searchParams.delete("v");
     next.searchParams.delete("p");
     next.searchParams.set("difficulty", difficulty);
+    if (!IS_HOME && number === PUZZLE_NO && difficulty !== DIFFICULTY && isCompleted(MODE, VERSION, number)) {
+      next.searchParams.set("level-change", "replay");
+    }
     next.hash = puzzleHash(number);
     location.href = next;
   }
@@ -2698,8 +2701,10 @@
   setupAnalytics();
   applyPalette();
   reset();
-  if (!IS_HOME && isCompleted(MODE, VERSION, PUZZLE_NO)) showSolved();
-  else if (!IS_HOME) restoreDraft();
+  if (!IS_HOME && QUERY.get("level-change") !== "replay") {
+    if (isCompleted(MODE, VERSION, PUZZLE_NO)) showSolved();
+    else restoreDraft();
+  }
   $("#home").hidden = !IS_HOME;
   $("#timerWrap").hidden = IS_HOME;
   play.hidden = IS_HOME;
