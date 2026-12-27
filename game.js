@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "108";
+  const GAME_VERSION = "109";
   const IS_APP = Boolean(window.Capacitor);
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
@@ -131,6 +131,7 @@
   const savedDifficulty = localStorage.getItem(DIFFICULTY_KEY);
   const DIFFICULTY = START_PREVIEW ? "easy"
     : requestedDifficulty || (Object.hasOwn(DIFFICULTIES, savedDifficulty) ? savedDifficulty : "easy");
+  const guided = DIFFICULTY === "beginner" && !IS_HOME && !isChallenge;
   if ((QUERY.has("v") && !["1", "2", "3"].includes(QUERY.get("v")))
       || (requestedDifficulty !== null && !Object.hasOwn(DIFFICULTIES, requestedDifficulty))
       || (!AUTO_PUZZLE && (!/^[1-9]\d*$/.test(REQUESTED_NUMBER)
@@ -461,6 +462,7 @@
   let placedOnce = false;
   let resumed = false;
   let draftError = false;
+  let example = null;
 
   // ---------- build DOM ----------
   const boardCells = [];
@@ -482,7 +484,7 @@
     return s;
   });
 
-  pieces = PIECE_DEFS.map((def, i) => {
+  function makePiece(def, i) {
     const el = document.createElement("div");
     el.className = "piece";
     el.dataset.shape = def.shape;
@@ -493,7 +495,12 @@
       return pc;
     });
     play.appendChild(el);
-    const p = { i, def, cells: normalize(def.cells), pos: null, el, cellEls };
+    return { i, def, cells: normalize(def.cells), pos: null, el, cellEls };
+  }
+
+  pieces = PIECE_DEFS.map((def, i) => {
+    const p = makePiece(def, i);
+    const { el } = p;
     el.addEventListener("pointerdown", (e) => onPointerDown(e, p));
     slotEls[i].addEventListener("pointerdown", (e) => {
       if (e.pointerType === "touch" && !p.pos) onPointerDown(e, p);
@@ -507,6 +514,7 @@
     if (IS_HOME || play.hidden) return; // the board is hidden behind Home or Statistics
     const PW = play.clientWidth;
     const PH = play.clientHeight;
+    if (example && (example.width !== PW || example.height !== PH)) stopExample();
     const gap = 6;
     const trayGap = 12;
     const SIDE_GAP = 28;
@@ -631,15 +639,17 @@
     cl.el.textContent = cl.el.classList.contains("bad") ? "✕" : "";
   }
 
-  function applyPalette() {
-    pieces.forEach((p) => {
-      const { bg, fg, sym } = pal(p.i);
-      p.cellEls.forEach((pc) => {
-        pc.style.background = bg;
-        pc.style.color = fg || "";
-        pc.style.setProperty("--sym", symbolMask(sym));
-      });
+  function paintPiece(p) {
+    const { bg, fg, sym } = pal(p.i);
+    p.cellEls.forEach((pc) => {
+      pc.style.background = bg;
+      pc.style.color = fg || "";
+      pc.style.setProperty("--sym", symbolMask(sym));
     });
+  }
+
+  function applyPalette() {
+    pieces.forEach(paintPiece);
     CLUES.forEach(paintClue);
     document.body.classList.toggle("cb", colorblind);
     $("#cbBtn").setAttribute("aria-pressed", colorblind);
@@ -716,6 +726,7 @@
   const TARGET = PIECE_DEFS.map((_, k) =>
     [...Array(N * N).keys()].filter((i) => ANSWER.owner[i] === k).map((i) => [Math.floor(i / N), i % N])
   );
+  const topLeft = (cells) => ({ r: Math.min(...cells.map(([r]) => r)), c: Math.min(...cells.map(([, c]) => c)) });
 
   function makeClue(i) {
     const el = document.createElement("div");
@@ -732,11 +743,23 @@
     CLUES.splice(BASE_CLUES).forEach((cl) => cl.el.remove());
   }
 
+  function beginnerPrompt() {
+    if (drag) return "Drag onto matching dots";
+    if (shownPiece) return "Fill the outlined squares";
+    if (CLUES.some(cl => cl.el.classList.contains("bad"))) return "✕ means wrong colour";
+    if (attemptsWithoutProgress >= 6) return "Stuck? Tap Hint";
+    if (!rotations) return "Tap a piece in the tray to turn it";
+    if (!filledCount()) return "Drag onto matching dots";
+    if (CLUES.some(cl => occ[cl.r][cl.c] === -1)) return "Cover same-colour dots";
+    return "Fill the whole square";
+  }
+
   function refresh() {
     const hasGap = updateDead();
     updateClues();
     updateControls();
-    playStatus.textContent = hasGap && !drag && !Object.keys(completed).length ? "That gap can't be filled."
+    playStatus.textContent = hasGap && !drag && (guided || !Object.keys(completed).length) ? "That gap can't be filled."
+      : guided && (state === "ready" || state === "running") ? beginnerPrompt()
       : !isChallenge ? "" : targetSeconds === null ? "Set a time to beat" : `Time to beat: ${clockText(targetSeconds)}`;
   }
 
@@ -793,8 +816,86 @@
     saveDraft();
   }
 
-  // Drafts store complete arrangements. Only position changes enter the undo history.
   const turns = PIECE_DEFS.map((def) => orientations(def.cells));
+
+  // Show a real move with a separate piece, never through the hint or attempt paths.
+  function showExample() {
+    if (!guided || resumed || state !== "ready" || document.hidden || isCompleted(MODE, VERSION, PUZZLE_NO)) return;
+    const key = `squaroku-example:${draftKey}`;
+    try {
+      const storage = PREVIEW ? localStorage : window.sessionStorage;
+      if (storage.getItem(key)) return;
+      storage.setItem(key, "1");
+    } catch (error) {
+      console.warn("Could not remember the Beginner example", error);
+    }
+    // Prefer a single tap. If a piece already faces the right way, a full cycle is needed.
+    let piece, taps = Infinity;
+    for (const p of pieces) {
+      if (turns[p.i].length === 1 || !CLUES.some(cl => cl.k === p.i)) continue;
+      const target = cellKey(normalize(TARGET[p.i]));
+      const count = turns[p.i].findIndex(cells => cellKey(cells) === target) || turns[p.i].length;
+      if (count < 0) continue;
+      if (count < taps) {
+        piece = p;
+        taps = count;
+      }
+    }
+    if (!piece) return;
+    const slot = slotEls[piece.i];
+    const dots = CLUES.filter(cl => cl.k === piece.i);
+    example = { piece, slot, dots, width: play.clientWidth, height: play.clientHeight };
+    slot.classList.add("example-slot");
+    dots.forEach(cl => cl.el.classList.add("matching"));
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+
+    const copy = makePiece(piece.def, piece.i);
+    example.copy = copy;
+    copy.el.setAttribute("aria-hidden", "true");
+    copy.el.classList.add("example-piece");
+    paintPiece(copy);
+    render(copy);
+    piece.el.classList.add("example-source");
+    slot.style.setProperty("--taps", taps);
+    const turn = () => {
+      copy.cells = rotateCells(copy.cells, 1);
+      render(copy);
+      taps--;
+      example.timer = setTimeout(taps ? turn : slide, 800);
+    };
+    const slide = () => {
+      playStatus.textContent = "Drag onto matching dots";
+      copy.el.classList.add("sliding");
+      copy.pos = topLeft(TARGET[piece.i]);
+      render(copy);
+      example.timer = setTimeout(land, 850);
+    };
+    const land = () => {
+      dots.forEach(cl => {
+        cl.el.classList.remove("matching");
+        cl.el.classList.add("example-match");
+        cl.el.style.setProperty("--clue-outline", clueOutline(pal(piece.i).bg));
+      });
+      example.timer = setTimeout(() => {
+        copy.el.classList.add("fading");
+        example.timer = setTimeout(stopExample, 350);
+      }, 850);
+    };
+    example.timer = setTimeout(turn, 600);
+  }
+
+  function stopExample() {
+    if (!example) return;
+    clearTimeout(example.timer);
+    example.copy?.el.remove();
+    example.slot.classList.remove("example-slot");
+    example.piece.el.classList.remove("example-source");
+    example.dots.forEach(cl => cl.el.classList.remove("matching", "example-match"));
+    example = null;
+    refresh();
+  }
+
+  // Drafts store complete arrangements. Only position changes enter the undo history.
   function arrangement() {
     return pieces.map((p) => {
       const turn = turns[p.i].findIndex((cells) => cellKey(cells) === cellKey(p.cells));
@@ -1064,7 +1165,7 @@
     lift(piece);
     pieces.filter((q) => q !== piece && q.pos && absCells(q).some(([r, c]) => keys.has(r * N + c))).forEach(sendToTray);
     piece.cells = normalize(cells);
-    place(piece, { r: Math.min(...cells.map(([r]) => r)), c: Math.min(...cells.map(([, c]) => c)) });
+    place(piece, topLeft(cells));
     moves++;
     showMeHints++;
     trackEvent("piece_placed_for_you", { show_me_hints: showMeHints });
@@ -1082,8 +1183,10 @@
     const piece = pieces.find(misplaced);
     if (!piece) return;
     outlinePiece(piece);
+    attemptsWithoutProgress = 0;
     showMeHints++;
     trackEvent("show_me_used", { show_me_hints: showMeHints });
+    refresh();
     layout();
     saveDraft();
     toast("Drag the outlined piece to the outlined squares, or tap Hint again to place it");
@@ -1170,7 +1273,7 @@
     clearTimeout(target.hold);
     target.cells.forEach(([r, c]) => boardCells[r][c].classList.remove("hint"));
     target.bump.forEach((q) => q.el.classList.remove("bumping"));
-    if (drag.touch && target.bump.length) playStatus.textContent = "";
+    if (drag.touch && target.bump.length) playStatus.textContent = guided ? beginnerPrompt() : "";
     drag.target = null;
   }
 
@@ -1304,9 +1407,6 @@
     }
     render(p);
     if (p === shownPiece) clearShowMe();
-    finishMove(before, Boolean(target));
-    maybeShowRotationTip();
-    if (state !== "running") return;
     const filled = filledCount();
     if (filled > bestFilled) {
       bestFilled = filled;
@@ -1314,11 +1414,13 @@
     } else {
       attemptsWithoutProgress++;
     }
-    if (maybeShowWrongPlaceTip()) return;
-    if (!isChallenge && hints === 0 && !dotReminderShown && attemptsWithoutProgress >= 6 && !overlay.classList.contains("show")) {
+    finishMove(before, Boolean(target));
+    maybeShowRotationTip();
+    if (state !== "running" || maybeShowWrongPlaceTip()) return;
+    if (!guided && !isChallenge && hints === 0 && !dotReminderShown && attemptsWithoutProgress >= 6 && !overlay.classList.contains("show")) {
       dotReminderShown = true;
       trackEvent("tip_shown", { tip: "stuck" });
-      toast(DIFFICULTY === "beginner" ? "Stuck? Tap Hint to see where a piece goes." : "Stuck? Tap Hint for an extra dot.");
+      toast("Stuck? Tap Hint for an extra dot.");
     }
   }
 
@@ -1420,6 +1522,7 @@
   }
 
   function startGame() {
+    stopExample();
     state = "running";
     updateControls();
     attemptLive = true;
@@ -1542,7 +1645,7 @@
     pieces.forEach((p) => {
       const cells = TARGET[p.i];
       p.cells = normalize(cells);
-      place(p, { r: Math.min(...cells.map(([r]) => r)), c: Math.min(...cells.map(([, c]) => c)) });
+      place(p, topLeft(cells));
     });
     state = "solved";
     updateClock();
@@ -1555,6 +1658,7 @@
   }
 
   function reset() {
+    stopExample();
     stopGame();
     undoStack.length = 0;
     placedOnce = false;
@@ -1809,6 +1913,7 @@
 
   // ---------- modals ----------
   function openModal(html, onBind) {
+    stopExample();
     overlay.classList.remove("results-screen", "guide-screen");
     modal.innerHTML = html;
     overlay.classList.add("show");
@@ -1850,7 +1955,7 @@
     }
   }
   function maybeShowRotationTip() {
-    if (isChallenge || state !== "running" || pausedAt !== null || drag || tap.piece || rotations || rotationTipSeen
+    if (guided || isChallenge || state !== "running" || pausedAt !== null || drag || tap.piece || rotations || rotationTipSeen
         || touchedPieces.size < 5 || overlay.classList.contains("show")) return;
     rotationTipSeen = true;
     try {
@@ -1913,13 +2018,13 @@
     next.hash = puzzleHash(number);
     location.href = next;
   }
-  function nextGame() {
+  function nextGame(difficulty = DIFFICULTY) {
     if (!canLeave()) return;
     try {
       const latest = loadCompleted();
       if (latest) completed = latest;
       const number = findUncompleted(MODE, IS_DAILY ? 1 : PUZZLE_NO + 1);
-      changeGame(MODE, number, true);
+      changeGame(MODE, number, true, difficulty);
     } catch (error) {
       console.warn("Could not find another puzzle", error);
       toast("Could not find another Squaroku");
@@ -2000,8 +2105,8 @@
         + guidePiece("g3-o", "o", 1) + guideDot("g3-d1", 0, 0, 1) + guideDot("g3-d2", 1, 2, 1),
     }, {
       title: "Tap to turn",
-      text: "Tap a piece to rotate it. Double-tap turns it back.",
-      label: "A piece turns a quarter turn each time it is tapped.",
+      text: "Tap a piece in the tray or on the board. Double-tap turns it back.",
+      label: "A piece in the tray turns a quarter turn each time it is tapped.",
       scene: `<div class="g-slot"></div>${guidePiece("g4-t", "t", 4)}${guideTouch("g4-r")}<div class="g4-arrow">↻</div>`,
     }, {
       title: "Right dot, wrong place?",
@@ -2169,13 +2274,16 @@
       `<div class="result-head"><button class="guide-close" id="viewBoardBtn" aria-label="View board">×</button></div>
        <div id="statisticsContent" class="result-body">${resultHTML()}</div>
        <div class="result-actions"><button class="btn" id="shareBtn">SHARE 📤</button>
-       <button class="btn alt" id="nextBtn">NEXT SQUAROKU<svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+       ${guided ? `<button class="btn alt" id="nextBtn">Next Beginner</button>
+       <button class="btn" id="tryEasyBtn">Try Easy</button>` :
+       `<button class="btn alt" id="nextBtn">NEXT SQUAROKU<svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>`}
        <button class="btn ghost" id="againBtn"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v5h5"/><path d="M4.6 10A8 8 0 1 1 6 16.5"/></svg>PLAY AGAIN</button>
        <button class="btn ghost" id="resultHomeBtn">HOME</button></div>`,
       () => {
         renderResult(false);
         $("#shareBtn").onclick = share;
-        $("#nextBtn").onclick = nextGame;
+        $("#nextBtn").onclick = () => nextGame();
+        if (guided) $("#tryEasyBtn").onclick = () => nextGame("easy");
         $("#viewBoardBtn").onclick = closeModal;
         $("#resultHomeBtn").onclick = goHome;
         $("#againBtn").onclick = () => {
@@ -2525,7 +2633,6 @@
     return isCompleted(MODE, VERSION, today);
   };
 
-  const homeLevel = DIFFICULTY;
   const CALENDAR_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>`;
   const PHONE_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M12 7v7M9 11l3 3 3-3M10.5 18.5h3"/></svg>`;
   const ACCOUNT_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a5 5 0 0 1 0-10 6 6 0 0 1 11.3 1.5A4.3 4.3 0 0 1 17.5 18Z"/><path d="M12 15.5v-5M9.8 12.6 12 10.4l2.2 2.2"/></svg>`;
@@ -2584,21 +2691,6 @@
   }
   const TILE_ARROW = `<svg class="tile-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>`;
 
-  // A separate four-piece example: one clockwise turn finishes the square.
-  let practised = false;
-  function practiceHTML() {
-    const colours = ["#0d9488", "#f97316", "#7e22ce", "#205da8"];
-    const cell = (n) => `<i class="pc" style='background:${colours[n]};color:${n === 1 ? "#111" : "#fff"};--sym:${symbolMask(["plus", "square", "heart", "circle"][n])}'></i>`;
-    const board = [0, 0, 0, 1, 3, 0, 1, 1, 3, 3, 2, 1, 3, 2, 2, 2];
-    return `<p role="status">${practised ? "Tap to turn. Drag to place." : "Match the dots. Fill the square."}</p>
-      <button id="practiceBtn" ${practised ? "disabled" : ""}>
-      <span class="sample-board" aria-hidden="true">${board.map((n, i) => n !== 1 || practised ? cell(n)
-        : `<i class="empty">${i === 7 ? cell(1) : ""}</i>`).join("")}</span>
-      <span class="sample-action">${practised ? `${TICK_ICON} Perfect fit!` :
-        `<span class="sample-piece" aria-hidden="true">${cell(1).repeat(4)}</span>Tap to turn ↻`}</span>
-    </button>`;
-  }
-
   function latestDraft() {
     try {
       const drafts = readDrafts();
@@ -2628,14 +2720,18 @@
     const next = findUncompleted(MODE, 1);
     const draft = latestDraft();
     const fresh = !played && !counts.solved && !counts.dailiesDone;
+    const homeLevel = fresh && !draft && !Object.keys(completed).length && !requestedDifficulty
+      && !Object.hasOwn(DIFFICULTIES, savedDifficulty) ? "beginner" : DIFFICULTY;
     const resumeDaily = draft?.number === DAILY_OFFSET + daily && draft.level === homeLevel;
     const resumeNext = draft?.number === next && draft.level === homeLevel;
     const separateResume = draft && !resumeDaily && !resumeNext;
     const resumeName = draft && (draft.number > DAILY_OFFSET ? `Daily #${draft.number - DAILY_OFFSET}` : `Squaroku #${draft.number}`);
     $("#home").classList.toggle("first-visit", fresh);
     $("#home").innerHTML = `
-      <h2 class="home-welcome">${fresh && !playerName ? "Nine pieces. One perfect fit." : greeting(played ? "Welcome back" : "Welcome")}</h2>
-      ${fresh ? `<div class="practice">${practiceHTML()}</div>` : ""}
+      <div class="home-welcome">
+        ${!fresh || playerName ? `<h2>${greeting(played ? "Welcome back" : "Welcome")}</h2>` : ""}
+        ${fresh ? `<p>Cover each dot with the piece of the same colour. Fill the square.</p>` : ""}
+      </div>
       ${separateResume ? `<button id="resumeBtn">Resume ${resumeName} · ${DIFFICULTIES[draft.level].label} →</button>` : ""}
       <button class="home-tile daily" id="homeDailyBtn">${CALENDAR_ICON}
         <span><span class="tile-title">${resumeDaily ? "Resume" : fresh ? "Play today" : "Today's Squaroku"}</span>
@@ -2661,12 +2757,6 @@
       </div>
       ${CAN_INSTALL && IS_PHONE && counts.solved + counts.dailiesDone >= 2 ? `<button class="home-install" id="homeInstallBtn">${PHONE_ICON}Add to Home Screen</button>` : ""}`;
     const action = (name) => trackEvent("home_action", { action: name, difficulty: homeLevel });
-    if (fresh) $("#practiceBtn").onclick = () => {
-      practised = true;
-      action("practice");
-      $(".practice").innerHTML = practiceHTML();
-      $("#homeDailyBtn").focus();
-    };
     if (separateResume) $("#resumeBtn").onclick = () => {
       trackEvent("home_action", { action: "resume", difficulty: draft.level });
       changeGame(MODE, draft.number, true, draft.level);
@@ -2694,7 +2784,8 @@
   for (const [difficulty, options] of Object.entries(DIFFICULTIES)) {
     const option = document.createElement("option");
     option.value = difficulty;
-    option.textContent = `${options.label} · ${options.clues} starting dots`;
+    const guidance = difficulty === "beginner" && !isChallenge ? " (guided)" : "";
+    option.textContent = `${options.label}${guidance} · ${options.clues} starting dots`;
     difficultySelect.appendChild(option);
   }
   difficultySelect.onchange = () => {
@@ -2818,7 +2909,7 @@
     trackEvent("share", { content: "puzzle" });
     return shareMessage(`🧩 Can you solve Squaroku ${PUZZLE_NAME} (${DIFFICULTIES[DIFFICULTY].label})?\n👉 ${shareUrl("puzzle")}`, "Copied Squaroku link to clipboard");
   };
-  finishedNextBtn.onclick = nextGame;
+  finishedNextBtn.onclick = () => nextGame();
   $("#playAgainBtn").onclick = () => {
     trackEvent("play_again", { from: state });
     reset();
@@ -2856,6 +2947,7 @@
     trackEvent("clock_toggled", { on: showClock });
   };
   document.addEventListener("visibilitychange", () => {
+    if (document.hidden) stopExample();
     updateClock();
     if (document.hidden) saveDraft();
     else if (IS_HOME) renderHome();
@@ -2887,6 +2979,7 @@
   window.addEventListener("squaroku:synced", () => progressChanged(null));
   window.addEventListener("hashchange", () => location.reload());
   window.addEventListener("pagehide", () => {
+    stopExample();
     saveDraft();
     if (state === "running") {
       trackEvent("puzzle_left", { difficulty: DIFFICULTY, added_dots: hints, show_me_hints: showMeHints,
@@ -2947,7 +3040,13 @@
   }
   const beginnerPlay = DIFFICULTY === "beginner" && !IS_HOME;
   document.body.classList.toggle("beginner", beginnerPlay);
-  helpIconBtn.classList.toggle("attention", !guideSeen && (beginnerPlay || Object.keys(completed).length === 0));
+  helpIconBtn.classList.toggle("attention", !guided && !guideSeen && (beginnerPlay || Object.keys(completed).length === 0));
+  showExample();
+  if (example) {
+    document.addEventListener("pointerdown", stopExample, true);
+    document.addEventListener("keydown", stopExample, true);
+    document.addEventListener("click", stopExample, true);
+  }
 
   // Shared with cloud.js and the Android app link handler.
   window.squarokuGame = { canLeave, openModal, closeModal, toast, track: trackEvent, closeMenu: () => setMenuOpen(false), setPlayerName, setAccount, preview: PREVIEW };
