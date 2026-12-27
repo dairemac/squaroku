@@ -787,7 +787,7 @@ function solveGame(session) {
   assert.equal(session.game.state, "won");
 }
 
-test("Challenge me includes solved puzzles without revealing their number, answer or previous result", async () => {
+test("both challenge players race from their first drop, without hints or prior results", async () => {
   const store = new Map([["squaroku-completed-puzzles-v1", JSON.stringify({ "classic:3:1": true })]]);
   const math = Object.create(Math);
   math.random = () => 0;
@@ -802,17 +802,21 @@ test("Challenge me includes solved puzzles without revealing their number, answe
   assert.equal(race.document.querySelector("#puzzleStatus").hidden, true);
   assert.equal(race.document.querySelector("#clock").hidden, false);
   assert.equal(race.document.querySelector("#difficultySelect").disabled, true);
+  assert.equal(race.document.querySelector("#hintBtn").disabled, true);
   assert.equal(race.game.CLUES.length, 7);
   assert.ok(race.game.pieces.every(p => !p.pos));
+  race.advanceTime(30000);
+  race.move(race.game.pieces[0], 0, 0);
   race.advanceTime(60000);
-  race.click("#hintBtn");
   race.click("#startOverBtn");
+  assert.equal(race.document.querySelector("#clock").textContent, "1:00");
+  assert.equal(race.document.querySelector("#hintBtn").disabled, true);
   race.advanceTime(5000);
   solveGame(race);
   race.runTimeout(900);
   await race.click("#shareBtn");
-  assert.match(race.getShared(), /Squaroku challenge \(Hard\)\nMe: 1:05 · 1 hint/);
-  assert.doesNotMatch(race.getShared(), /#1/);
+  assert.match(race.getShared(), /Squaroku challenge \(Hard\)\nMe: 1:05\n/);
+  assert.doesNotMatch(race.getShared(), /#1|hint/);
   assert.equal(store.has("squaroku-attempts-v1"), false);
   assert.equal(store.has("squaroku-show-clock"), false);
 
@@ -823,13 +827,17 @@ test("Challenge me includes solved puzzles without revealing their number, answe
   friend.advanceTime(90000);
   friend.click("#challengeStart");
   assert.equal(friend.document.querySelector("#play").hidden, false);
+  assert.equal(friend.document.querySelector("#hintBtn").disabled, true);
   assert.equal(JSON.stringify(friend.game.ANSWER), JSON.stringify(race.game.ANSWER));
+  friend.advanceTime(15000);
+  friend.move(friend.game.pieces[0], 0, 0);
+  friend.click("#undoBtn");
   friend.advanceTime(42000);
   solveGame(friend);
   friend.runTimeout(900);
   assert.match(friend.document.querySelector("#modal").innerHTML, /You won![\s\S]*Share back/);
   await friend.click("#shareBtn");
-  assert.match(friend.getShared(), /Me: 0:42 · no hints\nYou: 1:05 · 1 hint\nI won! Rematch/);
+  assert.match(friend.getShared(), /Me: 0:42\nYou: 1:05\nI won! Rematch/);
   const rematch = new URL(friend.getShared().split("\n").at(-1));
   assert.equal(rematch.searchParams.get("challenge"), link.searchParams.get("challenge"));
   assert.equal(rematch.searchParams.get("time"), "42");
@@ -837,9 +845,29 @@ test("Challenge me includes solved puzzles without revealing their number, answe
   race.click("#playAgainBtn");
   assert.equal(race.game.state, "running");
   assert.equal(race.document.querySelector("#puzzleStatus").hidden, true);
+  race.advanceTime(9000);
+  race.fire("visibilitychange");
   assert.equal(race.document.querySelector("#clock").textContent, "0:00");
   friend.click("#resultHomeBtn");
   assert.equal(friend.location.href, "https://example.test/");
+});
+
+test("a Beginner challenge disables Hint and waits through rotations and missed drops", () => {
+  const race = startGame("?difficulty=beginner&challenge=1");
+  const piece = race.game.pieces[0];
+  assert.equal(race.document.querySelector("#hintBtn").disabled, true);
+  race.tap(piece);
+  race.runTimeout(280);
+  race.advanceTime(10000);
+  race.move(piece, -2, -2);
+  race.advanceTime(5000);
+  race.fire("visibilitychange");
+  assert.equal(piece.pos, null);
+  assert.equal(race.document.querySelector("#clock").textContent, "0:00");
+  race.move(piece, 0, 0);
+  race.advanceTime(3000);
+  race.fire("visibilitychange");
+  assert.equal(race.document.querySelector("#clock").textContent, "0:03");
 });
 
 test("challenge play ignores and preserves an in-progress ordinary puzzle", () => {
@@ -849,6 +877,8 @@ test("challenge play ignores and preserves an in-progress ordinary puzzle", () =
   const race = startGame("?difficulty=easy&challenge=1&time=9", store);
   race.click("#challengeStart");
   assert.equal(race.game.CLUES.length, 14);
+  race.move(race.game.pieces[0], 0, 0);
+  race.click("#undoBtn");
   race.advanceTime(9000);
   solveGame(race);
   race.runTimeout(900);
@@ -2150,7 +2180,7 @@ test("opening the site shows a home screen with today's puzzle, the next puzzle 
   assert.match(html, />Try Beginner</);
   assert.match(html, /Play anytime/);
   assert.doesNotMatch(html, /tile-badge/);
-  assert.equal(html.match(/tile-arrow/g).length, 2);
+  assert.equal(html.match(/tile-arrow/g).length, 3);
   assert.doesNotMatch(html, /home-stats/);
   assert.ok(html.indexOf("practiceBtn") < html.indexOf("homeDailyBtn"));
   home.click("#practiceBtn");
@@ -2171,7 +2201,7 @@ test("opening the site shows a home screen with today's puzzle, the next puzzle 
   assert.match(again, /Welcome back!/);
   assert.match(again, /🌍 Everyone · [^<]*<\/span><\/span>\s*<span class="solved-pill">/);
   assert.match(again, /🔥<\/i><b>1<\/b><span>Current streak/);
-  assert.equal(again.match(/tile-arrow/g).length, 1);
+  assert.equal(again.match(/tile-arrow/g).length, 2);
   assert.match(again, /Daily Squaroku<\/span>\s*<div><i[^>]*><svg class="tick"[\s\S]*?<\/svg><\/i><b>1<\/b><span>Solved<\/span><\/div>\s*<div><i[^>]*>(?:<svg class="tick"[\s\S]*?<\/svg>|[^<]*)<\/i><b>1<\/b><span>Current streak<\/span><\/div>\s*<div><i[^>]*>(?:<svg class="tick"[\s\S]*?<\/svg>|[^<]*)<\/i><b>1<\/b><span>Max streak/);
   assert.match(again, /Anytime Squaroku<\/span>\s*<div><i[^>]*>🧩<\/i><b>1<\/b><span>Tried<\/span><\/div>\s*<div><i[^>]*>(?:<svg class="tick"[\s\S]*?<\/svg>|[^<]*)<\/i><b>1<\/b><span>Solved<\/span><\/div>\s*<div><i[^>]*>(?:<svg class="tick"[\s\S]*?<\/svg>|[^<]*)<\/i><b>100%<\/b>/);
   const tried = startGame("?difficulty=easy#2", store, { clock });

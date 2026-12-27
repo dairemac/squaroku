@@ -1507,6 +1507,7 @@ body:has(#timerWrap:not([hidden], .finished)) #toast { top: auto; bottom: max(8p
 .home-tile:active { transform: translateY(1px); }
 .home-tile.daily { background: #c0761a; }
 .home-tile.next { background: #205da8; }
+.home-tile.challenge { background: #6a3d96; }
 .home-tile svg { width: 52px; height: 52px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .home-tile .tile-arrow { width: 28px; height: 28px; stroke-width: 2.6; }
 .tile-title { display: block; font-size: clamp(17px, 5.4vw, 21px); font-weight: 800; }
@@ -1556,19 +1557,6 @@ body:has(#timerWrap:not([hidden], .finished)) #toast { top: auto; bottom: max(8p
 
 /* Optional sign-in (cloud.js). The Home link only shows once sign-in has loaded and nobody is signed in.
    Add to Home Screen uses the same link style and shows in phone browsers. */
-#homeChallengeBtn {
-  width: 100%;
-  max-width: 420px;
-  min-height: 48px;
-  justify-self: center;
-  border: none;
-  border-radius: 14px;
-  background: #f1e6f9;
-  color: #60328a;
-  font: inherit;
-  font-weight: 700;
-  cursor: pointer;
-}
 .home-links { display: flex; flex-wrap: wrap; justify-content: center; column-gap: 12px; }
 .home-beginner, .home-signin, .home-install {
   display: none;
@@ -1631,13 +1619,15 @@ body.cloud-out .home-signin, .home-install { display: flex; }
   #home .home-welcome { grid-row: 1; margin-bottom: 6px; }
   #home .home-tile.daily, #home .home-stats.daily { grid-column: 1; }
   #home .home-tile.next, #home .home-stats.next { grid-column: 2; }
-  #home .home-tile, #home .home-stats + .home-tile { grid-row: 2; margin-top: 0; }
+  #home .home-tile:is(.daily, .next) { grid-row: 2; }
+  #home .home-stats + .home-tile { margin-top: 0; }
+  #home .home-tile.challenge { max-width: 420px; justify-self: center; }
   #home .home-stats { grid-row: 3; }
   #home.first-visit .practice { grid-column: 1; grid-row: 2 / span 3; align-self: center; }
   #home.first-visit .home-tile.daily { grid-column: 2; }
   #home.first-visit .home-tile.next { grid-row: 3; }
   #home.first-visit #homeChallengeBtn { grid-column: 2; grid-row: 4; }
-  #home:has(#resumeBtn) .home-tile { grid-row: 3; }
+  #home:has(#resumeBtn) .home-tile:is(.daily, .next) { grid-row: 3; }
   #home:has(#resumeBtn) .home-stats { grid-row: 4; }
   #resumeBtn { grid-row: 2; }
 }
