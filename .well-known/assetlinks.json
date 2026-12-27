@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.squaroku.app",
+      "sha256_cert_fingerprints": [
+        "CB:78:66:33:A8:EB:43:95:DD:8F:CD:C0:80:13:C7:B7:23:82:92:AF:44:18:55:4C:5A:8A:41:ED:21:5B:0F:A2"
+      ]
+    }
+  }
+]
