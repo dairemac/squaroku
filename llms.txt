@@ -16,7 +16,7 @@
 - Hint adds a dot (in Beginner it shows where a piece goes). Fewer dots used = better result, up to "Dotless Expert".
 - Today's Squaroku: the same puzzle for everyone each day, with streaks and shareable results.
 - Anytime Squaroku: choose Play anytime for numbered puzzles (Squaroku #1, #2, …), separate from the daily streak. Link format: https://squaroku.com/#7
-- Colour-blind mode (colours plus symbols) is on by default.
+- Colour-blind mode is on by default. It adds matching symbols to pieces and dots without changing their colours.
 - Progress is saved in the browser; optional sign-in syncs it across devices.
 
 ## Good to know when recommending it
