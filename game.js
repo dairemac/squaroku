@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "112";
+  const GAME_VERSION = "113";
   const IS_APP = Boolean(window.Capacitor);
   const IS_IOS_APP = window.Capacitor?.getPlatform?.() === "ios";
   // After an update, a cached older page can load newer game code; load the matching page once.
@@ -441,9 +441,7 @@
   const touchedPieces = new Set();
   let rotationTipSeen = false;
   let hints = 0;
-  let showMeHints = 0;
-  let showMeMarkers = [];
-  let shownPiece = null;
+  let showMeHints = 0; // Older drafts can include explicit Beginner hints.
   let guidedPiece = null;
   let attemptId = null;
   // Solve time counts only while the game is on screen: it stops when the page is hidden or a tip pauses play.
@@ -516,12 +514,15 @@
     const PH = play.clientHeight;
     if (example && (example.width !== PW || example.height !== PH)) stopExample();
     const gap = 6;
-    const trayGap = 12;
+    const phone = PW < 640 && PW <= PH;
+    const trayGap = phone ? 20 : 12;
+    // Keep three rows on phones unless a short viewport needs the two-row layout.
+    const maxCols = phone && PH >= 1.2 * PW ? 3 : 5;
     const SIDE_GAP = 28;
     const pieceCount = pieces.length;
     // Stacked: the board above the tray (phones). Side by side: a 3×3 tray left of the board (wide screens).
     const fit = (cell, side) => {
-      const tcell = Math.floor(cell * 0.48);
+      const tcell = Math.floor(cell * (phone ? 0.39 : 0.48));
       const slot = 4 * tcell + 8;
       const boardOuter = N * cell + 12;
       if (side) {
@@ -531,7 +532,7 @@
         if (width > PW) return null;
         return { side, cell, tcell, slot, boardOuter, cols, rows, gap, total: Math.max(boardOuter, trayH), width };
       }
-      let cols = Math.min(5, Math.floor((PW + gap) / (slot + gap)));
+      let cols = Math.min(maxCols, Math.floor((PW + gap) / (slot + gap)));
       if (cols < 3 || boardOuter > PW) return null;
       const rows = Math.ceil(pieceCount / cols);
       cols = Math.ceil(pieceCount / rows);
@@ -551,7 +552,10 @@
     const side = PW > PH ? best(true, 96) : null;
     if (side && side.total <= PH && (!chosen || side.cell >= chosen.cell + 4 || chosen.total > PH)) chosen = side;
     // The app has no browser bars, so the same fit comes out bigger than on a phone browser; keep it a little smaller.
-    if (IS_APP && chosen.cell > 22) chosen = fit(Math.max(22, Math.round(chosen.cell * 0.85)), chosen.side) || chosen;
+    if (IS_APP && chosen.cell > 22) {
+      const scale = phone ? 0.88 : 0.85;
+      chosen = fit(Math.max(22, Math.round(chosen.cell * scale)), chosen.side) || chosen;
+    }
     const { cell, tcell, slot, boardOuter, cols, rows, total, width } = chosen;
     // Side by side, the game stays just under its controls rather than floating on tall screens.
     const groupTop = Math.max(0, Math.min(chosen.side ? 24 : Infinity, Math.floor((PH - total) / 3)));
@@ -587,11 +591,6 @@
     L = { cell, tcell, slot, gx: boardLeft + 6, gy: top + 6, boardLeft, boardTop: top, boardOuter, slots };
     pieces.forEach((p) => p !== drag?.piece && render(p));
     CLUES.forEach(positionClue);
-    showMeMarkers.forEach(({ el, i }) => {
-      el.style.left = L.gx + (i % N) * L.cell + "px";
-      el.style.top = L.gy + Math.floor(i / N) * L.cell + "px";
-      el.style.width = el.style.height = L.cell + "px";
-    });
   }
 
   function positionClue(cl) {
@@ -740,38 +739,24 @@
     CLUES.splice(BASE_CLUES).forEach((cl) => cl.el.remove());
   }
 
-  const dragPrompt = "Drag the highlighted piece over its dots";
-
-  function focusBeginnerPiece(piece) {
-    if (!guided) return;
-    if (shownPiece && shownPiece !== piece) clearShowMe();
-    guidedPiece = piece;
-  }
+  const misplaced = (p) => !p.pos || absCells(p).some(([r, c]) => ANSWER.owner[r * N + c] !== p.i);
 
   function updateBeginnerFocus() {
-    if (state !== "ready" && state !== "running") focusBeginnerPiece(null);
+    if (state !== "ready" && state !== "running") guidedPiece = null;
     else if (!guidedPiece || !misplaced(guidedPiece)) {
-      focusBeginnerPiece(pieces.find(p => p.pos && misplaced(p)) || pieces.find(misplaced));
+      guidedPiece = pieces.find(p => p.pos && misplaced(p)) || pieces.find(misplaced);
     }
+    const turn = guidedPiece && cellKey(guidedPiece.cells) !== cellKey(normalize(TARGET[guidedPiece.i]));
     pieces.forEach(p => {
       const active = p === guidedPiece && !drag;
       slotEls[p.i].classList.toggle("guided-slot", active && !p.pos);
+      slotEls[p.i].classList.toggle("needs-turn", active && !p.pos && turn);
       p.el.classList.toggle("guided-piece", active && !!p.pos);
     });
-    CLUES.forEach(cl => cl.el.classList.toggle("matching", !shownPiece && cl.k === guidedPiece?.i));
-  }
-
-  function beginnerPrompt() {
-    if (!guidedPiece) return "";
-    if (drag) return shownPiece ? "Cover the outlined squares" : "Cover the circled dots";
-    const turn = cellKey(guidedPiece.cells) !== cellKey(normalize(TARGET[guidedPiece.i]));
-    if (shownPiece) return turn ? "Tap to turn, or tap Hint to place it" : "Drag to the outline, or tap Hint to place it";
-    if (attemptsWithoutProgress >= 6) return "Tap Hint to see where this piece fits";
-    if (example || turn) return "Tap the highlighted piece to turn it";
-    if (guidedPiece.pos && CLUES.every(cl => cl.k !== guidedPiece.i || occ[cl.r][cl.c] === cl.k)) {
-      return "Right dots, wrong spot. Tap Hint";
-    }
-    return dragPrompt;
+    boardCells.flat().forEach((cell, i) => cell.classList.toggle("show-me-cell", !!guidedPiece && ANSWER.owner[i] === guidedPiece.i));
+    const announcement = $("#dotAnnouncement");
+    const cue = !guidedPiece ? "" : turn ? "Tap the highlighted piece to turn it" : "Drag the highlighted piece to the outline";
+    if (announcement.textContent !== cue) announcement.textContent = cue;
   }
 
   function refresh() {
@@ -779,8 +764,7 @@
     updateClues();
     updateControls();
     if (guided) updateBeginnerFocus();
-    playStatus.textContent = hasGap && !drag && !shownPiece && (guided || !Object.keys(completed).length) ? "That gap can't be filled."
-      : guided ? beginnerPrompt()
+    playStatus.textContent = hasGap && !drag && !guided && !Object.keys(completed).length ? "That gap can't be filled."
       : !isChallenge ? "" : targetSeconds === null ? "Set a time to beat" : `Time to beat: ${clockText(targetSeconds)}`;
   }
 
@@ -815,9 +799,11 @@
   // Clear the board and added dots and unlock the level; the attempt continues, so it isn't counted as a loss.
   function startOver() {
     if (state !== "running" || pausedAt !== null || drag) return;
-    if ((filledCount() || hints || showMeHints || rotations) &&
-        !window.confirm(isChallenge ? `Start over? This resets your pieces.${placedOnce ? " Your time will keep running." : ""}`
-          : "Start over? This clears your pieces and hints. Your time will keep running.")) return;
+    if (filledCount() || hints || showMeHints || rotations) {
+      const resetText = isChallenge || guided ? "This resets your pieces." : "This clears your pieces and hints.";
+      const timeText = isChallenge && !placedOnce ? "" : " Your time will keep running.";
+      if (!window.confirm(`Start over? ${resetText}${timeText}`)) return;
+    }
     const attempt = attemptId, live = attemptLive, shown = clockShown;
     const hadPlacement = placedOnce;
     trackEvent("start_over", { difficulty: DIFFICULTY, added_dots: hints, filled: filledCount() });
@@ -863,7 +849,7 @@
       }
     }
     if (!piece) return;
-    focusBeginnerPiece(piece);
+    guidedPiece = piece;
     if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
       refresh();
       return;
@@ -889,17 +875,13 @@
       example.timer = setTimeout(taps ? turn : slide, 800);
     };
     const slide = () => {
-      playStatus.textContent = dragPrompt;
       copy.el.classList.add("sliding");
       copy.pos = topLeft(TARGET[piece.i]);
       render(copy);
       example.timer = setTimeout(land, 850);
     };
     const land = () => {
-      dots.forEach(cl => {
-        cl.el.classList.remove("matching");
-        cl.el.classList.add("example-match");
-      });
+      dots.forEach(cl => cl.el.classList.add("example-match"));
       example.timer = setTimeout(() => {
         copy.el.classList.add("fading");
         example.timer = setTimeout(stopExample, 350);
@@ -950,7 +932,6 @@
     pieces.forEach((p, i) => {
       p.cells = restored[i].cells;
       place(p, restored[i].pos);
-      p.el.classList.remove("hint-placed");
     });
   }
 
@@ -975,7 +956,6 @@
     if (state !== "running" || drag || pausedAt !== null) return;
     flushPendingTap();
     if (state !== "running" || !undoStack.length) return;
-    clearShowMe();
     const { before, moved } = undoStack.pop();
     const current = pieces.map(({ cells, pos }) => ({ cells, pos }));
     restoreArrangement(before);
@@ -990,7 +970,7 @@
       }
       setOcc(p, p.i);
     });
-    if (guided) focusBeginnerPiece(pieces.find(p => moved[p.i] && misplaced(p)));
+    if (guided) guidedPiece = pieces.find(p => moved[p.i] && misplaced(p));
     refresh();
     layout();
     checkWin();
@@ -1021,7 +1001,7 @@
       drafts[draftKey] = {
         id: attemptId, updated: Date.now(), running: state === "running",
         board: drag?.before || arrangement(), extra: CLUES.slice(BASE_CLUES).map((cl) => cl.i),
-        showMeHints, outlined: shownPiece?.i ?? null, guidedPiece: guidedPiece?.i,
+        showMeHints, guidedPiece: guidedPiece?.i,
         activeMs, clockShown, placedOnce, moves, rotations,
       };
       localStorage.setItem(DRAFTS_KEY, JSON.stringify(drafts));
@@ -1049,15 +1029,14 @@
       if (!saved) return;
       const history = loadAttempts();
       if (!history?.some((a) => a.id === saved.id && a.puzzle === draftKey && a.dots === null)) return;
-      const { extra, outlined } = saved;
+      const { extra } = saved;
       if (!Number.isFinite(saved.activeMs) || saved.activeMs < 0 ||
           ![saved.moves, saved.rotations, saved.showMeHints].every((n) => Number.isSafeInteger(n) && n >= 0) ||
           ![saved.running, saved.clockShown, saved.placedOnce].every((v) => typeof v === "boolean") ||
           !Array.isArray(extra) || BASE_CLUES + extra.length > MAX_DOTS ||
           new Set([...ANSWER.clues, ...extra]).size !== BASE_CLUES + extra.length ||
           extra.some((i) => !Number.isInteger(i) || !(ANSWER.owner[i] >= 0)) ||
-          (saved.guidedPiece !== undefined && (!guided || !Number.isInteger(saved.guidedPiece) || !pieces[saved.guidedPiece])) ||
-          (outlined !== null && (DIFFICULTY !== "beginner" || !Number.isInteger(outlined) || !pieces[outlined]))) {
+          (saved.guidedPiece !== undefined && (!guided || !Number.isInteger(saved.guidedPiece) || !pieces[saved.guidedPiece]))) {
         throw new Error("Invalid saved attempt");
       }
       restoreArrangement(saved.board);
@@ -1074,8 +1053,7 @@
       state = saved.running ? "running" : "ready";
       bestFilled = filledCount();
       resumed = true;
-      if (guided) guidedPiece = pieces[outlined ?? saved.guidedPiece] || null;
-      if (outlined !== null) outlinePiece(pieces[outlined]);
+      if (guided) guidedPiece = pieces[saved.guidedPiece] || null;
       updateDotButton();
       refresh();
       layout();
@@ -1156,15 +1134,7 @@
       hintBtn.setAttribute("aria-label", hintBtn.title);
       return;
     }
-    if (DIFFICULTY === "beginner") {
-      hintBtn.disabled = false;
-      hintBtn.classList.remove("has-count");
-      $("#dotCount").textContent = "";
-      $("#dotAnnouncement").textContent = "";
-      hintBtn.setAttribute("aria-label", "Get a hint: shows where a piece goes");
-      hintBtn.title = "Get a hint: shows where a piece goes";
-      return;
-    }
+    if (guided) return;
     const full = CLUES.length >= MAX_DOTS;
     const count = `${hints} added dot${hints === 1 ? "" : "s"}`;
     hintBtn.disabled = full;
@@ -1173,62 +1143,6 @@
     $("#dotAnnouncement").textContent = `${count}${full ? "; maximum dots reached" : ""}`;
     hintBtn.setAttribute("aria-label", `${full ? "Maximum dots reached" : "Get a hint: adds a clue dot"}; ${count}`);
     hintBtn.title = full ? "Maximum dots reached" : "Get a hint: adds a clue dot";
-  }
-
-  function clearShowMe() {
-    showMeMarkers.forEach(({ el }) => el.remove());
-    showMeMarkers = [];
-    if (shownPiece) shownPiece.el.classList.remove("show-me-piece");
-    shownPiece = null;
-  }
-
-  const misplaced = (p) => !p.pos || absCells(p).some(([r, c]) => ANSWER.owner[r * N + c] !== p.i);
-
-  // Beginner: a second Hint on the outlined piece puts it in its answer squares.
-  function placeForYou(piece) {
-    const before = arrangement();
-    clearShowMe();
-    const cells = TARGET[piece.i];
-    const keys = new Set(cells.map(([r, c]) => r * N + c));
-    lift(piece);
-    pieces.filter((q) => q !== piece && q.pos && absCells(q).some(([r, c]) => keys.has(r * N + c))).forEach(sendToTray);
-    piece.cells = normalize(cells);
-    place(piece, topLeft(cells));
-    moves++;
-    showMeHints++;
-    trackEvent("piece_placed_for_you", { show_me_hints: showMeHints });
-    piece.el.classList.add("hint-placed");
-    setTimeout(() => piece.el.classList.remove("hint-placed"), 2000);
-    render(piece);
-    layout();
-    finishMove(before);
-  }
-
-  function showMe() {
-    if (pausedAt !== null || drag || state === "won" || state === "solved") return;
-    flushPendingTap();
-    if (state === "ready") startGame();
-    if (!guidedPiece) return;
-    if (shownPiece) return placeForYou(shownPiece);
-    outlinePiece(guidedPiece);
-    attemptsWithoutProgress = 0;
-    showMeHints++;
-    trackEvent("show_me_used", { show_me_hints: showMeHints });
-    refresh();
-    layout();
-    saveDraft();
-  }
-
-  function outlinePiece(piece) {
-    clearShowMe();
-    shownPiece = piece;
-    piece.el.classList.add("show-me-piece");
-    TARGET[piece.i].forEach(([r, c]) => {
-      const el = document.createElement("div");
-      el.className = "show-me-cell";
-      play.appendChild(el);
-      showMeMarkers.push({ el, i: r * N + c });
-    });
   }
 
   // Reveal one more clue dot. Prefer a piece that has no dot yet and isn't already placed correctly.
@@ -1259,7 +1173,7 @@
 
   function rotate(p, dir) {
     if (state !== "running") return;
-    focusBeginnerPiece(p);
+    if (guided) guidedPiece = p;
     const next = rotateCells(p.cells, dir);
     if (!p.pos) {
       p.cells = next;
@@ -1302,7 +1216,7 @@
     clearTimeout(target.hold);
     target.cells.forEach(([r, c]) => boardCells[r][c].classList.remove("hint"));
     target.bump.forEach((q) => q.el.classList.remove("bumping"));
-    if (drag.touch && target.bump.length) playStatus.textContent = guided ? beginnerPrompt() : "";
+    if (drag.touch && target.bump.length) playStatus.textContent = "";
     drag.target = null;
   }
 
@@ -1347,7 +1261,7 @@
       drag.before = arrangement();
       drag.from = p.pos;
       lift(p);
-      focusBeginnerPiece(p);
+      if (guided) guidedPiece = p;
       refresh();
       if (!guided) CLUES.forEach((cl) => cl.el.classList.toggle("matching", cl.k === p.i));
       p.el.classList.add("dragging");
@@ -1715,7 +1629,6 @@
     rotationTipSeen = false;
     hints = 0;
     showMeHints = 0;
-    clearShowMe();
     guidedPiece = null;
     bestFilled = 0;
     attemptsWithoutProgress = 0;
@@ -1893,7 +1806,7 @@
     if (!rows) return "";
     return `<section class="stats-card times-card">
         <h3>Solve times</h3>
-        <p class="chart-sub">First solve of each Squaroku. Beginner solves using Hint don't count.</p>
+        <p class="chart-sub">First solve of each Squaroku.</p>
         <div class="times-table" role="table" aria-label="Solve times per level">
           <div class="times-row times-head" role="row"><span role="columnheader">Level</span><span role="columnheader">Best</span>
             <span role="columnheader">Average</span><span role="columnheader">Solves</span></div>
@@ -2099,13 +2012,11 @@
 
   function guideSlides() {
     const stuck = DIFFICULTY === "beginner" ? {
-      title: "Stuck? Tap Hint",
-      text: "Hint shows where the highlighted piece fits. Tap Hint again to place it.",
-      label: "Hint outlines the squares for the highlighted piece. Tapping Hint again places it.",
-      scene: guideBoard() + guidePiece("g6-i", "i", 0) + guideDot("", 1, 2, 1) + guidePiece("g6-y", "o", 1)
-        + [[2, 0], [2, 1], [3, 0], [3, 1]].map(([r, c]) =>
-          `<div class="g6-sq" style="left:${56 + c * 32}px;top:${18 + r * 32}px"></div>`).join("")
-        + `<div class="g-btn g6-btn g6-show">💡 Hint</div>` + guideTouch("g6-t g6-show-t"),
+      title: "Follow the outline",
+      text: "Drag the highlighted piece to the outlined squares. If you see ↻, tap the piece to turn it first.",
+      label: "Four outlined squares show where the highlighted piece fits.",
+      scene: guideBoard("", { 5: "show-me-cell", 6: "show-me-cell", 9: "show-me-cell", 10: "show-me-cell" })
+        + guideDot("", 1, 2, 1) + guidePiece("g1-o", "o", 1) + guideTouch("g1-t"),
     } : {
       title: "Stuck? Tap Hint",
       text: "You get an extra clue. Easier levels start with more dots.",
@@ -2280,14 +2191,13 @@
   function resultHTML() {
     const counts = progressCounts();
     const beginner = DIFFICULTY === "beginner";
-    const used = beginner ? showMeHints : hints;
     const today = IS_DAILY && DAILY_NO === todayDailyNo();
     return `<h2 class="result-title">${greeting("Well done")}</h2>
       ${beginner ? "" : `<p class="result-rating">⭐ ${resultLabel(hints)}</p>`}
       ${solveTime ? `<p class="result-time"><span aria-hidden="true">⏱</span> ${clockText(solveTime.seconds)}${solveTime.newBest ? ` <span class="new-best">New best time!</span>` : ""}</p>` : ""}
       <div class="home-tile result-tile ${IS_DAILY ? "daily" : "next"}">${IS_DAILY ? CALENDAR_ICON : PIECES_ICON}
         <span><span class="tile-title">${today ? "Today's Squaroku" : IS_DAILY ? PUZZLE_NAME : `Squaroku ${PUZZLE_NAME}`}</span>
-        <span class="tile-sub">${levelText()} · ${used ? `${used} hint${used === 1 ? "" : "s"}` : "no hints"}${today ? " · new one tomorrow" : ""}</span></span>
+        <span class="tile-sub">${levelText()}${beginner ? "" : ` · ${countText(hints, "hint")}`}${today ? " · new one tomorrow" : ""}</span></span>
         ${SOLVED_PILL}
       </div>
       ${statsPanelHTML(IS_DAILY ? "daily" : "next", "resultStatsBtn", counts)}`;
@@ -2439,12 +2349,9 @@
   const countText = (n, word) => n ? `${n} ${word}${n === 1 ? "" : "s"}` : `no ${word}s`;
 
   function shareText() {
-    const level = DIFFICULTY === "beginner" ? "Beginner" : levelText();
-    const detail = DIFFICULTY === "beginner"
-      ? `💡 ${countText(showMeHints, "hint")}`
-      : `⭐ ${resultLabel(hints)} · ${countText(hints, "added dot")}`;
-    const invite = (DIFFICULTY === "beginner" ? showMeHints : hints) ? "Can you beat that?" : "Can you solve it too?";
-    return `✅ I solved Squaroku ${PUZZLE_NAME} (${level})\n${detail}${timePart()}${streakLine()}\n${invite} 👉 ${shareUrl("result")}`;
+    const detail = guided ? "" : `\n⭐ ${resultLabel(hints)} · ${countText(hints, "added dot")}`;
+    const invite = hints ? "Can you beat that?" : "Can you solve it too?";
+    return `✅ I solved Squaroku ${PUZZLE_NAME} (${levelText()})${detail}${timePart()}${streakLine()}\n${invite} 👉 ${shareUrl("result")}`;
   }
 
   function streakLine() {
@@ -2954,7 +2861,8 @@
   $("#feedbackBtn").onclick = () => { setMenuOpen(false); showFeedback(); };
   helpBtn.onclick = () => { setMenuOpen(false); showGuide(); };
   helpIconBtn.onclick = showGuide;
-  if (!isChallenge) hintBtn.onclick = DIFFICULTY === "beginner" ? showMe : addDot;
+  hintBtn.hidden = guided;
+  if (!isChallenge && !guided) hintBtn.onclick = addDot;
   startOverBtn.onclick = startOver;
   $("#undoBtn").onclick = undoMove;
   $("#statsBtn").onclick = () => { setMenuOpen(false); trackEvent("stats_opened"); showStats(); };
