@@ -146,6 +146,24 @@ const touch = (clientX, clientY) => ({
   button: 0, pointerId: 7, pointerType: "touch", clientX, clientY, preventDefault() {},
 });
 
+test("portrait phones give the board more space than the three rows of pieces", () => {
+  for (const app of [false, true]) {
+    const { game, document, window } = startGame("#1", new Map(), { app });
+    const play = document.querySelector("#play");
+    for (const [width, height] of [[304, 435], [344, 507], [374, 711], [396, 782]]) {
+      play.clientWidth = width;
+      play.clientHeight = height;
+      window.dispatch("resize");
+      const { boardTop, boardOuter, slots, slot } = game.layout;
+      const tray = document.querySelector("#tray").style;
+      assert.ok(boardOuter <= width && boardOuter > parseFloat(tray.width));
+      assert.equal(new Set(slots.map(s => s.y)).size, 3);
+      assert.ok(slots[0].y - boardTop - boardOuter > 12);
+      assert.ok(slot >= 44 && slots.every(s => s.y + slot <= height && s.x >= 0 && s.x + slot <= width));
+    }
+  }
+});
+
 test("a finger can pick up the long bar from its tray padding and drop it in the final release row", () => {
   const { game, document, window } = startGame("#10");
   const bar = game.pieces[5];
@@ -354,21 +372,22 @@ test("an interrupted drag resumes at the last committed position; a malformed bo
   assert.match(invalid.document.querySelector("#toast").textContent, /Couldn't save or load/);
 });
 
-test("Beginner resumes a pending hint; undoing an automatic placement still counts both hints", () => {
-  const store = new Map([["squaroku-hide-rotation-tip", "1"]]);
-  startGame("?difficulty=beginner#1", store).click("#hintBtn");
+test("Beginner restores the player's outline on resume and after undoing their placement", () => {
+  const store = new Map();
+  const first = startGame("?difficulty=beginner#1", store);
+  const piece = first.game.pieces[4];
+  first.tap(piece);
+  first.runTimeout(280);
   const next = startGame("?difficulty=beginner#1", store);
-  const focused = next.game.pieces.find(p => p.el.classList.contains("show-me-piece"));
-  assert.ok(focused);
-  next.click("#hintBtn");
+  const focused = next.game.pieces[piece.i];
+  assertOutline(next.game, focused);
+  assert.ok(next.game.pieces.every(p => !p.pos));
+  next.move(focused, 1, 1);
   assert.ok(focused.pos);
   next.click("#undoBtn");
   assert.equal(focused.pos, null);
+  assertOutline(next.game, focused);
   assert.ok(next.document.querySelector("#tray").children[focused.i].classList.contains("guided-slot"));
-  solveGame(next);
-  const [result] = JSON.parse(store.get("squaroku-attempts-v1"));
-  assert.equal(result.showMeHints, 2);
-  assert.equal(result.countsForTime, undefined);
 });
 
 test("share attribution counts one arrival on first load and distinguishes handoff from cancellation", async () => {
@@ -665,6 +684,14 @@ test("an older cached page with newer game code reloads the current page once in
 
 const examplePiece = session => session.document.querySelector("#play").children.find(el => el.classList.contains("example-piece"));
 
+function assertOutline(game, piece) {
+  const outlined = [];
+  game.boardCells.forEach((row, r) => row.forEach((cell, c) => {
+    if (cell.classList.contains("show-me-cell")) outlined.push([r, c]);
+  }));
+  assert.equal(JSON.stringify(outlined), JSON.stringify(piece ? game.TARGET[piece.i] : []));
+}
+
 test("Guided Beginner shows a real tray turn and matching drop without playing the move", () => {
   const store = new Map([["squaroku-show-clock", "1"]]);
   const pending = new Set();
@@ -678,7 +705,10 @@ test("Guided Beginner shows a real tray turn and matching drop without playing t
   const copy = examplePiece(session);
   assert.equal(copy.getAttribute("aria-hidden"), "true");
   assert.equal(document.querySelector("#difficultyLabel").textContent, "Beginner");
-  assert.equal(document.querySelector("#playStatus").textContent, "Tap the highlighted piece to turn it");
+  assert.equal(document.querySelector("#playStatus").textContent, "");
+  assert.equal(document.querySelector("#hintBtn").hidden, true);
+  assert.equal(document.querySelector("#hintBtn").onclick, undefined);
+  assertOutline(game, source);
   assert.equal(document.querySelector("#difficultySelect").disabled, false);
   let landed = false;
   for (const fn of pending) {
@@ -701,59 +731,61 @@ test("Guided Beginner shows a real tray turn and matching drop without playing t
   assert.ok(game.pieces.every(p => !p.pos));
   assert.equal(game.state, "ready");
   assert.ok(document.querySelector("#tray").children[source.i].classList.contains("guided-slot"));
-  assert.ok(game.CLUES.every(cl => cl.el.classList.contains("matching") === (cl.k === source.i)));
+  assertOutline(game, source);
+  assert.ok(game.CLUES.every(cl => !cl.el.classList.contains("matching")));
   assert.equal(document.querySelector("#undoBtn").disabled, true);
   assert.equal(document.querySelector("#clock").textContent, "0:00");
   assert.equal(store.has("squaroku-attempts-v1"), false);
   assert.equal(store.has("squaroku-unfinished-v1"), false);
 });
 
-test("a tray tap takes over immediately; prompts continue without a repeat on restart or resume", () => {
+test("a tap takes over the example and the outline continues on restart or resume", () => {
   const store = new Map();
   const session = startGame("?difficulty=beginner#1", store);
   const piece = session.game.pieces.find(p => p.el.classList.contains("example-source"));
   const before = JSON.stringify(piece.cells);
+  const slot = session.document.querySelector("#tray").children[piece.i];
+  assert.ok(slot.classList.contains("needs-turn"));
   session.tap(piece);
   session.runTimeout(280);
   assert.equal(examplePiece(session), undefined);
   assert.notEqual(JSON.stringify(piece.cells), before);
-  assert.match(session.document.querySelector("#playStatus").textContent, /Drag the highlighted piece over its dots/);
+  assert.equal(slot.classList.contains("needs-turn"), false);
+  assertOutline(session.game, piece);
+  assert.equal(piece.pos, null);
   const resumedTurn = startGame("?difficulty=beginner#1", store);
   assert.ok(resumedTurn.document.querySelector("#tray").children[piece.i].classList.contains("guided-slot"));
-  assert.match(resumedTurn.document.querySelector("#playStatus").textContent, /Drag the highlighted/);
+  assertOutline(resumedTurn.game, piece);
   session.click("#startOverBtn");
   assert.equal(examplePiece(session), undefined);
+  assertOutline(session.game, session.game.pieces[0]);
   const resumed = startGame("?difficulty=beginner#1", store);
   assert.equal(examplePiece(resumed), undefined);
-  assert.match(resumed.document.querySelector("#playStatus").textContent, /highlighted piece/);
+  assertOutline(resumed.game, resumed.game.pieces[0]);
   resumed.move(resumed.game.pieces[1], 0, 0);
-  assert.match(resumed.document.querySelector("#playStatus").textContent, /gap can't be filled/);
+  assertOutline(resumed.game, resumed.game.pieces[1]);
+  assert.ok(resumed.game.pieces[1].el.classList.contains("guided-piece"));
   assert.ok(examplePiece(startGame("?difficulty=beginner#2", store)));
 });
 
-test("Beginner offers Hint after six missed drops and moves on as soon as it helps", () => {
+test("Beginner keeps the same outline after repeated missed drops without placing or prompting", () => {
   const session = startGame("?difficulty=beginner#1");
-  const status = session.document.querySelector("#playStatus");
   for (let i = 0; i < 6; i++) session.move(session.game.pieces[0], -2, -2);
-  assert.match(status.textContent, /Tap Hint to see where this piece fits/);
-  session.click("#hintBtn");
-  assert.match(status.textContent, /tap Hint to place it/);
-  session.click("#hintBtn");
-  assert.doesNotMatch(status.textContent, /Hint/);
+  assertOutline(session.game, session.game.pieces[0]);
+  assert.ok(session.game.pieces.every(p => !p.pos));
+  assert.equal(session.document.querySelector("#playStatus").textContent, "");
+  assert.equal(session.document.querySelector("#toast").classList.contains("show"), false);
 });
 
-test("reduced motion highlights the matching dots without animating a Beginner move", () => {
+test("reduced motion starts directly with a highlighted piece and its outline", () => {
   const session = startGame("?difficulty=beginner#3", new Map(), {
     windowProps: { matchMedia: query => ({ matches: query.includes("reduced-motion") }) },
   });
   assert.equal(examplePiece(session), undefined);
-  const matches = session.game.CLUES.filter(cl => cl.el.classList.contains("matching"));
-  assert.ok(matches.length);
-  session.click("#hintBtn");
-  assert.ok(matches.every(cl => !cl.el.classList.contains("matching")));
-  assert.equal(session.game.pieces[0].pos, null);
-  assert.ok(session.game.pieces[matches[0].k].el.classList.contains("show-me-piece"));
-  assert.match(session.document.querySelector("#playStatus").textContent, /tap Hint to place it/);
+  const active = session.game.pieces.find(p => session.document.querySelector("#tray").children[p.i].classList.contains("guided-slot"));
+  assert.ok(active);
+  assertOutline(session.game, active);
+  assert.equal(session.game.state, "ready");
 });
 
 test("Beginner guides all nine pieces without charging hints and follows the player's choice", () => {
@@ -768,7 +800,8 @@ test("Beginner guides all nine pieces without charging hints and follows the pla
   for (let i = 0; i < 9; i++) {
     assert.equal(active().length, 1);
     const [piece] = active();
-    assert.ok(game.CLUES.every(cl => cl.el.classList.contains("matching") === (cl.k === piece.i)));
+    assertOutline(game, piece);
+    assert.equal(game.pieces.filter(p => p.pos).length, i);
     const target = game.TARGET[piece.i];
     const row = Math.min(...target.map(([r]) => r)), col = Math.min(...target.map(([, c]) => c));
     piece.cells = target.map(([r, c]) => [r - row, c - col]);
@@ -777,7 +810,10 @@ test("Beginner guides all nine pieces without charging hints and follows the pla
   }
   assert.equal(game.state, "won");
   assert.equal(active().length, 0);
-  assert.equal(JSON.parse(store.get("squaroku-attempts-v1"))[0].showMeHints, 0);
+  assertOutline(game, null);
+  const [result] = JSON.parse(store.get("squaroku-attempts-v1"));
+  assert.equal(result.showMeHints, 0);
+  assert.equal(result.countsForTime, true);
 });
 
 test("Beginner results offer a choice to stay or to move to Easy on the next unsolved puzzle", () => {
@@ -796,9 +832,8 @@ test("Beginner results offer a choice to stay or to move to Easy on the next uns
   }
 });
 
-test("a second beginner Hint places the outlined piece, moving pieces out of its squares", () => {
-  const store = new Map([["squaroku-hide-rotation-tip", "1"]]);
-  const session = startGame("?difficulty=beginner#1", store);
+test("choosing a different Beginner piece never clears occupied squares for the player", () => {
+  const session = startGame("?difficulty=beginner#1");
   const { game, document } = session;
   assert.equal(document.body.classList.contains("beginner"), true);
   assert.equal(document.querySelector("#helpIconBtn").classList.contains("attention"), false);
@@ -807,58 +842,38 @@ test("a second beginner Hint places the outlined piece, moving pieces out of its
   const row = Math.min(...target.map(([r]) => r)), col = Math.min(...target.map(([, c]) => c));
   session.move(other, row, col);
   assert.ok(other.pos);
+  const before = JSON.stringify(game.occ);
   session.tap(first);
   session.runTimeout(280);
-  session.click("#hintBtn");
-  assert.equal(first.el.classList.contains("show-me-piece"), true);
-  assert.match(document.querySelector("#playStatus").textContent, /tap Hint to place it/);
-  session.click("#hintBtn");
-  assert.equal(first.el.classList.contains("show-me-piece"), false);
-  assert.equal(first.el.classList.contains("hint-placed"), true);
-  target.forEach(([r, c]) => assert.equal(game.occ[r][c], 0));
-  assert.ok(!other.pos || other.cells.every(([r, c]) => !target.some(([tr, tc]) => tr === other.pos.r + r && tc === other.pos.c + c)));
-  session.runTimeout(2000);
-  assert.equal(first.el.classList.contains("hint-placed"), false);
-  session.click("#hintBtn");
-  assert.notEqual(game.pieces.find((p) => p.el.classList.contains("show-me-piece")), first);
+  assertOutline(game, first);
+  assert.equal(first.pos, null);
+  assert.equal(JSON.stringify(game.occ), before);
 });
 
-test("beginner Hint highlights the answer, works during a drag, and records its use", async () => {
+test("Beginner outlines follow a drag and do not add hints to results or sharing", async () => {
   const store = new Map([["squaroku-hide-rotation-tip", "1"]]);
   const session = startGame("?difficulty=beginner#1", store);
   const { game, document, window } = session;
   assert.equal(game.CLUES.length, 18);
-  assert.equal(document.querySelector("#dotCount").textContent, "");
-  assert.equal(document.querySelector("#hintBtn").disabled, false);
-  const piece = game.pieces.find(p => p.el.classList.contains("example-source"));
-  session.click("#hintBtn");
-  assert.equal(piece.el.classList.contains("show-me-piece"), true);
-  const markers = document.querySelector("#play").children.filter((child) => child.className === "show-me-cell");
-  assert.equal(markers.length, 4);
-  assert.equal(document.querySelector("#toast").classList.contains("show"), false);
+  const piece = game.pieces.find(p => !p.el.classList.contains("example-source"));
   const rect = piece.el.getBoundingClientRect();
   const event = (x, y) => ({ button: 0, pointerId: 1, pointerType: "mouse", clientX: x, clientY: y, preventDefault() {} });
   piece.el.dispatch("pointerdown", event(rect.left + 5, rect.top + 5));
   window.dispatch("pointermove", event(rect.left + 30, rect.top + 30));
-  assert.equal(piece.el.classList.contains("show-me-piece"), true);
-  assert.match(document.querySelector("#playStatus").textContent, /outlined squares/);
+  assertOutline(game, piece);
+  assert.equal(document.querySelector("#playStatus").textContent, "");
   window.dispatch("pointerup", event(rect.left + 30, rect.top + 30));
-  assert.equal(piece.el.classList.contains("show-me-piece"), true);
-  session.click("#hintBtn");
-  assert.equal(piece.el.classList.contains("show-me-piece"), false);
-  assert.ok(piece.pos);
-  assert.equal(game.CLUES.length, 18);
-  session.move(piece, 20, 0);
+  assertOutline(game, piece);
+  assert.equal(piece.pos, null);
   solveGame(session);
   session.runTimeout(900);
-  assert.match(document.querySelector("#modal").innerHTML, /<span class="tile-sub">Beginner · 2 hints<\/span><\/span>\s*<span class="solved-pill">/);
-  assert.doesNotMatch(document.querySelector("#modal").innerHTML, /Dotless Expert|added dot|result-rating/);
+  assert.match(document.querySelector("#modal").innerHTML, /<span class="tile-sub">Beginner<\/span><\/span>\s*<span class="solved-pill">/);
+  assert.doesNotMatch(document.querySelector("#modal").innerHTML, /hint|added dot|result-rating/i);
   session.click("#resultStatsBtn");
   assert.match(document.querySelector("#statsPage").innerHTML, /distribution-row current"[^>]*aria-label="18 total dots, Beginner: 1 solve"/);
   session.click("#statsBackBtn");
-  assert.equal(JSON.parse(store.get("squaroku-attempts-v1"))[0].showMeHints, 2);
   await session.click("#shareBtn");
-  assert.match(session.getShared(), /^✅ I solved Squaroku #\d+ \(Beginner\)\n💡 2 hints\n/);
+  assert.match(session.getShared(), /^✅ I solved Squaroku #\d+ \(Beginner\)\nCan you solve it too\?/);
 });
 
 test("a puzzle solved at any level is completed at every level, and statistics combine every level", () => {
@@ -1071,6 +1086,7 @@ test("both challenge players race from their first drop, without hints or prior 
 test("a Beginner challenge disables Hint and waits through rotations and missed drops", () => {
   const race = startGame("?difficulty=beginner&challenge=1");
   assert.equal(examplePiece(race), undefined);
+  assertOutline(race.game, null);
   assert.doesNotMatch(race.document.querySelector("#playStatus").textContent, /highlighted|circled/);
   assert.ok(race.game.CLUES.every(cl => !cl.el.classList.contains("matching")));
   const piece = race.game.pieces[0];
@@ -1763,13 +1779,13 @@ test("the ? button opens a six-step picture guide before and during play", () =>
   click("#guideClose");
 });
 
-test("the picture guide shows the Beginner hint and the ? is highlighted only for new players", () => {
+test("the picture guide explains Beginner outlines and the ? is highlighted only for new players", () => {
   const beginner = startGame("?difficulty=beginner#1");
   beginner.click("#helpIconBtn");
   const html = beginner.document.querySelector("#modal").innerHTML;
-  assert.ok(html.includes("<h3>Stuck? Tap Hint</h3>"));
+  assert.ok(html.includes("<h3>Follow the outline</h3>"));
   assert.ok(html.includes("where the highlighted piece fits"));
-  assert.doesNotMatch(html, /\btray\b/);
+  assert.doesNotMatch(html, /\btray\b|\bhint\b/i);
   assert.doesNotMatch(html, /adds a new dot/);
   const attention = (entries) => startGame("#1", new Map(entries), { firstVisit: true })
     .document.querySelector("#helpIconBtn").classList.contains("attention");
