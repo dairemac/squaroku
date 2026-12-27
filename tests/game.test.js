@@ -222,7 +222,7 @@ test("cancelling a touch drag restores the piece without rotating it", () => {
   assert.equal(piece.el.classList.contains("dragging"), false);
 });
 
-test("Undo restores all displaced pieces and rotations without undoing hints or time", () => {
+test("Undo restores displaced pieces and skips rotations without undoing hints or time", () => {
   const session = startGame("#1", new Map([["squaroku-show-clock", "1"]]));
   const { game, document, move, tap, click } = session;
   const [top, cross, , bottom] = game.pieces;
@@ -242,16 +242,51 @@ test("Undo restores all displaced pieces and rotations without undoing hints or 
   const original = JSON.stringify(cross.cells);
   tap(cross);
   session.runTimeout(280);
-  assert.notEqual(JSON.stringify(cross.cells), original);
+  const rotated = JSON.stringify(cross.cells);
+  assert.notEqual(rotated, original);
   click("#undoBtn");
-  assert.equal(JSON.stringify(cross.cells), original);
+  assert.equal(JSON.stringify(cross.cells), rotated);
+  assert.equal(bottom.pos, null);
+  assert.ok(top.pos);
+  const afterUndo = JSON.stringify(game.occ);
   session.window.confirm = () => false;
   click("#startOverBtn");
-  assert.equal(JSON.stringify(game.occ), before);
+  assert.equal(JSON.stringify(game.occ), afterUndo);
   session.window.confirm = () => true;
   click("#startOverBtn");
   assert.equal(document.querySelector("#undoBtn").disabled, true);
   assert.equal(game.CLUES.length, 14);
+});
+
+test("Undo restores a valid position when the new rotation cannot fit at the old edge", () => {
+  const { game, move, tap, click } = startGame("#10", new Map([["squaroku-hide-rotation-tip", "1"]]));
+  const bar = game.pieces[5];
+  move(bar, 5, 0);
+  const edge = JSON.stringify(game.occ);
+  move(bar, 1, 0);
+  tap(bar);
+  tap(bar);
+  assert.equal(new Set(bar.cells.map(([r]) => r)).size, 4);
+  click("#undoBtn");
+  assert.equal(bar.pos.r, 5);
+  assert.equal(JSON.stringify(game.occ), edge);
+});
+
+test("tray and board rotations never consume a positioning Undo", () => {
+  const session = startGame("#1", new Map([["squaroku-hide-rotation-tip", "1"]]));
+  const { document, tap, move, click, game } = session;
+  const piece = game.pieces[1];
+  tap(piece);
+  tap(piece);
+  assert.equal(document.querySelector("#undoBtn").disabled, true);
+  move(piece, 1, 1);
+  tap(piece);
+  tap(piece);
+  const rotated = JSON.stringify(piece.cells);
+  click("#undoBtn");
+  assert.equal(piece.pos, null);
+  assert.equal(JSON.stringify(piece.cells), rotated);
+  assert.equal(document.querySelector("#undoBtn").disabled, true);
 });
 
 test("resume keeps a daily's exact board, hints and active time across midnight without starting another attempt", () => {
@@ -1718,6 +1753,40 @@ test("before a first solve the board is quiet unless there is an impossible gap"
   click("#undoBtn");
   assert.equal(status.textContent, "");
   assert.equal(game.boardCells[0][0].classList.contains("dead"), false);
+});
+
+test("phone picker marks completions, closes without reloading and jumps at the selected level", () => {
+  const store = new Map([["squaroku-completed-puzzles-v1", JSON.stringify({ "classic:3:2": true })]]);
+  const { click, document, location, press } = startGame("?difficulty=hard#1", store);
+  click("#pickerBtn");
+  assert.equal(document.querySelector("#pickerPrev").disabled, true);
+  const nearby = document.querySelector("#nearbyPuzzles").children;
+  assert.equal(nearby[0].getAttribute("aria-current"), "true");
+  assert.equal(nearby[1].textContent, "2 ✓");
+  press("Escape");
+  assert.equal(document.querySelector("#puzzlePicker").hidden, true);
+  click("#pickerBtn");
+  nearby[1].onclick();
+  assert.equal(location.href, "https://example.test/?difficulty=hard#2");
+});
+
+test("Daily picker rejects future and invalid numbers and stays in Daily mode", () => {
+  const clock = { now: new Date(2026, 11, 16, 12).getTime() };
+  const { click, document, location } = startGame("#daily-3", new Map(), { clock });
+  click("#pickerBtn");
+  assert.equal(document.querySelector("#pickerNext").disabled, true);
+  assert.deepEqual(document.querySelector("#nearbyPuzzles").children.map(b => b.textContent), ["1", "2", "3"]);
+  const jump = (value) => {
+    document.querySelector("#jumpNumber").value = value;
+    document.querySelector("#puzzleJump").onsubmit({ preventDefault() {} });
+  };
+  for (const value of ["0", "4", "1.2", ""]) {
+    jump(value);
+    assert.match(document.querySelector("#jumpError").textContent, /1 to 3/);
+    assert.equal(location.hash, "#daily-3");
+  }
+  jump("2");
+  assert.equal(location.hash, "#daily-2");
 });
 
 test("daily puzzles have their own links, label, arrows and share text", async () => {
