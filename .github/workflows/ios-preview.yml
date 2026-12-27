@@ -1,0 +1,50 @@
+name: iOS preview
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  simulator:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Build unsigned simulator app
+        working-directory: mobile
+        run: |
+          npm ci
+          npm run sync:ios
+          xcodebuild -project ios/App/App.xcodeproj -scheme App \
+            -configuration Debug -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath ios/DerivedData CODE_SIGNING_ALLOWED=NO build
+          ditto -c -k --keepParent ios/DerivedData/Build/Products/Debug-iphonesimulator/App.app Squaroku-simulator.zip
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Squaroku-simulator
+          path: mobile/Squaroku-simulator.zip
+          if-no-files-found: error
+
+      - name: Launch Squaroku on an iPhone simulator
+        timeout-minutes: 8
+        run: |
+          device=$(xcrun simctl list devices available --json | jq -er '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl install "$device" mobile/ios/DerivedData/Build/Products/Debug-iphonesimulator/App.app
+          xcrun simctl launch "$device" com.squaroku.app
+          sleep 8
+          xcrun simctl io "$device" screenshot launch.png
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: iOS-launch
+          path: launch.png
+          if-no-files-found: error

@@ -2,10 +2,12 @@
   "name": "squaroku-mobile",
   "private": true,
   "version": "1.0.0",
-  "description": "Android app wrapper for the Squaroku web game",
+  "description": "Android and iOS apps for the Squaroku web game",
   "scripts": {
     "copy-web": "node scripts/copy-web.mjs",
     "sync": "npm run copy-web && cap sync android",
+    "sync:ios": "npm run copy-web && cap sync ios",
+    "open:ios": "npm run sync:ios && cap open ios",
     "build:android": "npm run sync && cd android && ./gradlew assembleDebug"
   },
   "dependencies": {
@@ -13,6 +15,7 @@
     "@capacitor/app": "^9.0.2",
     "@capacitor/core": "^9.2.0",
     "@capacitor/haptics": "^9.0.0",
+    "@capacitor/ios": "^9.2.0",
     "@capacitor/share": "^9.0.2"
   },
   "devDependencies": {

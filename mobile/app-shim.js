@@ -1,4 +1,4 @@
-// App-only: connects the web game to Android links, vibration and sharing.
+// App-only: connects the web game to Android App Links, native haptics and sharing.
 (() => {
   document.documentElement.classList.add("app");
   const plugins = (window.Capacitor && window.Capacitor.Plugins) || {};
@@ -7,7 +7,7 @@
 
   // Capacitor retains the launch intent until the first listener. Reading getLaunchUrl
   // on every page load would send players back to the original link after navigation.
-  if (App) {
+  if (App && window.Capacitor.getPlatform?.() !== "ios") {
     App.addListener("appUrlOpen", ({ url }) => {
       let link;
       try {
@@ -38,7 +38,7 @@
   }
 
   // Links shared from the app should open the website, not the app's local address.
-  const toSite = (text) => String(text).replace(/https?:\/\/localhost(?::\d+)?/g, SITE);
+  const toSite = (text) => String(text).replace(/(?:https?|capacitor):\/\/localhost(?::\d+)?(?=[/?#\s]|$)/g, SITE);
 
   if (Share) {
     navigator.share = (data = {}) =>
