@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "109";
+  const GAME_VERSION = "110";
   const IS_APP = Boolean(window.Capacitor);
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
@@ -116,9 +116,6 @@
   let showClock = localStorage.getItem(CLOCK_KEY) === "1"; // off unless turned on
   // One tick everywhere: a white check centred in a green circle.
   const TICK_ICON = `<svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12"/><path d="M6.6 12.3l3.6 3.6 7.2-7.4"/></svg>`;
-  // Each puzzle deals the colours to its pieces in its own shuffled order.
-  let colourOrder = PUZZLE.palettes.normal.map((_, i) => i);
-  const pal = (i) => PUZZLE.palettes[colorblind ? "colorblind" : "normal"][colourOrder[i]];
 
   const $ = (s) => document.querySelector(s);
   const requestedDifficulty = QUERY.get("difficulty");
@@ -417,7 +414,8 @@
   const PUZZLE_NAME = isChallenge ? "Challenge" : IS_DAILY ? `Daily #${DAILY_NO}` : `#${PUZZLE_NO}`;
   const { defs: PIECE_DEFS, blocked: BLOCKED_CELLS, blockedKeys: BLOCKED_KEYS, answer: ANSWER } = puzzleAt(PUZZLE_NO);
   const PLAYABLE_CELLS = N * N - BLOCKED_CELLS.length;
-  colourOrder = shuffle(colourOrder.slice(), mulberry32(puzzleSeed(PUZZLE_NO, 0, 71)));
+  const palette = shuffle(PUZZLE.palette.slice(), mulberry32(puzzleSeed(PUZZLE_NO, 0, 71)))
+    .map(({ bg, sym }) => ({ bg, sym, fg: contrastColour(bg) }));
   const canonical = new URL(location.href);
   canonical.searchParams.delete("p");
   canonical.searchParams.delete("v");
@@ -619,8 +617,8 @@
     `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">${shape}</svg>`)}")`]));
   const symbolMask = (sym) => SYMBOLS[sym] || "none";
 
-  // Ring colour for a matched dot: black on light pieces, white on dark ones.
-  function clueOutline(bg) {
+  // Symbols and match rings use black on light pieces, white on dark ones.
+  function contrastColour(bg) {
     const rgb = bg.slice(1).match(/../g).map((hex) => {
       const channel = parseInt(hex, 16) / 255;
       return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
@@ -630,27 +628,24 @@
   }
 
   function paintClue(cl) {
-    const { bg, fg, sym } = pal(cl.k);
+    const { bg, fg, sym } = palette[cl.k];
     cl.el.style.background = bg;
-    cl.el.style.color = fg || "#fff";
-    const correct = cl.el.classList.contains("ok");
-    if (correct) cl.el.style.setProperty("--clue-outline", clueOutline(bg));
+    cl.el.style.color = fg;
+    cl.el.style.setProperty("--clue-outline", fg);
     cl.el.style.setProperty("--sym", symbolMask(sym));
     cl.el.textContent = cl.el.classList.contains("bad") ? "✕" : "";
   }
 
   function paintPiece(p) {
-    const { bg, fg, sym } = pal(p.i);
+    const { bg, fg, sym } = palette[p.i];
     p.cellEls.forEach((pc) => {
       pc.style.background = bg;
-      pc.style.color = fg || "";
+      pc.style.color = fg;
       pc.style.setProperty("--sym", symbolMask(sym));
     });
   }
 
-  function applyPalette() {
-    pieces.forEach(paintPiece);
-    CLUES.forEach(paintClue);
+  function updateSymbols() {
     document.body.classList.toggle("cb", colorblind);
     $("#cbBtn").setAttribute("aria-pressed", colorblind);
   }
@@ -874,7 +869,6 @@
       dots.forEach(cl => {
         cl.el.classList.remove("matching");
         cl.el.classList.add("example-match");
-        cl.el.style.setProperty("--clue-outline", clueOutline(pal(piece.i).bg));
       });
       example.timer = setTimeout(() => {
         copy.el.classList.add("fading");
@@ -2052,14 +2046,14 @@
     jFlat: [[0, 0], [0, 1], [0, 2], [1, 2]],
   };
   const guidePiece = (cls, shape, k) => {
-    const { bg, fg, sym } = pal(k);
-    return `<div class="gp ${cls}" style='--pc:${bg};--pf:${fg || "#fff"};--sym:${symbolMask(sym)}'>${GUIDE_SHAPES[shape]
+    const { bg, fg, sym } = palette[k];
+    return `<div class="gp ${cls}" style='--pc:${bg};--pf:${fg};--sym:${symbolMask(sym)}'>${GUIDE_SHAPES[shape]
       .map(([r, c]) => `<b style="left:${c * 32 + 2}px;top:${r * 32 + 2}px"></b>`).join("")}</div>`;
   };
   const guideDot = (cls, k, r, c) => {
-    const { bg, fg, sym } = pal(k);
+    const { bg, fg, sym } = palette[k];
     return `<div class="gd ${cls}" style='left:${65 + c * 32}px;top:${27 + r * 32}px;`
-      + `--dc:${bg};--df:${fg || "#fff"};--do:${clueOutline(bg)};--sym:${symbolMask(sym)}'><span class="gd-sym"></span>`
+      + `--dc:${bg};--df:${fg};--do:${fg};--sym:${symbolMask(sym)}'><span class="gd-sym"></span>`
       + `<span class="gd-x">✕</span></div>`;
   };
   const guideBoard = (cls = "", marks = {}) => `<div class="gb ${cls}">${Array.from({ length: 16 },
@@ -2459,12 +2453,11 @@
   }
 
   function confetti() {
-    const colors = PIECE_DEFS.map((_, i) => pal(i).bg);
     for (let i = 0; i < 90; i++) {
       const d = document.createElement("div");
       d.className = "confetti";
       d.style.left = Math.random() * 100 + "vw";
-      d.style.background = colors[i % colors.length];
+      d.style.background = palette[i % palette.length].bg;
       d.style.animationDuration = 1.4 + Math.random() * 1.6 + "s";
       d.style.animationDelay = Math.random() * 0.4 + "s";
       d.style.borderRadius = Math.random() < 0.5 ? "50%" : "2px";
@@ -2930,9 +2923,7 @@
       console.warn("Could not save colour-blind preference", error);
       toast("Colour-blind preference could not be saved");
     }
-    applyPalette();
-    refresh();
-    if (IS_HOME) renderHome();
+    updateSymbols();
     trackEvent("colorblind_toggled", { on: colorblind });
   };
   $("#clockBtn").setAttribute("aria-pressed", showClock);
@@ -3001,7 +2992,8 @@
   }
 
   setupAnalytics();
-  applyPalette();
+  pieces.forEach(paintPiece);
+  updateSymbols();
   reset();
   if (!IS_HOME && !isChallenge && QUERY.get("level-change") !== "replay") {
     if (isCompleted(MODE, VERSION, PUZZLE_NO)) showSolved();

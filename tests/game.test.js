@@ -1390,33 +1390,51 @@ test("each puzzle deals the colours to its pieces in its own order", () => {
   assert.equal(again, firstColours[0]);
 });
 
-test("correct clues use the piece colour and a contrasting outline in both palettes", () => {
-  const { game, window, click } = startGame("#1", new Map([["squaroku-colorblind", "0"]]));
-  const clue = game.CLUES[0];
-  for (const palette of [window.SQUAROKU_PUZZLE.palettes.normal, window.SQUAROKU_PUZZLE.palettes.colorblind]) {
-    const used = new Set();
-    for (let i = 0; i < palette.length; i++) {
-      clue.k = i;
-      game.occ[clue.r][clue.c] = i;
-      game.refresh();
-      assert.equal(clue.el.classList.contains("ok"), true);
-      assert.equal(clue.el.textContent, "");
-      const bg = clue.el.style.background;
-      assert.equal(game.pieces[i].cellEls[0].style.background, bg);
-      used.add(bg);
-      const channels = bg.slice(1).match(/../g).map((hex) => {
-        const c = parseInt(hex, 16) / 255;
-        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-      });
-      const luminance = channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
-      const outline = clue.el.style["--clue-outline"];
-      assert.ok(outline === "#000" || outline === "#fff");
-      const contrast = outline === "#000" ? (luminance + 0.05) / 0.05 : 1.05 / (luminance + 0.05);
-      assert.ok(contrast >= 4.5, `${bg} against ${outline}: ${contrast}`);
-    }
-    assert.equal([...used].sort().join(), palette.map((colour) => colour.bg).sort().join());
-    click("#cbBtn");
+test("colour-blind mode adds matching symbols without recolouring pieces or dots", () => {
+  const { game, document, click } = startGame("#1", new Map([["squaroku-colorblind", "0"]]));
+  const colours = () => [...game.pieces.map(p => p.cellEls[0].style.background),
+    ...game.CLUES.map(cl => cl.el.style.background)];
+  const normal = colours();
+  click("#cbBtn");
+  assert.equal(document.body.classList.contains("cb"), true);
+  assert.deepEqual(colours(), normal);
+  const symbols = game.pieces.map(p => p.cellEls[0].style["--sym"]);
+  assert.equal(new Set(symbols).size, game.pieces.length);
+  for (const cl of game.CLUES) {
+    assert.equal(cl.el.style["--sym"], symbols[cl.k]);
+    assert.equal(cl.el.style.background, game.pieces[cl.k].cellEls[0].style.background);
   }
+  click("#cbBtn");
+  assert.equal(document.body.classList.contains("cb"), false);
+  assert.deepEqual(colours(), normal);
+});
+
+test("symbols and matching dot outlines contrast with every piece colour", () => {
+  const { game } = startGame("#1");
+  const clue = game.CLUES[0];
+  const used = new Set();
+  for (const piece of game.pieces) {
+    clue.k = piece.i;
+    game.occ[clue.r][clue.c] = piece.i;
+    game.refresh();
+    assert.equal(clue.el.classList.contains("ok"), true);
+    assert.equal(clue.el.textContent, "");
+    const bg = clue.el.style.background;
+    assert.equal(piece.cellEls[0].style.background, bg);
+    used.add(bg);
+    const channels = bg.slice(1).match(/../g).map((hex) => {
+      const c = parseInt(hex, 16) / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    const luminance = channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
+    const outline = clue.el.style["--clue-outline"];
+    assert.equal(piece.cellEls[0].style.color, outline);
+    assert.equal(clue.el.style.color, outline);
+    assert.ok(outline === "#000" || outline === "#fff");
+    const contrast = outline === "#000" ? (luminance + 0.05) / 0.05 : 1.05 / (luminance + 0.05);
+    assert.ok(contrast >= 4.5, `${bg} against ${outline}: ${contrast}`);
+  }
+  assert.equal(used.size, game.pieces.length);
 });
 
 test("rotation reminder pauses the game after five different pieces", () => {
