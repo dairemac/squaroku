@@ -1,9 +1,29 @@
-// App-only: connects the web game to native Android vibration and sharing.
+// App-only: connects the web game to Android links, vibration and sharing.
 (() => {
   document.documentElement.classList.add("app");
   const plugins = (window.Capacitor && window.Capacitor.Plugins) || {};
-  const { Haptics, Share } = plugins;
+  const { App, Haptics, Share } = plugins;
   const SITE = "https://squaroku.com";
+
+  // Capacitor retains the launch intent until the first listener. Reading getLaunchUrl
+  // on every page load would send players back to the original link after navigation.
+  if (App) {
+    App.addListener("appUrlOpen", ({ url }) => {
+      let link;
+      try {
+        link = new URL(url);
+      } catch (error) {
+        console.warn("Could not read the app link", error);
+        return;
+      }
+      if ((link.origin !== SITE && link.origin !== "http://squaroku.com") ||
+          (link.pathname !== "/" && link.pathname !== "/index.html")) return;
+      const destination = `${location.origin}/${link.search}${link.hash}`;
+      if (destination !== location.href && window.squarokuGame?.canLeave() !== false) {
+        location.replace(destination);
+      }
+    });
+  }
 
   if (Haptics) {
     navigator.vibrate = (pattern) => {
