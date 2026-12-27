@@ -787,6 +787,82 @@ function solveGame(session) {
   assert.equal(session.game.state, "won");
 }
 
+test("Challenge me includes solved puzzles without revealing their number, answer or previous result", async () => {
+  const store = new Map([["squaroku-completed-puzzles-v1", JSON.stringify({ "classic:3:1": true })]]);
+  const math = Object.create(Math);
+  math.random = () => 0;
+  const home = startGame("", store, { globals: { Math: math } });
+  home.click("#homeChallengeBtn");
+  home.document.querySelector("#challengeLevel").value = "hard";
+  home.click("#challengeStart");
+  assert.equal(home.location.searchParams.get("challenge"), "1");
+  const race = startGame(home.location.search, store);
+  assert.equal(race.game.state, "running");
+  assert.equal(race.document.querySelector("#puzzleNumber").textContent, "Challenge");
+  assert.equal(race.document.querySelector("#puzzleStatus").hidden, true);
+  assert.equal(race.document.querySelector("#clock").hidden, false);
+  assert.equal(race.document.querySelector("#difficultySelect").disabled, true);
+  assert.equal(race.game.CLUES.length, 7);
+  assert.ok(race.game.pieces.every(p => !p.pos));
+  race.advanceTime(60000);
+  race.click("#hintBtn");
+  race.click("#startOverBtn");
+  race.advanceTime(5000);
+  solveGame(race);
+  race.runTimeout(900);
+  await race.click("#shareBtn");
+  assert.match(race.getShared(), /Squaroku challenge \(Hard\)\nMe: 1:05 · 1 hint/);
+  assert.doesNotMatch(race.getShared(), /#1/);
+  assert.equal(store.has("squaroku-attempts-v1"), false);
+  assert.equal(store.has("squaroku-show-clock"), false);
+
+  const link = new URL(race.getShared().split("\n").at(-1));
+  const friend = startGame(link.search, store);
+  assert.equal(friend.document.querySelector("#play").hidden, true);
+  assert.match(friend.document.querySelector("#home").innerHTML, /1:05/);
+  friend.advanceTime(90000);
+  friend.click("#challengeStart");
+  assert.equal(friend.document.querySelector("#play").hidden, false);
+  assert.equal(JSON.stringify(friend.game.ANSWER), JSON.stringify(race.game.ANSWER));
+  friend.advanceTime(42000);
+  solveGame(friend);
+  friend.runTimeout(900);
+  assert.match(friend.document.querySelector("#modal").innerHTML, /You won![\s\S]*Share back/);
+  await friend.click("#shareBtn");
+  assert.match(friend.getShared(), /Me: 0:42 · no hints\nYou: 1:05 · 1 hint\nI won! Rematch/);
+  const rematch = new URL(friend.getShared().split("\n").at(-1));
+  assert.equal(rematch.searchParams.get("challenge"), link.searchParams.get("challenge"));
+  assert.equal(rematch.searchParams.get("time"), "42");
+  race.click("#viewBoardBtn");
+  race.click("#playAgainBtn");
+  assert.equal(race.game.state, "running");
+  assert.equal(race.document.querySelector("#puzzleStatus").hidden, true);
+  assert.equal(race.document.querySelector("#clock").textContent, "0:00");
+  friend.click("#resultHomeBtn");
+  assert.equal(friend.location.href, "https://example.test/");
+});
+
+test("challenge play ignores and preserves an in-progress ordinary puzzle", () => {
+  const store = new Map();
+  startGame("#1", store).click("#hintBtn");
+  const draft = store.get("squaroku-unfinished-v1");
+  const race = startGame("?difficulty=easy&challenge=1&time=9", store);
+  race.click("#challengeStart");
+  assert.equal(race.game.CLUES.length, 14);
+  race.advanceTime(9000);
+  solveGame(race);
+  race.runTimeout(900);
+  assert.match(race.document.querySelector("#modal").innerHTML, /It's a tie!/);
+  assert.equal(store.get("squaroku-unfinished-v1"), draft);
+  assert.equal(startGame("#1", store).game.CLUES.length, 15);
+});
+
+test("invalid challenge links cannot open ordinary puzzles or supply invalid times", () => {
+  for (const query of ["challenge=a", "difficulty=easy&challenge=1&time=-5", "difficulty=easy&challenge=1#daily-1"]) {
+    assert.match(startGame(`?${query}`).document.body.textContent, /invalid/);
+  }
+});
+
 test("first-run preview isolates progress, persists across puzzles, and restarts fresh", async () => {
   const store = new Map([
     ["squaroku-completed-puzzles-v1", JSON.stringify({ "classic:3:1": true, "classic:3:2": true })],
