@@ -824,8 +824,8 @@ test("Beginner results offer a choice to stay or to move to Easy on the next uns
     solveGame(session);
     session.runTimeout(900);
     const results = session.document.querySelector("#modal").innerHTML;
-    assert.match(results, /id="nextBtn">\s*<span>Next puzzle<svg[^>]*tile-arrow.*Stay on Beginner/);
-    assert.match(results, /id="tryEasyBtn">\s*<span>Harder puzzle<svg[^>]*tile-arrow.*Move up to Easy/);
+    assert.match(results, /id="nextBtn">\s*<span>Next Squaroku<svg[^>]*tile-arrow.*Stay on Beginner/);
+    assert.match(results, /id="tryEasyBtn">\s*<span>Harder Squaroku<svg[^>]*tile-arrow.*Move up to Easy/);
     session.click(button);
     assert.equal(session.location.href, `https://example.test/?difficulty=${level}#${next}`);
     assert.equal(store.get("squaroku-difficulty-v1"), level);
