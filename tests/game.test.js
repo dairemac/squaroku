@@ -103,7 +103,9 @@ function startGame(search, store = new Map(), { blackSquares = false, firstVisit
     setTimeout: (fn, delay) => { timeouts.push({ fn, delay }); return timeouts.length; },
     clearTimeout() {}, console, ...globals,
   });
-  for (const file of ["puzzle.js", "game.js"]) {
+  const scripts = ["puzzle.js", "game.js"];
+  if (app) scripts.unshift("mobile/app-shim.js");
+  for (const file of scripts) {
     if (file === "game.js") window.SQUAROKU_PUZZLE.blackSquares = blackSquares;
     vm.runInContext(fs.readFileSync(path.join(__dirname, "..", file), "utf8"), context, { filename: file });
   }
@@ -786,6 +788,40 @@ function solveGame(session) {
   });
   assert.equal(session.game.state, "won");
 }
+
+test("Android opens a launch challenge locally and checks before leaving it for another link", () => {
+  let open;
+  const App = {
+    addListener(name, handler) {
+      assert.equal(name, "appUrlOpen");
+      open = url => handler({ url });
+      open("https://squaroku.com/?difficulty=hard&challenge=1&time=65");
+    },
+  };
+  const race = startGame("", new Map(), { app: true, windowProps: { Capacitor: { Plugins: { App } } } });
+  assert.equal(race.location.href, "https://example.test/?difficulty=hard&challenge=1&time=65");
+  assert.match(race.document.querySelector("#home").innerHTML, /1:05/);
+  race.click("#challengeStart");
+  race.window.confirm = () => false;
+  open("https://squaroku.com/?difficulty=easy&shared=puzzle#daily-1");
+  assert.equal(race.location.searchParams.get("challenge"), "1");
+  race.window.confirm = () => true;
+  open("https://squaroku.com/?difficulty=easy&shared=puzzle#daily-1");
+  assert.equal(race.location.href, "https://example.test/?difficulty=easy&shared=puzzle#daily-1");
+});
+
+test("Android routes only Squaroku game links, not browser sign-in or other sites", () => {
+  let open;
+  const App = { addListener: (_, handler) => { open = url => handler({ url }); } };
+  const session = startGame("", new Map(), { app: true, windowProps: { Capacitor: { Plugins: { App } } } });
+  open("http://squaroku.com/index.html?difficulty=medium#23");
+  for (const url of ["https://squaroku.com/app-signin.html", "squaroku://signin", "https://squaroku.com.example.org/#42"]) {
+    open(url);
+    assert.equal(session.location.href, "https://example.test/?difficulty=medium#23");
+  }
+  open("https://squaroku.com");
+  assert.equal(session.location.href, "https://example.test/");
+});
 
 test("both challenge players race from their first drop, without hints or prior results", async () => {
   const store = new Map([["squaroku-completed-puzzles-v1", JSON.stringify({ "classic:3:1": true })]]);

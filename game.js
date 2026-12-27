@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "107";
+  const GAME_VERSION = "108";
   const IS_APP = Boolean(window.Capacitor);
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
@@ -2949,8 +2949,8 @@
   document.body.classList.toggle("beginner", beginnerPlay);
   helpIconBtn.classList.toggle("attention", !guideSeen && (beginnerPlay || Object.keys(completed).length === 0));
 
-  // What the optional sign-in (cloud.js) needs from the game.
-  window.squarokuGame = { openModal, closeModal, toast, track: trackEvent, closeMenu: () => setMenuOpen(false), setPlayerName, setAccount, preview: PREVIEW };
+  // Shared with cloud.js and the Android app link handler.
+  window.squarokuGame = { canLeave, openModal, closeModal, toast, track: trackEvent, closeMenu: () => setMenuOpen(false), setPlayerName, setAccount, preview: PREVIEW };
 
   // Test hook (used by automated tests; harmless in production).
   window.__squaroku = { get state() { return state; }, pieces, get occ() { return occ; }, get layout() { return L; }, ANSWER, CLUES, TARGET, refresh, boardCells };

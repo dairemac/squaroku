@@ -59,6 +59,8 @@ Firebase setup: the web config is in `firebase-config.js`; Authentication has Go
 
 Puzzle links include the level and a puzzle-number fragment, for example `https://squaroku.com/?difficulty=easy#10`. Old links without a difficulty open at the player's selected level (Easy by default); old `?p=`, `?v=` and `?mode=` links are converted to the current normal puzzle. Black Squares remains hidden.
 
+**Android App Links:** Tapping a `squaroku.com` game link opens the installed Android app at Home, the shared puzzle or the challenge. Without the app, the link opens on the web. Browser sign-in stays on `app-signin.html`. Android checks the app's signing certificate against `https://squaroku.com/.well-known/assetlinks.json`. Use a fixed `ANDROID_DEBUG_KEYSTORE` for previews when available. If the signing key changes, run `node mobile/scripts/register-app-links.mjs Squaroku.apk` with Android's `apksigner` on `PATH` and publish the updated association file. Keep previous fingerprints for installed builds.
+
 Player-facing text calls each puzzle a “Squaroku” and finished ones “solved”. Browse numbered puzzles with the arrows or use Next Squaroku in the menu to find the next unsolved puzzle. Use Share Squaroku at any time. Shared results include the level, added dots (Beginner: hints), time if the clock was shown, an eligible daily streak and the puzzle link. With no hints the invitation is “Can you solve it too?” rather than “Can you beat that?”.
 
 Run locally: `python3 -m http.server` then open http://localhost:8000
