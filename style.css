@@ -796,7 +796,14 @@ body:not(.cb) :is(.pc, .clue, .gp b, .gd-sym)::before, .clue:is(.ok, .bad, .exam
   font-size: clamp(13px, 4vw, 17px);
 }
 #shareBtn, #nextBtn { grid-column: 1 / -1; }
-.result-actions:has(#tryEasyBtn) #nextBtn { grid-column: auto; }
+.result-actions .next-choice {
+  flex-direction: column;
+  gap: 2px;
+  letter-spacing: normal;
+}
+.next-choice > span { display: flex; align-items: center; gap: 4px; }
+.next-choice small { font-size: clamp(12px, 3.4vw, 14px); font-weight: 500; }
+#nextBtn.next-choice { grid-column: auto; }
 #tryEasyBtn { background: #205da8; }
 #shareBtn { background: #387431; }
 .result-actions .btn.ghost { font-size: clamp(12px, 3.7vw, 17px); }
