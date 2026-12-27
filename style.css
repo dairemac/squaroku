@@ -652,9 +652,10 @@ body:not(.cb) :is(.pc, .clue, .gp b, .gd-sym)::before, .clue:is(.ok, .bad, .exam
 @media (prefers-reduced-motion: reduce) {
   .piece.hint-placed .pc { animation: none; }
 }
-.piece.show-me-piece .pc { outline: 3px solid #111; outline-offset: -3px; }
+.piece.show-me-piece .pc { outline: 3px solid currentColor; outline-offset: -3px; }
 
-.example-slot { background: #e7f4e5; outline: 2px solid #387431; }
+.guided-slot { background: #e7f4e5; outline: 2px solid #387431; }
+.piece.guided-piece:not(.show-me-piece) .pc { outline: 2px solid currentColor; outline-offset: -3px; }
 .example-source { opacity: 0.15; }
 .piece.example-piece { pointer-events: none; }
 .example-piece, .example-piece .pc { transition-duration: 0.3s; }

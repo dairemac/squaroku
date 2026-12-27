@@ -12,7 +12,7 @@
 - Board: 6×6 square. Pieces: nine tetrominoes (I, two O, two T, S, Z, L, J). Pieces can be turned but not flipped.
 - Coloured dots are clues: each must be covered by the piece of its colour. Only one arrangement satisfies every dot.
 - Levels set the number of starting dots: Beginner 18, Easy 14, Medium 10, Hard 7, Expert 5.
-- New players start Daily and Anytime on Beginner with guidance. Tap a piece in the tray to turn it, then drag it onto matching dots. Choose Try Easy after solving to move up.
+- Beginner highlights one piece and its matching dots at a time. Tap to turn it before placing it. Hint shows where that same piece fits. Choose Try Easy after solving to move up.
 - Hint adds a dot (in Beginner it shows where a piece goes). Fewer dots used = better result, up to "Dotless Expert".
 - Today's Squaroku: the same puzzle for everyone each day, with streaks and shareable results.
 - Anytime Squaroku: choose Play anytime for numbered puzzles (Squaroku #1, #2, …), separate from the daily streak. Link format: https://squaroku.com/#7
