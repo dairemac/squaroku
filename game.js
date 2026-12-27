@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "114";
+  const GAME_VERSION = "115";
   const IS_APP = Boolean(window.Capacitor);
   const IS_IOS_APP = window.Capacitor?.getPlatform?.() === "ios";
   // After an update, a cached older page can load newer game code; load the matching page once.
@@ -2215,9 +2215,9 @@
        <div id="statisticsContent" class="result-body">${resultHTML()}</div>
        <div class="result-actions"><button class="btn" id="shareBtn">SHARE 📤</button>
        ${guided ? `<button class="btn alt next-choice" id="nextBtn">
-         <span>Next puzzle${TILE_ARROW}</span><small>Stay on Beginner</small></button>
+         <span>Next Squaroku${TILE_ARROW}</span><small>Stay on Beginner</small></button>
        <button class="btn next-choice" id="tryEasyBtn">
-         <span>Harder puzzle${TILE_ARROW}</span><small>Move up to Easy</small></button>` :
+         <span>Harder Squaroku${TILE_ARROW}</span><small>Move up to Easy</small></button>` :
        `<button class="btn alt" id="nextBtn">NEXT SQUAROKU${TILE_ARROW}</button>`}
        <button class="btn ghost" id="againBtn"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v5h5"/><path d="M4.6 10A8 8 0 1 1 6 16.5"/></svg>PLAY AGAIN</button>
        <button class="btn ghost" id="resultHomeBtn">HOME</button></div>`,
