@@ -7,7 +7,9 @@
       "namespace": "android_app",
       "package_name": "com.squaroku.app",
       "sha256_cert_fingerprints": [
-        "CB:78:66:33:A8:EB:43:95:DD:8F:CD:C0:80:13:C7:B7:23:82:92:AF:44:18:55:4C:5A:8A:41:ED:21:5B:0F:A2"
+        "CB:78:66:33:A8:EB:43:95:DD:8F:CD:C0:80:13:C7:B7:23:82:92:AF:44:18:55:4C:5A:8A:41:ED:21:5B:0F:A2",
+        "A6:48:4D:3E:47:5D:FF:79:28:B4:F7:53:3C:3E:C2:BF:95:0E:1D:27:81:A4:95:B2:D9:BC:1D:A4:D5:73:30:36",
+        "54:F0:F8:0E:A5:C0:55:D4:D4:E9:2A:03:CE:2B:97:46:79:95:66:A1:09:07:1E:77:C9:02:26:5A:67:BE:B0:A1"
       ]
     }
   }
