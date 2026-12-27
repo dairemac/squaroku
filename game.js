@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "103";
+  const GAME_VERSION = "104";
   const IS_APP = Boolean(window.Capacitor);
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
@@ -777,7 +777,7 @@
     saveDraft();
   }
 
-  // Only the arrangement is undoable. Hints, elapsed time and attempt history stay put.
+  // Drafts store complete arrangements. Only position changes enter the undo history.
   const turns = PIECE_DEFS.map((def) => orientations(def.cells));
   function arrangement() {
     return pieces.map((p) => {
@@ -814,9 +814,12 @@
   }
 
   function finishMove(before, placed = false) {
-    if (JSON.stringify(before) !== JSON.stringify(arrangement())) {
-      undoStack.push(before);
-      if (undoStack.length > 50) undoStack.shift();
+    if (before) {
+      const moved = pieces.map((p, i) => p.pos?.r !== before[i][1] || p.pos?.c !== before[i][2]);
+      if (moved.some(Boolean)) {
+        undoStack.push({ before, moved });
+        if (undoStack.length > 50) undoStack.shift();
+      }
     }
     if (placed && !placedOnce) {
       placedOnce = true;
@@ -832,10 +835,24 @@
     flushPendingTap();
     if (state !== "running" || !undoStack.length) return;
     clearShowMe();
-    restoreArrangement(undoStack.pop());
+    const { before, moved } = undoStack.pop();
+    const current = pieces.map(({ cells, pos }) => ({ cells, pos }));
+    restoreArrangement(before);
+    // Keep later rotations (including their edge adjustments) wherever they still fit.
+    pieces.forEach((p, i) => {
+      const { cells, pos } = current[i];
+      const target = moved[i] ? p.pos : pos;
+      setOcc(p, -1);
+      if (!target || fits(cells, target.r, target.c)) {
+        p.cells = cells;
+        p.pos = target;
+      }
+      setOcc(p, p.i);
+    });
     refresh();
     layout();
-    saveDraft();
+    checkWin();
+    if (state === "running") saveDraft();
   }
 
   // Local only: the account syncs results, not partially played boards.
@@ -1089,13 +1106,12 @@
 
   function rotate(p, dir) {
     if (state !== "running") return;
-    const before = arrangement();
     const next = rotateCells(p.cells, dir);
     if (!p.pos) {
       p.cells = next;
       rotations++;
       render(p);
-      finishMove(before);
+      finishMove();
       return;
     }
     const a = dims(p.cells), b = dims(next);
@@ -1110,7 +1126,7 @@
         setOcc(p, p.i);
         rotations++;
         render(p);
-        finishMove(before);
+        finishMove();
         return;
       }
     }
@@ -2539,6 +2555,7 @@
   const gameMenu = $("#gameMenu");
   $("#puzzleNumber").textContent = IS_DAILY ? PUZZLE_NAME : `Squaroku #${PUZZLE_NO}`;
   $("#puzzleNumber").dataset.short = PUZZLE_NAME;
+  $("#puzzleNumber").classList.toggle("long", PUZZLE_NAME.length > 8);
   for (const [difficulty, options] of Object.entries(DIFFICULTIES)) {
     const option = document.createElement("option");
     option.value = difficulty;
@@ -2556,26 +2573,80 @@
   difficultyWrap.onclick = () => {
     if (state !== "ready") toast(state === "running" ? "Tap Start over to change the level" : "Tap Play again to change the level");
   };
+  const pickerBtn = $("#pickerBtn");
+  const picker = $("#puzzlePicker");
   function updatePuzzleStatus() {
     $("#puzzleStatus").hidden = state !== "won" && !isCompleted(MODE, VERSION, PUZZLE_NO);
     $("#puzzleStatus").textContent = "Solved";
     $(".puzzle-label").title = $("#puzzleNumber").textContent
       + ($("#puzzleStatus").hidden ? "" : ` · ${$("#puzzleStatus").textContent}`);
+    pickerBtn.setAttribute("aria-label", `Choose puzzle: ${$(".puzzle-label").title}`);
   }
   updatePuzzleStatus();
   // On a daily puzzle the arrows move between daily puzzles, up to today's.
   const firstNo = IS_DAILY ? DAILY_OFFSET + 1 : 1;
   const lastNo = IS_DAILY ? DAILY_OFFSET + todayDailyNo() : MAX_PUZZLE_NO;
-  $("#prevPuzzleBtn").disabled = PUZZLE_NO <= firstNo;
-  $("#nextPuzzleBtn").disabled = PUZZLE_NO >= lastNo;
+  function goToPuzzle(number) {
+    if (number === PUZZLE_NO) closePicker();
+    else if (number >= firstNo && number <= lastNo) changeGame(MODE, number);
+  }
+  for (const button of [$("#prevPuzzleBtn"), $("#pickerPrev")]) {
+    button.disabled = PUZZLE_NO <= firstNo;
+    button.onclick = () => goToPuzzle(PUZZLE_NO - 1);
+  }
+  for (const button of [$("#nextPuzzleBtn"), $("#pickerNext")]) {
+    button.disabled = PUZZLE_NO >= lastNo;
+    button.onclick = () => goToPuzzle(PUZZLE_NO + 1);
+  }
   if (IS_DAILY) {
     $("#prevPuzzleBtn").setAttribute("aria-label", "Previous daily Squaroku");
     $("#nextPuzzleBtn").setAttribute("aria-label", "Next daily Squaroku");
+    $("#pickerTitle").textContent = "Choose a Daily";
   }
-  $("#prevPuzzleBtn").onclick = () => { if (PUZZLE_NO > firstNo) changeGame(MODE, PUZZLE_NO - 1); };
-  $("#nextPuzzleBtn").onclick = () => {
-    if (PUZZLE_NO < lastNo) changeGame(MODE, PUZZLE_NO + 1);
+  const jumpNumber = $("#jumpNumber");
+  const offset = IS_DAILY ? DAILY_OFFSET : 0;
+  function closePicker(restoreFocus = true) {
+    picker.hidden = true;
+    pickerBtn.setAttribute("aria-expanded", "false");
+    if (restoreFocus) pickerBtn.focus();
+  }
+  picker.hidden = true;
+  pickerBtn.onclick = () => {
+    if (!picker.hidden) return closePicker();
+    const nearby = $("#nearbyPuzzles");
+    nearby.textContent = "";
+    const start = Math.max(firstNo, Math.min(PUZZLE_NO - 2, lastNo - 4));
+    for (let number = start; number <= Math.min(start + 4, lastNo); number++) {
+      const button = document.createElement("button");
+      const solved = isCompleted(MODE, VERSION, number);
+      button.textContent = `${number - offset}${solved ? " ✓" : ""}`;
+      button.setAttribute("aria-label", `${IS_DAILY ? "Daily" : "Puzzle"} #${number - offset}${solved ? ", solved" : ""}`);
+      if (number === PUZZLE_NO) button.setAttribute("aria-current", "true");
+      button.onclick = () => goToPuzzle(number);
+      nearby.appendChild(button);
+    }
+    jumpNumber.value = "";
+    $("#jumpError").textContent = "";
+    picker.hidden = false;
+    pickerBtn.setAttribute("aria-expanded", "true");
+    $("#pickerClose").focus();
   };
+  $("#pickerClose").onclick = () => closePicker();
+  $("#puzzleJump").onsubmit = (event) => {
+    event.preventDefault();
+    const value = jumpNumber.value.trim();
+    if (!/^[1-9]\d*$/.test(value) || Number(value) > lastNo - offset) {
+      $("#jumpError").textContent = `Enter a number from 1 to ${lastNo - offset}.`;
+      jumpNumber.focus();
+      return;
+    }
+    goToPuzzle(Number(value) + offset);
+  };
+  function dismissPicker(e) {
+    if (!picker.hidden && !e.target.closest("#puzzleNav")) closePicker(false);
+  }
+  document.addEventListener("pointerdown", dismissPicker);
+  document.addEventListener("focusin", dismissPicker);
   function setMenuOpen(open) {
     gameMenu.hidden = !open;
     menuBtn.setAttribute("aria-expanded", String(open));
@@ -2585,6 +2656,10 @@
     if (!e.target.closest(".menu-wrap")) setMenuOpen(false);
   });
   document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !picker.hidden) {
+      closePicker();
+      return;
+    }
     if (guideOpen && (e.key === "ArrowRight" || e.key === "ArrowLeft")) {
       e.preventDefault();
       setGuideStep(guideStep + (e.key === "ArrowRight" ? 1 : -1), true);

@@ -47,7 +47,7 @@
   }
   </script>
   <link rel="preload" href="fonts/figtree.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="stylesheet" href="style.css?v=97" />
+  <link rel="stylesheet" href="style.css?v=98" />
 </head>
 <body>
   <noscript>
@@ -85,6 +85,23 @@
         <button id="prevPuzzleBtn" aria-label="Previous Squaroku">‹</button>
         <div class="puzzle-label"><span id="puzzleNumber"></span> <span id="puzzleStatus" hidden>Solved</span><span id="clock" role="timer" aria-label="Time" hidden></span></div>
         <button id="nextPuzzleBtn" aria-label="Next Squaroku">›</button>
+        <button id="pickerBtn" aria-expanded="false" aria-controls="puzzlePicker"></button>
+        <section id="puzzlePicker" hidden aria-labelledby="pickerTitle">
+          <div class="picker-row">
+            <h2 id="pickerTitle">Choose a puzzle</h2>
+            <button id="pickerClose" aria-label="Close puzzle picker">×</button>
+          </div>
+          <div class="picker-row">
+            <button id="pickerPrev">‹ Previous</button>
+            <button id="pickerNext">Next ›</button>
+          </div>
+          <div id="nearbyPuzzles"></div>
+          <form id="puzzleJump" class="picker-row">
+            <input id="jumpNumber" inputmode="numeric" aria-label="Puzzle number" placeholder="Puzzle number" aria-describedby="jumpError" />
+            <button type="submit">Go</button>
+          </form>
+          <div id="jumpError" role="alert"></div>
+        </section>
       </nav>
       <div id="difficultyWrap">
         <span class="difficulty-display" aria-hidden="true"><span id="difficultyLabel"></span><span>▾</span></span>
@@ -97,7 +114,7 @@
       </div>
       <div id="finishedBar" hidden>
         <button class="hint-btn" id="playAgainBtn"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v5h5"/><path d="M4.6 10A8 8 0 1 1 6 16.5"/></svg>Play again</button>
-        <button class="hint-btn" id="finishedNextBtn">Next Squaroku<svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+        <button class="hint-btn" id="finishedNextBtn" aria-label="Next Squaroku"><span>Next<span class="next-name"> Squaroku</span></span><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
       </div>
       <span class="visually-hidden" id="dotAnnouncement" aria-live="polite"></span>
       <span id="playStatus" role="status"></span>
@@ -121,7 +138,7 @@
   <script src="puzzle.js?v=17"></script>
   <!-- Email sign-in links arrive as page parameters that game.js tidies away; cloud.js needs the original. -->
   <script>window.SQUAROKU_START_URL = location.href;</script>
-  <script src="game.js?v=103"></script>
+  <script src="game.js?v=104"></script>
   <script type="module" src="cloud.js?v=7"></script>
 </body>
 </html>
