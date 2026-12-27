@@ -35,7 +35,8 @@ if (new URL(startUrl).searchParams.has("oobCode")) {
   history.replaceState(history.state, "", clean);
 }
 
-if (game && !game.preview) {
+// Only Android has the browser sign-in callback. Other native clients play locally.
+if (game && !game.preview && (!IS_APP || window.Capacitor.getPlatform?.() === "android")) {
   start().catch((error) => console.warn("Sign-in is unavailable", error));
 }
 

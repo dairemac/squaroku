@@ -5,6 +5,10 @@
   "android": {
     "backgroundColor": "#ffffff"
   },
+  "ios": {
+    "backgroundColor": "#ffffff",
+    "contentInset": "never"
+  },
   "plugins": {
     "SystemBars": {
       "insetsHandling": "native",

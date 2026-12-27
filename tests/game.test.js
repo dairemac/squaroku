@@ -7,7 +7,7 @@ const vm = require("node:vm");
 const PAGE_GAME_VERSION = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8")
   .match(/<script src="game\.js\?v=(\d+)"><\/script>/)[1];
 // Black Squares is hidden in production but its code is kept, so tests enable it unless told otherwise.
-function startGame(search, store = new Map(), { blackSquares = false, firstVisit = false, clock = null, previewStore = new Map(), pageVersion = PAGE_GAME_VERSION, globals = {}, app = false, windowProps = {} } = {}) {
+function startGame(search, store = new Map(), { blackSquares = false, firstVisit = false, clock = null, previewStore = new Map(), pageVersion = PAGE_GAME_VERSION, globals = {}, app = false, windowProps = {}, baseUrl = "https://example.test/" } = {}) {
   class Element {
     constructor() {
       this.style = { setProperty(name, value) { this[name] = String(value); } };
@@ -57,7 +57,7 @@ function startGame(search, store = new Map(), { blackSquares = false, firstVisit
       return elements.get(selector);
     },
     createElement() { return new Element(); },
-    currentScript: { src: `https://example.test/game.js?v=${pageVersion}` },
+    currentScript: { src: new URL(`game.js?v=${pageVersion}`, baseUrl).href },
     documentElement: new Element(),
     head: new Element(),
     cookie: "",
@@ -70,7 +70,7 @@ function startGame(search, store = new Map(), { blackSquares = false, firstVisit
   window.dispatchEvent = (event) => window.dispatch(event.type, event);
   if (app) window.Capacitor = {};
   Object.assign(window, windowProps);
-  const location = new URL(`https://example.test/${search}`);
+  const location = new URL(`${baseUrl}${search}`);
   location.replace = (url) => { location.href = String(url); };
   const history = {
     replaceState(_state, _title, url) {
@@ -924,6 +924,45 @@ test("Android routes only Squaroku game links, not browser sign-in or other site
   }
   open("https://squaroku.com");
   assert.equal(session.location.href, "https://example.test/");
+});
+
+test("iOS navigates locally but sends public puzzle and result links to the native share sheet", async () => {
+  const messages = [], events = [];
+  const Plugins = {
+    App: { addListener: () => assert.fail("iOS has no Android link handler") },
+    Share: { share: async ({ text }) => messages.push(text) },
+  };
+  const ios = { app: true, baseUrl: "capacitor://localhost/", windowProps: {
+    Capacitor: { getPlatform: () => "ios", Plugins },
+    gtag: (type, name, data) => { if (type === "event") events.push(data); },
+  } };
+  const store = new Map();
+  const home = startGame("", store, ios);
+  assert.equal(home.document.querySelector("#installBtn").hidden, true);
+  home.click("#homeNextBtn");
+  assert.equal(home.location.href, "capacitor://localhost/?difficulty=beginner#1");
+  assert.equal(events.at(-1).platform, "ios-app");
+
+  const board = startGame("?difficulty=easy&private=1#1", store, ios);
+  await board.click("#sharePuzzleBtn");
+  assert.ok(messages[0].endsWith("https://squaroku.com/?difficulty=easy&shared=puzzle#1"));
+  solveGame(board);
+  board.runTimeout(900);
+  await board.click("#shareBtn");
+  assert.ok(messages[1].endsWith("https://squaroku.com/?difficulty=easy&shared=result#1"));
+  board.click("#resultHomeBtn");
+  assert.equal(board.location.protocol, "capacitor:");
+  assert.equal(board.location.hash, "");
+});
+
+test("iOS can copy a challenge invitation without sharing the local scheme or private parameters", async () => {
+  const race = startGame("?difficulty=easy&challenge=1&private=1", new Map(), {
+    app: true, baseUrl: "capacitor://localhost", windowProps: { Capacitor: { getPlatform: () => "ios" } },
+  });
+  solveGame(race);
+  race.runTimeout(900);
+  await race.click("#shareBtn");
+  assert.match(race.getShared(), /\nhttps:\/\/squaroku\.com\/\?difficulty=easy&challenge=1&time=\d+$/);
 });
 
 test("both challenge players race from their first drop, without hints or prior results", async () => {

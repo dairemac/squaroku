@@ -484,7 +484,7 @@ body:not(.cb) :is(.pc, .clue, .gp b, .gd-sym)::before, .clue:is(.ok, .bad, .exam
 #tools .tool-btn:active:not(:disabled) { transform: translateY(2px); }
 .tool-btn:disabled { opacity: 0.4; cursor: default; }
 .tool-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-/* The Android app has more room than a browser, so its buttons are kept a little smaller. */
+/* The apps have more room than a browser, so their buttons are kept a little smaller. */
 .app .tool-btn { min-width: 70px; min-height: 30px; padding: 0 10px; border-radius: 15px; font-size: 12px; }
 .app .tool-btn .ti { font-size: 13px; }
 .app .hint-btn { padding: 5px 10px; font-size: 13px; }
@@ -706,7 +706,7 @@ body:not(.cb) :is(.pc, .clue, .gp b, .gd-sym)::before, .clue:is(.ok, .bad, .exam
   align-items: center;
   justify-content: center;
   z-index: 50;
-  padding: 16px;
+  padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
 }
 .overlay.show { display: flex; }
 .modal {
@@ -719,7 +719,7 @@ body:not(.cb) :is(.pc, .clue, .gp b, .gd-sym)::before, .clue:is(.ok, .bad, .exam
   width: 100%;
   text-align: center;
   animation: rise 0.25s ease;
-  max-height: 90vh;
+  max-height: min(90vh, 100%);
   overflow: auto;
 }
 /* The window takes focus so screen readers start there; it needs no focus ring. */

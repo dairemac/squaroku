@@ -1,8 +1,9 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "110";
+  const GAME_VERSION = "111";
   const IS_APP = Boolean(window.Capacitor);
+  const IS_IOS_APP = window.Capacitor?.getPlatform?.() === "ios";
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
   if (pageScript && new URL(pageScript.src, location.href).searchParams.get("v") !== GAME_VERSION) {
@@ -1477,7 +1478,7 @@
   // Opened from a Home Screen icon (iPhone or Android) or as an installed app on a computer, not in a browser tab.
   const STANDALONE = !IS_APP && (navigator.standalone === true
     || (typeof matchMedia === "function" && matchMedia("(display-mode: standalone)").matches));
-  const PLATFORM = IS_APP ? "android-app" : STANDALONE ? "home-screen" : "web";
+  const PLATFORM = IS_IOS_APP ? "ios-app" : IS_APP ? "android-app" : STANDALONE ? "home-screen" : "web";
   // Keep account identifiers out of gameplay analytics.
   const SIGNED_IN_KEY = "squaroku-signed-in";
   let signedIn = (() => { try { return localStorage.getItem(SIGNED_IN_KEY) === "1"; } catch (error) { return false; } })();
@@ -2364,7 +2365,7 @@
       $("#resultHomeBtn").onclick = goHome;
       $("#nextBtn").onclick = chooseChallenge;
       $("#shareBtn").onclick = () => {
-        const url = new URL(location.pathname, location.origin);
+        const url = pageUrl();
         url.searchParams.set("difficulty", DIFFICULTY);
         url.searchParams.set("challenge", challengeCode);
         url.searchParams.set("time", seconds);
@@ -2382,8 +2383,13 @@
     showFullScreen("Challenge results");
   }
 
+  // Strip query and fragment without relying on location.origin (can be null for capacitor:).
+  function pageUrl() {
+    return new URL(location.pathname || "/", location.href);
+  }
+
   function shareUrl(content) {
-    const url = new URL(location.pathname, location.origin);
+    const url = pageUrl();
     url.searchParams.set("difficulty", DIFFICULTY);
     url.searchParams.set("shared", content);
     url.hash = puzzleHash(PUZZLE_NO);
@@ -2419,7 +2425,7 @@
   }
 
   async function shareMessage(text, successMessage) {
-    if (navigator.share && matchMedia("(pointer: coarse)").matches) {
+    if (navigator.share && (IS_IOS_APP || matchMedia("(pointer: coarse)").matches)) {
       try {
         await navigator.share({ text });
         trackEvent("share_handoff", { method: "native" });
@@ -2570,7 +2576,7 @@
       ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied",
     });
     window.gtag("js", new Date());
-    window.gtag("config", MEASUREMENT_ID, { page_location: location.origin + location.pathname });
+    window.gtag("config", MEASUREMENT_ID, { page_location: pageUrl().href });
     const script = document.createElement("script");
     script.async = true;
     script.src = `https://www.googletagmanager.com/gtag/js?id=${MEASUREMENT_ID}`;
