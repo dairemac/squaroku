@@ -815,8 +815,7 @@ test("both challenge players race from their first drop, without hints or prior 
   solveGame(race);
   race.runTimeout(900);
   await race.click("#shareBtn");
-  assert.match(race.getShared(), /Squaroku challenge \(Hard\)\nMe: 1:05\n/);
-  assert.doesNotMatch(race.getShared(), /#1|hint/);
+  assert.equal(race.getShared(), "I challenge you to beat 1:05 in Squaroku!\nhttps://example.test/?difficulty=hard&challenge=1&time=65");
   assert.equal(store.has("squaroku-attempts-v1"), false);
   assert.equal(store.has("squaroku-show-clock"), false);
 
@@ -837,7 +836,7 @@ test("both challenge players race from their first drop, without hints or prior 
   friend.runTimeout(900);
   assert.match(friend.document.querySelector("#modal").innerHTML, /You won![\s\S]*Share back/);
   await friend.click("#shareBtn");
-  assert.match(friend.getShared(), /Me: 0:42\nYou: 1:05\nI won! Rematch/);
+  assert.equal(friend.getShared(), "I beat your 1:05 with 0:42! Squaroku rematch?\nhttps://example.test/?difficulty=hard&challenge=1&time=42");
   const rematch = new URL(friend.getShared().split("\n").at(-1));
   assert.equal(rematch.searchParams.get("challenge"), link.searchParams.get("challenge"));
   assert.equal(rematch.searchParams.get("time"), "42");
@@ -870,7 +869,7 @@ test("a Beginner challenge disables Hint and waits through rotations and missed 
   assert.equal(race.document.querySelector("#clock").textContent, "0:03");
 });
 
-test("challenge play ignores and preserves an in-progress ordinary puzzle", () => {
+test("challenge play ignores and preserves an in-progress ordinary puzzle", async () => {
   const store = new Map();
   startGame("#1", store).click("#hintBtn");
   const draft = store.get("squaroku-unfinished-v1");
@@ -883,8 +882,26 @@ test("challenge play ignores and preserves an in-progress ordinary puzzle", () =
   solveGame(race);
   race.runTimeout(900);
   assert.match(race.document.querySelector("#modal").innerHTML, /It's a tie!/);
+  await race.click("#shareBtn");
+  assert.match(race.getShared(), /^We tied at 0:09! Squaroku rematch\?\n/);
   assert.equal(store.get("squaroku-unfinished-v1"), draft);
   assert.equal(startGame("#1", store).game.CLUES.length, 15);
+});
+
+test("sharing a lost challenge credits the faster friend and sets the sender's rematch time", async () => {
+  let message;
+  const race = startGame("?difficulty=easy&challenge=1&time=45", new Map(), { globals: {
+    matchMedia: query => ({ matches: query === "(pointer: coarse)" }),
+    navigator: { share: async ({ text }) => { message = text; } },
+  } });
+  race.click("#challengeStart");
+  race.move(race.game.pieces[0], 0, 0);
+  race.click("#undoBtn");
+  race.advanceTime(60000);
+  solveGame(race);
+  race.runTimeout(900);
+  await race.click("#shareBtn");
+  assert.equal(message, "You beat my 1:00 with 0:45! Squaroku rematch?\nhttps://example.test/?difficulty=easy&challenge=1&time=60");
 });
 
 test("invalid challenge links cannot open ordinary puzzles or supply invalid times", () => {
