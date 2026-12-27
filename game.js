@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "105";
+  const GAME_VERSION = "106";
   const IS_APP = Boolean(window.Capacitor);
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
@@ -62,7 +62,6 @@
   const challengeCode = QUERY.get("challenge");
   const isChallenge = challengeCode !== null;
   const targetSeconds = isChallenge && QUERY.has("time") ? Number(QUERY.get("time")) : null;
-  const targetHints = Number(QUERY.get("hints") ?? 0);
   const IS_DAILY = !START_PREVIEW && /^daily-/.test(HASH_NUMBER || "");
   const REQUESTED_NUMBER = isChallenge ? String(parseInt(challengeCode, 36))
     : START_PREVIEW ? null : IS_DAILY ? HASH_NUMBER.slice(6) : HASH_NUMBER || QUERY.get("p");
@@ -125,8 +124,7 @@
   const requestedDifficulty = QUERY.get("difficulty");
   if (isChallenge && (HASH_NUMBER || QUERY.has("p") || !requestedDifficulty || START_PREVIEW
       || !/^[1-9a-z][0-9a-z]{0,5}$/.test(challengeCode)
-      || !/^(0|[1-9]\d{0,8})$/.test(QUERY.get("time") ?? "0")
-      || !/^(0|[1-9]\d{0,8})$/.test(QUERY.get("hints") ?? "0"))) {
+      || !/^(0|[1-9]\d{0,8})$/.test(QUERY.get("time") ?? "0"))) {
     document.body.textContent = "This challenge link is invalid. Ask your friend to share it again.";
     return;
   }
@@ -444,7 +442,6 @@
   let rotationTipSeen = false;
   let hints = 0;
   let showMeHints = 0;
-  let priorChallengeHints = 0;
   let showMeMarkers = [];
   let shownPiece = null;
   let attemptId = null;
@@ -775,15 +772,14 @@
   function startOver() {
     if (state !== "running" || pausedAt !== null || drag) return;
     if ((filledCount() || hints || showMeHints || rotations) &&
-        !window.confirm("Start over? This clears your pieces and hints. Your time will keep running.")) return;
+        !window.confirm(isChallenge ? `Start over? This resets your pieces.${placedOnce ? " Your time will keep running." : ""}`
+          : "Start over? This clears your pieces and hints. Your time will keep running.")) return;
     const attempt = attemptId, live = attemptLive, shown = clockShown;
     const hadPlacement = placedOnce;
     trackEvent("start_over", { difficulty: DIFFICULTY, added_dots: hints, filled: filledCount() });
     updateClock();
     const ms = activeMs;
-    const used = priorChallengeHints + hints + showMeHints;
     reset();
-    if (isChallenge) priorChallengeHints = used;
     attemptId = attempt;
     placedOnce = hadPlacement;
     attemptLive = live;
@@ -1025,6 +1021,12 @@
   }
 
   function updateDotButton() {
+    if (isChallenge) {
+      hintBtn.disabled = true;
+      hintBtn.title = "Hints are disabled in challenges";
+      hintBtn.setAttribute("aria-label", hintBtn.title);
+      return;
+    }
     if (DIFFICULTY === "beginner") {
       hintBtn.disabled = false;
       hintBtn.classList.remove("has-count");
@@ -1118,7 +1120,7 @@
     hints++;
     const level = currentLevel();
     trackEvent("dot_added", { difficulty: DIFFICULTY, added_dots: hints, level });
-    toast(isChallenge || level === levelBefore ? "Extra dot added" : `Extra dot added · now ${DIFFICULTIES[level].label}`);
+    toast(level === levelBefore ? "Extra dot added" : `Extra dot added · now ${DIFFICULTIES[level].label}`);
     updateDotButton();
     refresh();
     checkWin();
@@ -1313,7 +1315,7 @@
       attemptsWithoutProgress++;
     }
     if (maybeShowWrongPlaceTip()) return;
-    if (hints === 0 && !dotReminderShown && attemptsWithoutProgress >= 6 && !overlay.classList.contains("show")) {
+    if (!isChallenge && hints === 0 && !dotReminderShown && attemptsWithoutProgress >= 6 && !overlay.classList.contains("show")) {
       dotReminderShown = true;
       trackEvent("tip_shown", { tip: "stuck" });
       toast(DIFFICULTY === "beginner" ? "Stuck? Tap Hint to see where a piece goes." : "Stuck? Tap Hint for an extra dot.");
@@ -1472,7 +1474,7 @@
     const now = performance.now();
     if (clockRunning) activeMs += now - clockMark;
     clockMark = now;
-    clockRunning = attemptLive && pausedAt === null && !document.hidden;
+    clockRunning = attemptLive && (!isChallenge || placedOnce) && pausedAt === null && !document.hidden;
     const clockEl = $("#clock");
     clockEl.hidden = (!showClock && !isChallenge) || state === "won" || state === "solved";
     clockEl.textContent = clockText(Math.floor(activeMs / 1000));
@@ -1580,7 +1582,6 @@
     rotationTipSeen = false;
     hints = 0;
     showMeHints = 0;
-    priorChallengeHints = 0;
     clearShowMe();
     bestFilled = 0;
     attemptsWithoutProgress = 0;
@@ -1935,7 +1936,7 @@
   // Each step is a small 4×4 scene animated by CSS ("Picture guide" in style.css). Pieces and
   // dots are placed on a 32px grid; the board's top-left cell starts at (56, 18).
   const GUIDE_SEEN_KEY = "squaroku-guide-seen-v1";
-  const GUIDE_STEPS = 6;
+  const GUIDE_STEPS = isChallenge ? 5 : 6;
   const GUIDE_SHAPES = {
     o: [[0, 0], [0, 1], [1, 0], [1, 1]],
     i: [[0, 0], [0, 1], [0, 2], [0, 3]],
@@ -2018,7 +2019,7 @@
   let guideFocus = null;
   let guideScrollTimer = 0;
   function showGuide() {
-    const slides = guideSlides();
+    const slides = guideSlides().slice(0, GUIDE_STEPS);
     guideOpen = true;
     guideFinished = false;
     guideFocus = document.activeElement;
@@ -2188,16 +2189,17 @@
     showFullScreen("Results");
   }
 
+  const challengeRules = "No hints. The clock starts when you place your first piece.";
   function chooseChallenge() {
     openModal(`<div class="challenge-card">
-      <div class="guide-head"><h2>Challenge me</h2>
+      <div class="guide-head"><h2>Challenge a friend</h2>
         <button class="guide-close" id="challengeClose" aria-label="Close challenge">×</button></div>
       <p>Race the clock on a random Squaroku. Share your time and see if a friend can beat it.</p>
       <label for="challengeLevel">Difficulty</label>
       <select id="challengeLevel">${Object.entries(DIFFICULTIES).map(([level, { label, clues }]) =>
         `<option value="${level}">${label} · ${clues} starting dots</option>`).join("")}</select>
       <button class="btn" id="challengeStart">Start challenge</button>
-      <p class="sub">The clock starts when the puzzle opens. Hints are shown with your time.</p>
+      <p class="sub">${challengeRules}</p>
     </div>`, () => {
       $("#challengeClose").onclick = closeModal;
       const level = $("#challengeLevel");
@@ -2212,7 +2214,7 @@
         location.href = url.href;
       };
     });
-    showFullScreen("Challenge me");
+    showFullScreen("Challenge a friend");
   }
 
   const challengeLevel = DIFFICULTIES[DIFFICULTY].label;
@@ -2221,8 +2223,8 @@
       <h2>You've been challenged!</h2>
       <p>Squaroku · ${challengeLevel}</p>
       <div class="race-time">${clockText(targetSeconds)}</div>
-      <p>Your friend's time · ${countText(targetHints, "hint")}</p>
-      <p>Can you beat it? The clock starts when you tap Start. Share your result back when you finish.</p>
+      <p>Your friend's time. Can you beat it?</p>
+      <p>${challengeRules}</p>
       <button class="btn" id="challengeStart">Start challenge</button>
       <button class="btn ghost" id="invitationHome">Home</button>
     </div>`;
@@ -2238,18 +2240,17 @@
 
   function showChallengeResult() {
     const seconds = solveTime.seconds;
-    const used = priorChallengeHints + hints + showMeHints;
     const difference = targetSeconds === null ? 0 : seconds - targetSeconds;
     const title = targetSeconds === null ? "Time to challenge a friend!"
       : difference === 0 ? "It's a tie!" : difference < 0 ? "You won!" : "Your friend won!";
     const comparison = targetSeconds === null ? "Send the same puzzle to a friend and see if they can beat your time."
-      : `Friend: ${clockText(targetSeconds)} · ${countText(targetHints, "hint")}`;
+      : `Friend: ${clockText(targetSeconds)}`;
     openModal(`<div class="result-head"><button class="guide-close" id="viewBoardBtn" aria-label="View board">×</button></div>
       <div class="challenge-card">
         <h2 class="result-title">${title}</h2>
         <p>Squaroku · ${challengeLevel}</p>
         <div class="race-time">${clockText(seconds)}</div>
-        <p>Your time · ${countText(used, "hint")}</p>
+        <p>Your time</p>
         <p>${comparison}</p>
         <button class="btn" id="shareBtn">${targetSeconds === null ? "Challenge a friend" : "Share back"}</button>
         <button class="btn ghost" id="nextBtn">New challenge</button>
@@ -2263,11 +2264,10 @@
         url.searchParams.set("difficulty", DIFFICULTY);
         url.searchParams.set("challenge", challengeCode);
         url.searchParams.set("time", seconds);
-        url.searchParams.set("hints", used);
         const reply = targetSeconds === null ? "Can you beat my time?"
-          : `You: ${clockText(targetSeconds)} · ${countText(targetHints, "hint")}\n${difference === 0 ? "It's a tie!" : difference < 0 ? "I won!" : "You won!"} Rematch?`;
+          : `You: ${clockText(targetSeconds)}\n${difference === 0 ? "It's a tie!" : difference < 0 ? "I won!" : "You won!"} Rematch?`;
         trackEvent("share", { content: targetSeconds === null ? "challenge" : "challenge_reply" });
-        return shareMessage(`🏁 Squaroku challenge (${challengeLevel})\nMe: ${clockText(seconds)} · ${countText(used, "hint")}\n${reply}\n${url.href}`,
+        return shareMessage(`🏁 Squaroku challenge (${challengeLevel})\nMe: ${clockText(seconds)}\n${reply}\n${url.href}`,
           "Challenge copied. Paste it into a chat.");
       };
     });
@@ -2643,7 +2643,12 @@
         ${TILE_ARROW}
       </button>
       ${counts.tried ? statsPanelHTML("next", "homeStatsBtn", counts) : ""}
-      <button id="homeChallengeBtn"><span aria-hidden="true">🏁</span> Challenge me</button>
+      <button class="home-tile challenge" id="homeChallengeBtn">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V4c6-4 10 4 16 0v11c-6 4-10-4-16 0"/></svg>
+        <span><span class="tile-title">Challenge a friend</span>
+        <span class="tile-sub">Same puzzle. Fastest time wins.</span></span>
+        ${TILE_ARROW}
+      </button>
       <div class="home-links">
         ${homeLevel === "beginner" || counts.solved || counts.dailiesDone ? "" : `<button class="home-beginner" id="homeBeginnerBtn">Try Beginner</button>`}
         <button class="home-signin" id="homeSignInBtn">${ACCOUNT_ICON}Sign in</button>
@@ -2818,7 +2823,7 @@
   $("#feedbackBtn").onclick = () => { setMenuOpen(false); showFeedback(); };
   helpBtn.onclick = () => { setMenuOpen(false); showGuide(); };
   helpIconBtn.onclick = showGuide;
-  hintBtn.onclick = DIFFICULTY === "beginner" ? showMe : addDot;
+  if (!isChallenge) hintBtn.onclick = DIFFICULTY === "beginner" ? showMe : addDot;
   startOverBtn.onclick = startOver;
   $("#undoBtn").onclick = undoMove;
   $("#statsBtn").onclick = () => { setMenuOpen(false); trackEvent("stats_opened"); showStats(); };
