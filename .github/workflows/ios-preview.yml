@@ -34,13 +34,14 @@ jobs:
           if-no-files-found: error
 
       - name: Launch Squaroku on an iPhone simulator
-        timeout-minutes: 8
+        # A cold simulator can spend several minutes on data migration and system startup.
+        timeout-minutes: 20
         run: |
           device=$(xcrun simctl list devices available --json | jq -er '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
           xcrun simctl bootstatus "$device" -b
           xcrun simctl install "$device" mobile/ios/DerivedData/Build/Products/Debug-iphonesimulator/App.app
           xcrun simctl launch "$device" com.squaroku.app
-          sleep 8
+          sleep 30
           xcrun simctl io "$device" screenshot launch.png
 
       - uses: actions/upload-artifact@v6
