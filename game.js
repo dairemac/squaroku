@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "106";
+  const GAME_VERSION = "107";
   const IS_APP = Boolean(window.Capacitor);
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
@@ -2240,16 +2240,18 @@
 
   function showChallengeResult() {
     const seconds = solveTime.seconds;
+    const myTime = clockText(seconds);
+    const friendTime = targetSeconds === null ? null : clockText(targetSeconds);
     const difference = targetSeconds === null ? 0 : seconds - targetSeconds;
     const title = targetSeconds === null ? "Time to challenge a friend!"
       : difference === 0 ? "It's a tie!" : difference < 0 ? "You won!" : "Your friend won!";
     const comparison = targetSeconds === null ? "Send the same puzzle to a friend and see if they can beat your time."
-      : `Friend: ${clockText(targetSeconds)}`;
+      : `Friend: ${friendTime}`;
     openModal(`<div class="result-head"><button class="guide-close" id="viewBoardBtn" aria-label="View board">×</button></div>
       <div class="challenge-card">
         <h2 class="result-title">${title}</h2>
         <p>Squaroku · ${challengeLevel}</p>
-        <div class="race-time">${clockText(seconds)}</div>
+        <div class="race-time">${myTime}</div>
         <p>Your time</p>
         <p>${comparison}</p>
         <button class="btn" id="shareBtn">${targetSeconds === null ? "Challenge a friend" : "Share back"}</button>
@@ -2264,11 +2266,15 @@
         url.searchParams.set("difficulty", DIFFICULTY);
         url.searchParams.set("challenge", challengeCode);
         url.searchParams.set("time", seconds);
-        const reply = targetSeconds === null ? "Can you beat my time?"
-          : `You: ${clockText(targetSeconds)}\n${difference === 0 ? "It's a tie!" : difference < 0 ? "I won!" : "You won!"} Rematch?`;
+        let message = `I challenge you to beat ${myTime} in Squaroku!`;
+        if (targetSeconds !== null) {
+          const result = difference === 0 ? `We tied at ${myTime}!`
+            : difference < 0 ? `I beat your ${friendTime} with ${myTime}!`
+            : `You beat my ${myTime} with ${friendTime}!`;
+          message = `${result} Squaroku rematch?`;
+        }
         trackEvent("share", { content: targetSeconds === null ? "challenge" : "challenge_reply" });
-        return shareMessage(`🏁 Squaroku challenge (${challengeLevel})\nMe: ${clockText(seconds)}\n${reply}\n${url.href}`,
-          "Challenge copied. Paste it into a chat.");
+        return shareMessage(`${message}\n${url.href}`, "Challenge copied. Paste it into a chat.");
       };
     });
     showFullScreen("Challenge results");
