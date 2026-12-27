@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "104";
+  const GAME_VERSION = "105";
   const IS_APP = Boolean(window.Capacitor);
   // After an update, a cached older page can load newer game code; load the matching page once.
   const pageScript = document.currentScript;
@@ -59,8 +59,13 @@
   const DRAFTS_KEY = "squaroku-unfinished-v1";
   const MODE = BLOCKED_MODE ? "blocked" : "classic";
   const HASH_NUMBER = location.hash ? location.hash.slice(1) : null;
+  const challengeCode = QUERY.get("challenge");
+  const isChallenge = challengeCode !== null;
+  const targetSeconds = isChallenge && QUERY.has("time") ? Number(QUERY.get("time")) : null;
+  const targetHints = Number(QUERY.get("hints") ?? 0);
   const IS_DAILY = !START_PREVIEW && /^daily-/.test(HASH_NUMBER || "");
-  const REQUESTED_NUMBER = START_PREVIEW ? null : IS_DAILY ? HASH_NUMBER.slice(6) : HASH_NUMBER || QUERY.get("p");
+  const REQUESTED_NUMBER = isChallenge ? String(parseInt(challengeCode, 36))
+    : START_PREVIEW ? null : IS_DAILY ? HASH_NUMBER.slice(6) : HASH_NUMBER || QUERY.get("p");
   // Opening the site or app without a puzzle link shows the home screen.
   const IS_HOME = REQUESTED_NUMBER === null;
   const AUTO_PUZZLE = IS_HOME;
@@ -118,6 +123,13 @@
 
   const $ = (s) => document.querySelector(s);
   const requestedDifficulty = QUERY.get("difficulty");
+  if (isChallenge && (HASH_NUMBER || QUERY.has("p") || !requestedDifficulty || START_PREVIEW
+      || !/^[1-9a-z][0-9a-z]{0,5}$/.test(challengeCode)
+      || !/^(0|[1-9]\d{0,8})$/.test(QUERY.get("time") ?? "0")
+      || !/^(0|[1-9]\d{0,8})$/.test(QUERY.get("hints") ?? "0"))) {
+    document.body.textContent = "This challenge link is invalid. Ask your friend to share it again.";
+    return;
+  }
   const savedDifficulty = localStorage.getItem(DIFFICULTY_KEY);
   const DIFFICULTY = START_PREVIEW ? "easy"
     : requestedDifficulty || (Object.hasOwn(DIFFICULTIES, savedDifficulty) ? savedDifficulty : "easy");
@@ -403,7 +415,7 @@
   const PUZZLE_NO = AUTO_PUZZLE ? findUncompleted(MODE, 1)
     : IS_DAILY ? DAILY_OFFSET + Number(REQUESTED_NUMBER) : Number(REQUESTED_NUMBER);
   const DAILY_NO = IS_DAILY ? PUZZLE_NO - DAILY_OFFSET : null;
-  const PUZZLE_NAME = IS_DAILY ? `Daily #${DAILY_NO}` : `#${PUZZLE_NO}`;
+  const PUZZLE_NAME = isChallenge ? "Challenge" : IS_DAILY ? `Daily #${DAILY_NO}` : `#${PUZZLE_NO}`;
   const { defs: PIECE_DEFS, blocked: BLOCKED_CELLS, blockedKeys: BLOCKED_KEYS, answer: ANSWER } = puzzleAt(PUZZLE_NO);
   const PLAYABLE_CELLS = N * N - BLOCKED_CELLS.length;
   colourOrder = shuffle(colourOrder.slice(), mulberry32(puzzleSeed(PUZZLE_NO, 0, 71)));
@@ -417,7 +429,7 @@
   if (IS_HOME) canonical.searchParams.delete("difficulty");
   else canonical.searchParams.set("difficulty", DIFFICULTY);
   if (PREVIEW) canonical.searchParams.set("first-run", "preview");
-  canonical.hash = IS_HOME ? "" : puzzleHash(PUZZLE_NO);
+  canonical.hash = IS_HOME || isChallenge ? "" : puzzleHash(PUZZLE_NO);
   history.replaceState(null, "", canonical);
 
   // ---------- state ----------
@@ -432,6 +444,7 @@
   let rotationTipSeen = false;
   let hints = 0;
   let showMeHints = 0;
+  let priorChallengeHints = 0;
   let showMeMarkers = [];
   let shownPiece = null;
   let attemptId = null;
@@ -726,7 +739,8 @@
     const hasGap = updateDead();
     updateClues();
     updateControls();
-    playStatus.textContent = hasGap && !drag && !Object.keys(completed).length ? "That gap can't be filled." : "";
+    playStatus.textContent = hasGap && !drag && !Object.keys(completed).length ? "That gap can't be filled."
+      : !isChallenge ? "" : targetSeconds === null ? "Set a time to beat" : `Time to beat: ${clockText(targetSeconds)}`;
   }
 
   // Added dots can bring a game into an easier level's range; it never shows as harder than chosen.
@@ -747,8 +761,8 @@
 
   // The level is locked from the first move until Start over, Play again or another puzzle.
   function updateControls() {
-    const locked = state !== "ready";
-    const level = locked ? currentLevel() : DIFFICULTY;
+    const locked = isChallenge || state !== "ready";
+    const level = locked && !isChallenge ? currentLevel() : DIFFICULTY;
     startOverBtn.disabled = state !== "running";
     $("#undoBtn").disabled = state !== "running" || !undoStack.length;
     difficultySelect.disabled = locked;
@@ -767,12 +781,18 @@
     trackEvent("start_over", { difficulty: DIFFICULTY, added_dots: hints, filled: filledCount() });
     updateClock();
     const ms = activeMs;
+    const used = priorChallengeHints + hints + showMeHints;
     reset();
+    if (isChallenge) priorChallengeHints = used;
     attemptId = attempt;
     placedOnce = hadPlacement;
     attemptLive = live;
     activeMs = ms;
     clockShown = shown;
+    if (isChallenge) {
+      state = "running";
+      updateControls();
+    }
     updateClock();
     saveDraft();
   }
@@ -870,7 +890,7 @@
   }
 
   function saveDraft() {
-    if (!attemptLive || !attemptId || IS_HOME) return false;
+    if (!attemptLive || !attemptId || IS_HOME || isChallenge) return false;
     try {
       const latest = loadCompleted();
       if (!latest || latest[completionKey(MODE, VERSION, PUZZLE_NO)]) return false;
@@ -941,6 +961,7 @@
   }
 
   function canLeave() {
+    if (isChallenge && attemptLive) return window.confirm("Leave this challenge? Your time and board won't be saved.");
     return !attemptLive || saveDraft() || window.confirm("Leave this game? Your current board won't be saved.");
   }
 
@@ -1097,7 +1118,7 @@
     hints++;
     const level = currentLevel();
     trackEvent("dot_added", { difficulty: DIFFICULTY, added_dots: hints, level });
-    toast(level === levelBefore ? "Extra dot added" : `Extra dot added · now ${DIFFICULTIES[level].label}`);
+    toast(isChallenge || level === levelBefore ? "Extra dot added" : `Extra dot added · now ${DIFFICULTIES[level].label}`);
     updateDotButton();
     refresh();
     checkWin();
@@ -1375,7 +1396,7 @@
         sentIdentity = signedIn;
       }
       const context = IS_HOME ? { platform: PLATFORM } : {
-        puzzle_type: IS_DAILY ? "daily" : "numbered", puzzle_no: IS_DAILY ? DAILY_NO : PUZZLE_NO, platform: PLATFORM,
+        puzzle_type: isChallenge ? "challenge" : IS_DAILY ? "daily" : "numbered", puzzle_no: IS_DAILY ? DAILY_NO : PUZZLE_NO, platform: PLATFORM,
       };
       window.gtag("event", name, { ...context, signed_in: signedIn ? "yes" : "no", ...parameters });
     } catch (error) {
@@ -1401,6 +1422,11 @@
     updateControls();
     attemptLive = true;
     updateClock();
+    if (isChallenge) {
+      updatePuzzleStatus();
+      trackEvent("challenge_started", { difficulty: DIFFICULTY, invited: targetSeconds !== null });
+      return;
+    }
     if (attemptId) return; // after Start over
     trackEvent("puzzle_started", { difficulty: DIFFICULTY, replay: solvedBefore() });
     const history = loadAttempts();
@@ -1448,7 +1474,7 @@
     clockMark = now;
     clockRunning = attemptLive && pausedAt === null && !document.hidden;
     const clockEl = $("#clock");
-    clockEl.hidden = !showClock || state === "won" || state === "solved";
+    clockEl.hidden = (!showClock && !isChallenge) || state === "won" || state === "solved";
     clockEl.textContent = clockText(Math.floor(activeMs / 1000));
     if (!clockEl.hidden && attemptLive) clockShown = true;
     clearTimeout(clockTimer);
@@ -1477,6 +1503,19 @@
     toolsEl.hidden = true;
     timerWrap.classList.add("finished");
     helpIconBtn.classList.remove("attention");
+    if (isChallenge) {
+      solveTime = { seconds: attemptSeconds(), newBest: false };
+    } else {
+      saveCompletion(firstSolve);
+    }
+    updatePuzzleStatus();
+    boardEl.classList.add("won");
+    confetti();
+    if (navigator.vibrate) navigator.vibrate([40, 40, 80]);
+    setTimeout(showResult, 900);
+  }
+
+  function saveCompletion(firstSolve) {
     const storedCompleted = loadCompleted();
     if (storedCompleted) {
       completed = storedCompleted;
@@ -1493,12 +1532,7 @@
       completed[completionKey(MODE, VERSION, PUZZLE_NO)] = true;
       toast("Solved Squaroku could not be saved");
     }
-    updatePuzzleStatus();
     recordResult(firstSolve);
-    boardEl.classList.add("won");
-    confetti();
-    if (navigator.vibrate) navigator.vibrate([40, 40, 80]);
-    setTimeout(showResult, 900);
   }
 
   // A Squaroku solved before (at any level) opens showing its answer until Play again.
@@ -1546,6 +1580,7 @@
     rotationTipSeen = false;
     hints = 0;
     showMeHints = 0;
+    priorChallengeHints = 0;
     clearShowMe();
     bestFilled = 0;
     attemptsWithoutProgress = 0;
@@ -1814,7 +1849,7 @@
     }
   }
   function maybeShowRotationTip() {
-    if (state !== "running" || pausedAt !== null || drag || tap.piece || rotations || rotationTipSeen
+    if (isChallenge || state !== "running" || pausedAt !== null || drag || tap.piece || rotations || rotationTipSeen
         || touchedPieces.size < 5 || overlay.classList.contains("show")) return;
     rotationTipSeen = true;
     try {
@@ -2128,6 +2163,7 @@
 
   function showResult() {
     closeStats();
+    if (isChallenge) return showChallengeResult();
     openModal(
       `<div class="result-head"><button class="guide-close" id="viewBoardBtn" aria-label="View board">×</button></div>
        <div id="statisticsContent" class="result-body">${resultHTML()}</div>
@@ -2150,6 +2186,92 @@
     );
     statsView = "result";
     showFullScreen("Results");
+  }
+
+  function chooseChallenge() {
+    openModal(`<div class="challenge-card">
+      <div class="guide-head"><h2>Challenge me</h2>
+        <button class="guide-close" id="challengeClose" aria-label="Close challenge">×</button></div>
+      <p>Race the clock on a random Squaroku. Share your time and see if a friend can beat it.</p>
+      <label for="challengeLevel">Difficulty</label>
+      <select id="challengeLevel">${Object.entries(DIFFICULTIES).map(([level, { label, clues }]) =>
+        `<option value="${level}">${label} · ${clues} starting dots</option>`).join("")}</select>
+      <button class="btn" id="challengeStart">Start challenge</button>
+      <p class="sub">The clock starts when the puzzle opens. Hints are shown with your time.</p>
+    </div>`, () => {
+      $("#challengeClose").onclick = closeModal;
+      const level = $("#challengeLevel");
+      level.value = DIFFICULTY;
+      $("#challengeStart").onclick = () => {
+        const url = new URL(location.href);
+        url.searchParams.set("difficulty", level.value);
+        // The same short code gives both players the same board, regardless of solve history.
+        url.searchParams.set("challenge", (1 + Math.floor(Math.random() * MAX_PUZZLE_NO)).toString(36));
+        url.searchParams.delete("time");
+        url.searchParams.delete("hints");
+        location.href = url.href;
+      };
+    });
+    showFullScreen("Challenge me");
+  }
+
+  const challengeLevel = DIFFICULTIES[DIFFICULTY].label;
+  function showInvitation() {
+    $("#home").innerHTML = `<div class="challenge-card">
+      <h2>You've been challenged!</h2>
+      <p>Squaroku · ${challengeLevel}</p>
+      <div class="race-time">${clockText(targetSeconds)}</div>
+      <p>Your friend's time · ${countText(targetHints, "hint")}</p>
+      <p>Can you beat it? The clock starts when you tap Start. Share your result back when you finish.</p>
+      <button class="btn" id="challengeStart">Start challenge</button>
+      <button class="btn ghost" id="invitationHome">Home</button>
+    </div>`;
+    $("#invitationHome").onclick = goHome;
+    $("#challengeStart").onclick = () => {
+      $("#home").hidden = true;
+      timerWrap.hidden = false;
+      play.hidden = false;
+      layout();
+      startGame();
+    };
+  }
+
+  function showChallengeResult() {
+    const seconds = solveTime.seconds;
+    const used = priorChallengeHints + hints + showMeHints;
+    const difference = targetSeconds === null ? 0 : seconds - targetSeconds;
+    const title = targetSeconds === null ? "Time to challenge a friend!"
+      : difference === 0 ? "It's a tie!" : difference < 0 ? "You won!" : "Your friend won!";
+    const comparison = targetSeconds === null ? "Send the same puzzle to a friend and see if they can beat your time."
+      : `Friend: ${clockText(targetSeconds)} · ${countText(targetHints, "hint")}`;
+    openModal(`<div class="result-head"><button class="guide-close" id="viewBoardBtn" aria-label="View board">×</button></div>
+      <div class="challenge-card">
+        <h2 class="result-title">${title}</h2>
+        <p>Squaroku · ${challengeLevel}</p>
+        <div class="race-time">${clockText(seconds)}</div>
+        <p>Your time · ${countText(used, "hint")}</p>
+        <p>${comparison}</p>
+        <button class="btn" id="shareBtn">${targetSeconds === null ? "Challenge a friend" : "Share back"}</button>
+        <button class="btn ghost" id="nextBtn">New challenge</button>
+        <button class="btn ghost" id="resultHomeBtn">Home</button>
+      </div>`, () => {
+      $("#viewBoardBtn").onclick = closeModal;
+      $("#resultHomeBtn").onclick = goHome;
+      $("#nextBtn").onclick = chooseChallenge;
+      $("#shareBtn").onclick = () => {
+        const url = new URL(location.pathname, location.origin);
+        url.searchParams.set("difficulty", DIFFICULTY);
+        url.searchParams.set("challenge", challengeCode);
+        url.searchParams.set("time", seconds);
+        url.searchParams.set("hints", used);
+        const reply = targetSeconds === null ? "Can you beat my time?"
+          : `You: ${clockText(targetSeconds)} · ${countText(targetHints, "hint")}\n${difference === 0 ? "It's a tie!" : difference < 0 ? "I won!" : "You won!"} Rematch?`;
+        trackEvent("share", { content: targetSeconds === null ? "challenge" : "challenge_reply" });
+        return shareMessage(`🏁 Squaroku challenge (${challengeLevel})\nMe: ${clockText(seconds)} · ${countText(used, "hint")}\n${reply}\n${url.href}`,
+          "Challenge copied. Paste it into a chat.");
+      };
+    });
+    showFullScreen("Challenge results");
   }
 
   function shareUrl(content) {
@@ -2387,7 +2509,7 @@
   function goHome() {
     if (!canLeave()) return;
     const home = new URL(location.href);
-    for (const param of ["difficulty", "p", "v", "mode"]) home.searchParams.delete(param);
+    for (const param of ["difficulty", "p", "v", "mode", "challenge", "time", "hints"]) home.searchParams.delete(param);
     home.hash = "";
     location.href = home.href;
   }
@@ -2521,6 +2643,7 @@
         ${TILE_ARROW}
       </button>
       ${counts.tried ? statsPanelHTML("next", "homeStatsBtn", counts) : ""}
+      <button id="homeChallengeBtn"><span aria-hidden="true">🏁</span> Challenge me</button>
       <div class="home-links">
         ${homeLevel === "beginner" || counts.solved || counts.dailiesDone ? "" : `<button class="home-beginner" id="homeBeginnerBtn">Try Beginner</button>`}
         <button class="home-signin" id="homeSignInBtn">${ACCOUNT_ICON}Sign in</button>
@@ -2542,6 +2665,7 @@
     if (installBtn) installBtn.onclick = () => showInstall("home");
     $("#homeDailyBtn").onclick = () => { action(resumeDaily ? "resume" : "daily"); changeGame(MODE, DAILY_OFFSET + todayDailyNo(), true, homeLevel); };
     $("#homeNextBtn").onclick = () => { action(resumeNext ? "resume" : "next"); changeGame(MODE, next, true, homeLevel); };
+    $("#homeChallengeBtn").onclick = () => { action("challenge"); chooseChallenge(); };
     const beginnerBtn = $("#homeBeginnerBtn");
     if (beginnerBtn) beginnerBtn.onclick = () => { action("beginner"); changeGame(MODE, next, true, "beginner"); };
     for (const id of ["#homeStatsBtn", "#homeDailyStatsBtn"]) {
@@ -2553,7 +2677,7 @@
   // ---------- boot ----------
   const menuBtn = $("#menuBtn");
   const gameMenu = $("#gameMenu");
-  $("#puzzleNumber").textContent = IS_DAILY ? PUZZLE_NAME : `Squaroku #${PUZZLE_NO}`;
+  $("#puzzleNumber").textContent = IS_DAILY || isChallenge ? PUZZLE_NAME : `Squaroku #${PUZZLE_NO}`;
   $("#puzzleNumber").dataset.short = PUZZLE_NAME;
   $("#puzzleNumber").classList.toggle("long", PUZZLE_NAME.length > 8);
   for (const [difficulty, options] of Object.entries(DIFFICULTIES)) {
@@ -2563,7 +2687,7 @@
     difficultySelect.appendChild(option);
   }
   difficultySelect.onchange = () => {
-    if (state === "ready" && difficultySelect.value !== DIFFICULTY) {
+    if (!isChallenge && state === "ready" && difficultySelect.value !== DIFFICULTY) {
       trackEvent("level_changed", { from: DIFFICULTY, to: difficultySelect.value });
       changeGame(MODE, PUZZLE_NO, false, difficultySelect.value);
     }
@@ -2571,12 +2695,13 @@
   };
   // A disabled select ignores taps, so its wrapper explains how to unlock it.
   difficultyWrap.onclick = () => {
+    if (isChallenge) return toast("Both players start at the same level");
     if (state !== "ready") toast(state === "running" ? "Tap Start over to change the level" : "Tap Play again to change the level");
   };
   const pickerBtn = $("#pickerBtn");
   const picker = $("#puzzlePicker");
   function updatePuzzleStatus() {
-    $("#puzzleStatus").hidden = state !== "won" && !isCompleted(MODE, VERSION, PUZZLE_NO);
+    $("#puzzleStatus").hidden = state !== "won" && (isChallenge || !isCompleted(MODE, VERSION, PUZZLE_NO));
     $("#puzzleStatus").textContent = "Solved";
     $(".puzzle-label").title = $("#puzzleNumber").textContent
       + ($("#puzzleStatus").hidden ? "" : ` · ${$("#puzzleStatus").textContent}`);
@@ -2686,6 +2811,7 @@
   $("#playAgainBtn").onclick = () => {
     trackEvent("play_again", { from: state });
     reset();
+    if (isChallenge) startGame();
   };
   $("#installBtn").hidden = !CAN_INSTALL;
   $("#installBtn").onclick = () => { setMenuOpen(false); showInstall("menu"); };
@@ -2773,17 +2899,27 @@
   setupAnalytics();
   applyPalette();
   reset();
-  if (!IS_HOME && QUERY.get("level-change") !== "replay") {
+  if (!IS_HOME && !isChallenge && QUERY.get("level-change") !== "replay") {
     if (isCompleted(MODE, VERSION, PUZZLE_NO)) showSolved();
     else restoreDraft();
   }
-  $("#home").hidden = !IS_HOME;
-  $("#timerWrap").hidden = IS_HOME;
-  play.hidden = IS_HOME;
+  const invitation = targetSeconds !== null;
+  $("#home").hidden = !IS_HOME && !invitation;
+  timerWrap.hidden = IS_HOME || invitation;
+  play.hidden = IS_HOME || invitation;
   $("#homeMenuBtn").hidden = IS_HOME;
   $("#homeMenuBtn").onclick = () => { setMenuOpen(false); goHome(); };
-  $("#newGameBtn").hidden = IS_HOME;
-  $("#sharePuzzleBtn").hidden = IS_HOME;
+  $("#newGameBtn").hidden = IS_HOME || isChallenge;
+  $("#sharePuzzleBtn").hidden = IS_HOME || isChallenge;
+  if (isChallenge) {
+    timerWrap.classList.add("challenge");
+    $("#clockBtn").hidden = true;
+    finishedNextBtn.textContent = "Results";
+    finishedNextBtn.setAttribute("aria-label", "Challenge results");
+    finishedNextBtn.onclick = showChallengeResult;
+    if (invitation) showInvitation();
+    else startGame();
+  }
   if (IS_HOME) {
     if (requestedDifficulty !== null) {
       try { localStorage.setItem(DIFFICULTY_KEY, DIFFICULTY); } catch (error) { console.warn("Could not save difficulty preference", error); }

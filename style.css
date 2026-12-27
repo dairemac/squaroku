@@ -307,6 +307,9 @@ body:not(.cb) :is(.pc, .clue, .gp b, .gd-sym)::before, .clue:is(.ok, .bad)::befo
   color: #42556a;
 }
 .finished #playStatus { visibility: hidden; }
+.challenge #playStatus { color: #6a3d96; }
+#timerWrap.challenge #puzzleNav > button { display: none; }
+#timerWrap.challenge #puzzleNav { border: none; padding: 0; }
 #difficultyWrap {
   position: relative;
 }
@@ -751,6 +754,28 @@ body:not(.cb) :is(.pc, .clue, .gp b, .gd-sym)::before, .clue:is(.ok, .bad)::befo
 #shareBtn, #nextBtn { grid-column: 1 / -1; }
 #shareBtn { background: #387431; }
 .result-actions .btn.ghost { font-size: clamp(12px, 3.7vw, 17px); }
+.challenge-card {
+  display: grid;
+  gap: 14px;
+  width: 100%;
+  max-width: 380px;
+  margin: clamp(12px, 6vh, 72px) auto 0;
+  text-align: center;
+}
+.challenge-card :is(h2, p, .btn, .guide-head) { margin: 0; }
+.challenge-card p { line-height: 1.45; text-wrap: balance; }
+.challenge-card label { font-weight: 700; text-align: left; }
+.challenge-card select {
+  width: 100%;
+  font-size: 16px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: white;
+  color: var(--ink);
+}
+.challenge-card .btn:not(.ghost) { background: #6a3d96; }
+.race-time { color: #6a3d96; font-size: 44px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .distribution { width: min(100%, calc(75vw + 104px)); margin: 8px auto clamp(8px, 2vh, 18px); }
 /* Each dot total sits in the colour of the level that starts with that many dots. */
 .band-beginner { --band-tint: #e7f4e5; --band-bar: #6aaa64; --band-ink: #2f6b2a; }
@@ -1531,6 +1556,19 @@ body:has(#timerWrap:not([hidden], .finished)) #toast { top: auto; bottom: max(8p
 
 /* Optional sign-in (cloud.js). The Home link only shows once sign-in has loaded and nobody is signed in.
    Add to Home Screen uses the same link style and shows in phone browsers. */
+#homeChallengeBtn {
+  width: 100%;
+  max-width: 420px;
+  min-height: 48px;
+  justify-self: center;
+  border: none;
+  border-radius: 14px;
+  background: #f1e6f9;
+  color: #60328a;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
 .home-links { display: flex; flex-wrap: wrap; justify-content: center; column-gap: 12px; }
 .home-beginner, .home-signin, .home-install {
   display: none;
@@ -1598,7 +1636,7 @@ body.cloud-out .home-signin, .home-install { display: flex; }
   #home.first-visit .practice { grid-column: 1; grid-row: 2 / span 3; align-self: center; }
   #home.first-visit .home-tile.daily { grid-column: 2; }
   #home.first-visit .home-tile.next { grid-row: 3; }
-  #home.first-visit .home-links { grid-column: 2; grid-row: 4; }
+  #home.first-visit #homeChallengeBtn { grid-column: 2; grid-row: 4; }
   #home:has(#resumeBtn) .home-tile { grid-row: 3; }
   #home:has(#resumeBtn) .home-stats { grid-row: 4; }
   #resumeBtn { grid-row: 2; }
