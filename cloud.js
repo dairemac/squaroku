@@ -17,6 +17,9 @@ const HANDOFF_LIFETIME = 60 * 60 * 1000;
 const HANDOFF_CHECK_EVERY = 4000;
 const LINK_PARAMS = ["apiKey", "oobCode", "mode", "lang", "continueUrl", "tenantId", "handoff"];
 const SAVE_DELAY = 1500;
+// Squaroku is for ages 5 and up, so children must not be asked for an email address or Google account.
+const SIGN_IN_AGE = 13;
+const AGE_CHECK_KEY = "squaroku-signin-age-check";
 const EMAIL_ERRORS = {
   "auth/invalid-email": "Please check your email address.",
   "auth/missing-email": "Please enter your email address.",
@@ -122,6 +125,38 @@ async function start() {
     game.track("sign_in_failed", { method, code: error?.code || "unknown" });
     game.toast(message, 6000);
   };
+
+  // Asks neutrally, without hinting which ages can sign in. Only the outcome is kept, never the age, and
+  // only until Squaroku is closed: long enough to stop a second try, but a parent can still sign in later.
+  function checkAge() {
+    const outcome = sessionStorage.getItem(AGE_CHECK_KEY);
+    if (outcome === "sign-in") return showSignIn();
+    if (outcome === "play") return showPlayWithoutAccount();
+    game.openModal(`<div class="guide-head"><h2>How old are you?</h2>
+        <button class="guide-close" id="accountCloseBtn" aria-label="Close">×</button></div>
+      <form id="ageForm" class="account-email">
+        <label class="visually-hidden" for="playerAge">Your age</label>
+        <input id="playerAge" type="number" inputmode="numeric" min="1" max="120" step="1" autocomplete="off" required placeholder="Your age" />
+        <button class="btn" type="submit">CONTINUE</button>
+      </form>`, () => {
+      document.querySelector("#accountCloseBtn").onclick = close;
+      document.querySelector("#ageForm").onsubmit = (event) => {
+        event.preventDefault();
+        const age = Number(document.querySelector("#playerAge").value);
+        if (!Number.isInteger(age) || age < 1) return;
+        sessionStorage.setItem(AGE_CHECK_KEY, age >= SIGN_IN_AGE ? "sign-in" : "play");
+        checkAge();
+      };
+    });
+  }
+
+  function showPlayWithoutAccount() {
+    game.openModal(`<h2>You're all set</h2>
+      <p>You can play every Squaroku without signing in. Your progress is saved on this device.</p>
+      <button class="btn" id="accountCloseBtn">OK</button>`, () => {
+      document.querySelector("#accountCloseBtn").onclick = close;
+    });
+  }
 
   function showSignIn() {
     game.openModal(`<div class="guide-head"><h2>Sign in</h2>
@@ -342,7 +377,7 @@ async function start() {
     open() {
       game.closeMenu();
       game.track("account_opened", { signed_in: Boolean(user) });
-      if (user) showAccount(); else showSignIn();
+      if (user) showAccount(); else checkAge();
     },
   };
 
