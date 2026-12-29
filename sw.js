@@ -4,7 +4,7 @@
 const CACHE = "squaroku-v1";
 const CORE = ["./", "game.js", "puzzle.js", "style.css", "cloud.js", "cloud-merge.js", "firebase-config.js",
   "vendor/firebase.js", "favicon.svg", "fonts/figtree.woff2", "manifest.webmanifest", "icons/icon-192.png",
-  "about.html", "privacy.html"];
+  "about.html", "privacy-policy.html"];
 
 // Saved copies ignore ?v= cache-busters so the newest copy of each file replaces the last.
 const keyFor = (url) => new URL(url).origin + new URL(url).pathname;

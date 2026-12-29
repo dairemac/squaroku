@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "115";
+  const GAME_VERSION = "116";
   const IS_APP = Boolean(window.Capacitor);
   const IS_IOS_APP = window.Capacitor?.getPlatform?.() === "ios";
   // After an update, a cached older page can load newer game code; load the matching page once.
@@ -2861,6 +2861,11 @@
   $("#installBtn").hidden = !CAN_INSTALL;
   $("#installBtn").onclick = () => { setMenuOpen(false); showInstall("menu"); };
   $("#feedbackBtn").onclick = () => { setMenuOpen(false); showFeedback(); };
+  // The bundled copy (not the website's) so its analytics switch controls this app, and it opens offline.
+  $("#privacyBtn").onclick = () => {
+    setMenuOpen(false);
+    if (canLeave()) location.href = new URL("privacy-policy.html", location.href).href;
+  };
   helpBtn.onclick = () => { setMenuOpen(false); showGuide(); };
   helpIconBtn.onclick = showGuide;
   hintBtn.hidden = guided;
