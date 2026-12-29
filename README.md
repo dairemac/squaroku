@@ -75,6 +75,8 @@ Run regression checks: `node --test tests/`
 
 **Discoverability:** `about.html` is a plain-text How to play page with FAQ structured data, for search engines and AI assistants (which mostly do not run the game's JavaScript). `index.html` has a description, canonical link, share-card tags (`og-image.png`, 1200×630) and VideoGame structured data, plus a `<noscript>` summary. `robots.txt` allows all crawlers (including AI ones) and points to `sitemap.xml`; `llms.txt` is a short summary for AI tools. Icons: `favicon.svg` and `apple-touch-icon.png`.
 
+**Google Play listing images:** `store/feature-graphic.png` (1024×500, no transparency; shows the real Squaroku #13) and `store/app-icon.png` (512×512, the 32-bit PNG Play asks for, with the same picture as `icons/icon-512.png`). They are uploaded by hand in Play Console and are not used by the game.
+
 ### iOS app (iPhone and iPad, iOS 16+)
 
 On a Mac with Xcode 26 or newer, an iOS Simulator runtime and Node.js 24+, run from the repository root:
