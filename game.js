@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const GAME_VERSION = "116";
+  const GAME_VERSION = "117";
   const IS_APP = Boolean(window.Capacitor);
   const IS_IOS_APP = window.Capacitor?.getPlatform?.() === "ios";
   // After an update, a cached older page can load newer game code; load the matching page once.
@@ -2520,7 +2520,10 @@
       ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied",
     });
     window.gtag("js", new Date());
-    window.gtag("config", MEASUREMENT_ID, { page_location: pageUrl().href });
+    // Children play too, so Google's advertising features stay off whatever the Analytics property allows.
+    window.gtag("config", MEASUREMENT_ID, {
+      page_location: pageUrl().href, allow_google_signals: false, allow_ad_personalization_signals: false,
+    });
     const script = document.createElement("script");
     script.async = true;
     script.src = `https://www.googletagmanager.com/gtag/js?id=${MEASUREMENT_ID}`;
