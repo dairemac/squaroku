@@ -1,12 +1,15 @@
-name: Android smoke test
+name: Android release bundle
 
-# Manual check: builds the APK from the chosen branch, installs it on an emulator,
-# opens the app and saves screenshots plus console logs as an artifact.
+# Builds the unsigned Google Play bundle, then runs the same release build on an
+# emulator and saves screenshots. The upload key is not stored on GitHub.
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
-  smoke:
+  bundle:
     runs-on: ubuntu-latest
     steps:
       - name: Enable KVM
@@ -28,12 +31,27 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - name: Build APK
+      - name: Build
         working-directory: mobile
+        env:
+          ORG_GRADLE_PROJECT_appVersionCode: ${{ github.run_number }}
         run: |
           npm ci
-          npm run build:android
-          cp android/app/build/outputs/apk/debug/app-debug.apk ../Squaroku.apk
+          npm run bundle:android
+          cp android/app/build/outputs/bundle/release/app-release.aab ../Squaroku-unsigned.aab
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-bundle
+          path: Squaroku-unsigned.aab
+
+      - name: Sign a test copy for the emulator
+        run: |
+          keytool -genkeypair -keystore test.keystore -storepass android -alias test \
+            -keyalg RSA -keysize 2048 -validity 30 -dname "CN=Squaroku test"
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" sign \
+            --ks test.keystore --ks-pass pass:android --out Squaroku.apk \
+            mobile/android/app/build/outputs/apk/release/app-release-unsigned.apk
 
       - uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -44,13 +62,16 @@ jobs:
           disable-animations: true
           script: |
             adb install -r Squaroku.apk
-            adb shell am start -n com.squaroku.app/.MainActivity
+            adb logcat -c
+            adb shell am start -W -n com.squaroku.app/.MainActivity
             sleep 30
-            adb exec-out screencap -p > launch.png
-            adb shell input tap 540 1200
-            sleep 3
-            adb exec-out screencap -p > after-tap.png
-            adb logcat -d -s Capacitor Capacitor/Console chromium AndroidRuntime > logcat.txt || true
+            adb exec-out screencap -p > 1-launch.png
+            adb shell "am start -W -a android.intent.action.VIEW -d 'https://squaroku.com/?difficulty=hard#10' com.squaroku.app"
+            sleep 10
+            adb exec-out screencap -p > 2-link.png
+            adb logcat -d > logcat.txt
+            adb shell pidof com.squaroku.app
+            ! grep -E "FATAL EXCEPTION|ANR in com.squaroku.app" logcat.txt
 
       - uses: actions/upload-artifact@v4
         if: always()
