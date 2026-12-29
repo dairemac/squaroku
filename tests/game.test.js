@@ -1981,6 +1981,24 @@ test("fragment links reproduce a puzzle and old links lose version and mode para
   assert.match(invalid.document.body.textContent, /invalid/);
 });
 
+test("the menu opens the bundled privacy policy without dropping a live challenge", () => {
+  const session = startGame("?difficulty=easy#10", new Map(), { app: true });
+  session.click("#menuBtn");
+  session.click("#privacyBtn");
+  assert.equal(session.location.href, "https://example.test/privacy-policy.html");
+  assert.equal(session.document.querySelector("#gameMenu").hidden, true);
+
+  const race = startGame("?difficulty=hard&challenge=1&time=65");
+  const challengeUrl = race.location.href;
+  race.move(race.game.pieces[0], 0, 0);
+  race.window.confirm = () => false;
+  race.click("#privacyBtn");
+  assert.equal(race.location.href, challengeUrl);
+  race.window.confirm = () => true;
+  race.click("#privacyBtn");
+  assert.equal(race.location.href, "https://example.test/privacy-policy.html");
+});
+
 test("the puzzle can be shared from the menu before it is solved", async () => {
   const session = startGame("?v=3&p=10");
   session.click("#menuBtn");

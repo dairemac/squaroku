@@ -4,7 +4,7 @@
 
 - Play: https://squaroku.com/
 - Rules and FAQ: https://squaroku.com/about.html
-- Privacy: https://squaroku.com/privacy.html
+- Privacy policy: https://squaroku.com/privacy-policy
 - Contact: squaroku@gmail.com
 
 ## How it works

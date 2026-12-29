@@ -2,94 +2,12 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>Privacy · Squaroku</title>
-  <link rel="canonical" href="https://squaroku.com/privacy.html" />
-  <link rel="icon" href="favicon.svg" type="image/svg+xml" />
-  <style>
-    @font-face { font-family: "Figtree"; src: url("fonts/figtree.woff2") format("woff2"); font-weight: 300 900; font-display: swap; }
-    body {
-      max-width: 640px;
-      margin: 0 auto;
-      padding: 16px 18px 40px;
-      color: #1a1a1b;
-      font-family: "Figtree", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
-      line-height: 1.5;
-    }
-    a { color: #205da8; }
-    h1 { font-size: 26px; margin: 12px 0 4px; }
-    h2 { font-size: 18px; margin: 24px 0 4px; }
-    .choice {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      margin: 12px 0;
-      padding: 12px;
-      border: 1px solid #d3d6da;
-      border-radius: 8px;
-      font-weight: 700;
-    }
-    .choice input { width: 22px; height: 22px; }
-    #choiceStatus { color: #787c7e; font-size: 14px; min-height: 1.5em; }
-  </style>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Privacy policy · Squaroku</title>
+  <link rel="canonical" href="https://squaroku.com/privacy-policy" />
+  <meta http-equiv="refresh" content="0; url=privacy-policy.html" />
 </head>
 <body>
-  <p><a href="./">‹ Back to Squaroku</a> · <a href="about.html">How to play</a></p>
-  <h1>Privacy</h1>
-  <p>You can play Squaroku without an account. Signing in is optional.</p>
-
-  <h2>Your game progress</h2>
-  <p>Your solved Squarokus, statistics and settings are saved on this device, in your browser's storage. If you don't sign in, they are never sent to us, and clearing your browser data deletes them.</p>
-  <p>Unfinished boards, including piece positions, hints and elapsed time, stay on this device even if you sign in. Clearing browser data removes them.</p>
-
-  <h2>If you sign in</h2>
-  <p>On squaroku.com you can sign in with Google or with a link sent to your email address. Your account and progress are then stored with Google Firebase, so you can play on any device. We store:</p>
-  <ul>
-    <li>your email address (and, with Google, your name and profile picture as Google provides them)</li>
-    <li>your solved Squarokus, games played, dots and hints used, and whether you have seen the guide</li>
-  </ul>
-  <p>We use these only to sign you in and keep your progress. Signing out keeps your progress on the device. To delete your account and the progress stored in it, open the menu, tap Account, then Delete account, or email us.</p>
-
-  <h2>Analytics</h2>
-  <p>Google Analytics is on by default. You can turn it off below or in the game menu. If you previously chose “No thanks”, it stays off. For European, UTC and unknown device time zones, we ask Google not to use analytics cookies unless you previously opted in. Cookieless measurement still sends data to Google.</p>
-  <p>Squaroku measures when you place your first piece, leave, resume or finish a puzzle, its level, the number of hints and how long it took. We also count sharing actions and visits from shared links. The game reports whether you are signed in but does not send your account ID, name, email or board layout to analytics. Google Analytics also records general information such as device type, browser and approximate country. We use this only to improve the game.</p>
-  <label class="choice"><input type="checkbox" id="analyticsChoice" /> Allow analytics</label>
-  <p id="choiceStatus" aria-live="polite"></p>
-
-  <h2>Feedback</h2>
-  <p>Send feedback opens your own email app. We receive your email address and anything you write, plus the Squaroku, level, game version and browser details added to the message. We use these only to reply and to improve the game.</p>
-
-  <h2>Contact</h2>
-  <p>Questions or requests: <a href="mailto:squaroku@gmail.com">squaroku@gmail.com</a></p>
-
-  <script>
-    (() => {
-      const KEY = "squaroku-analytics-consent";
-      const box = document.getElementById("analyticsChoice");
-      const status = document.getElementById("choiceStatus");
-      try {
-        box.checked = localStorage.getItem(KEY) !== "denied";
-      } catch (error) {
-        box.disabled = true;
-        status.textContent = "Your browser's storage isn't available, so analytics stays off.";
-        return;
-      }
-      box.onchange = () => {
-        localStorage.setItem(KEY, box.checked ? "enabled" : "denied");
-        if (!box.checked) {
-          // Remove Google Analytics cookies for this site.
-          for (const cookie of document.cookie.split(";")) {
-            const name = cookie.split("=")[0].trim();
-            if (!name.startsWith("_ga")) continue;
-            const domain = location.hostname.replace(/^www\./, "");
-            for (const d of ["", `; domain=${domain}`, `; domain=.${domain}`]) {
-              document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/${d}`;
-            }
-          }
-        }
-        status.textContent = box.checked ? "Analytics is on. Thank you!" : "Analytics is off.";
-      };
-    })();
-  </script>
+  <p>This page has moved to the <a href="privacy-policy.html">Squaroku privacy policy</a>.</p>
 </body>
 </html>
