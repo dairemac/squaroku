@@ -61,22 +61,22 @@ jobs:
           profile: pixel_6
           disable-animations: true
           script: |
+            mkdir -p shots
+            adb shell settings put global hide_error_dialogs 1
             adb install -r Squaroku.apk
             adb logcat -c
             adb shell am start -W -n com.squaroku.app/.MainActivity
             sleep 30
-            adb exec-out screencap -p > 1-launch.png
+            adb exec-out screencap -p > shots/1-launch.png
             adb shell "am start -W -a android.intent.action.VIEW -d 'https://squaroku.com/?difficulty=hard#10' com.squaroku.app"
             sleep 10
-            adb exec-out screencap -p > 2-link.png
-            adb logcat -d > logcat.txt
+            adb exec-out screencap -p > shots/2-link.png
+            adb logcat -d > shots/logcat.txt
             adb shell pidof com.squaroku.app
-            ! grep -E "FATAL EXCEPTION|ANR in com.squaroku.app" logcat.txt
+            ! grep -E "FATAL EXCEPTION|ANR in com.squaroku.app" shots/logcat.txt
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: android-smoke
-          path: |
-            *.png
-            logcat.txt
+          path: shots
